@@ -17,6 +17,8 @@ const safeDeleteSong = db?.deleteSongFromIDB || (async () => {});
 
 const PERF_HUD_STORAGE_KEY = 'capy-show-perf-hud';
 const SETTINGS_UPDATED_EVENT = 'capy-settings-updated';
+const DEFAULT_BG_COLOR = '#0D1117';
+const BG_COLOR_STORAGE_KEY = 'capy-bg-color';
 
 const shopItems = [
   { 
@@ -299,17 +301,33 @@ class SettingsErrorBoundary extends Component {
   }
 }
 
+const normalizeHexColor = (val, fallback) => {
+  if (!val || typeof val !== 'string') return fallback;
+  const trimmed = val.trim();
+  if (/^#[0-9A-F]{6}$/i.test(trimmed)) return trimmed;
+  if (/^#[0-9A-F]{3}$/i.test(trimmed)) {
+    return '#' + trimmed[1] + trimmed[1] + trimmed[2] + trimmed[2] + trimmed[3] + trimmed[3];
+  }
+  return fallback;
+};
+
 const getValidHexColor = () => {
   if (typeof document === 'undefined') return '#38b2f6';
   try {
-    const val = getComputedStyle(document.documentElement).getPropertyValue('--theme').trim();
-    if (/^#[0-9A-F]{6}$/i.test(val)) return val;
-    if (/^#[0-9A-F]{3}$/i.test(val)) {
-      return '#' + val[1] + val[1] + val[2] + val[2] + val[3] + val[3];
-    }
-    return '#38b2f6';
+    const val = getComputedStyle(document.documentElement).getPropertyValue('--theme');
+    return normalizeHexColor(val, '#38b2f6');
   } catch (e) {
     return '#38b2f6';
+  }
+};
+
+const getValidBgColor = () => {
+  if (typeof document === 'undefined') return DEFAULT_BG_COLOR;
+  try {
+    const val = getComputedStyle(document.documentElement).getPropertyValue('--site-bg');
+    return normalizeHexColor(val, DEFAULT_BG_COLOR);
+  } catch (e) {
+    return DEFAULT_BG_COLOR;
   }
 };
 
@@ -577,19 +595,74 @@ function SettingsModalContent({
   const [gamesList, setGamesList] = useState([]);
   const [selectedGameForData, setSelectedGameForData] = useState('ALL');
 
+  const [previousColor, setPreviousColor] = useState(null);
+  const [previousBgColor, setPreviousBgColor] = useState(null);
+  const [bgColorValue, setBgColorValue] = useState(() => {
+    try {
+      const saved = localStorage.getItem(BG_COLOR_STORAGE_KEY);
+      return normalizeHexColor(saved, DEFAULT_BG_COLOR);
+    } catch (e) {
+      return DEFAULT_BG_COLOR;
+    }
+  });
+
+  const applySiteBackgroundColor = (hex, persist = true) => {
+    const validHex = normalizeHexColor(hex, DEFAULT_BG_COLOR);
+    setBgColorValue(validHex);
+    if (typeof document !== 'undefined') {
+      document.documentElement.style.setProperty('--site-bg', validHex);
+      if (!isLightMode) {
+        document.body.style.backgroundColor = validHex;
+      }
+    }
+    if (persist) {
+      try {
+        localStorage.setItem(BG_COLOR_STORAGE_KEY, validHex);
+      } catch (e) {}
+      window.dispatchEvent(new Event('capy-bg-updated'));
+    }
+  };
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    if (isLightMode) {
+      document.body.style.backgroundColor = '';
+    } else {
+      document.documentElement.style.setProperty('--site-bg', bgColorValue);
+      document.body.style.backgroundColor = bgColorValue;
+    }
+  }, [isLightMode, bgColorValue]);
+
   useEffect(() => {
     const syncPerfHud = () => {
       try {
         setShowPerfHud(localStorage.getItem(PERF_HUD_STORAGE_KEY) === 'true');
       } catch (e) {}
     };
+    const syncBgColor = () => {
+      try {
+        const saved = localStorage.getItem(BG_COLOR_STORAGE_KEY);
+        const valid = normalizeHexColor(saved, DEFAULT_BG_COLOR);
+        setBgColorValue(valid);
+        document.documentElement.style.setProperty('--site-bg', valid);
+        if (!isLightMode) {
+          document.body.style.backgroundColor = valid;
+        }
+      } catch (e) {}
+    };
     window.addEventListener(SETTINGS_UPDATED_EVENT, syncPerfHud);
-    window.addEventListener('storage', syncPerfHud);
+    window.addEventListener('capy-bg-updated', syncBgColor);
+    window.addEventListener('storage', () => {
+      syncPerfHud();
+      syncBgColor();
+    });
     return () => {
       window.removeEventListener(SETTINGS_UPDATED_EVENT, syncPerfHud);
+      window.removeEventListener('capy-bg-updated', syncBgColor);
       window.removeEventListener('storage', syncPerfHud);
+      window.removeEventListener('storage', syncBgColor);
     };
-  }, []);
+  }, [isLightMode]);
 
   const handleTogglePerfHud = () => {
     const next = !showPerfHud;
@@ -906,7 +979,6 @@ function SettingsModalContent({
   const [artistName, setArtistName] = useState('');
   const [isSavingSong, setIsSavingSong] = useState(false);
 
-  const [previousColor, setPreviousColor] = useState(null);
   const [customSongs, setCustomSongs] = useState([]);
   const customSongsRef = useRef(customSongs);
 
@@ -2092,7 +2164,7 @@ function SettingsModalContent({
               )}
 
               {/* THEMES */}
-              {matchesSearch(['themes', 'color', 'palette', 'light mode', 'dark mode']) && (
+              {matchesSearch(['themes', 'color', 'palette', 'light mode', 'dark mode', 'background']) && (
                 <section className="space-y-3">
                   <label className={`text-[10px] uppercase font-black tracking-widest flex items-center gap-2 ${isLightMode ? 'text-zinc-700' : 'text-zinc-300'}`}>
                     <Palette className="w-3 h-3" /> Themes
@@ -2162,6 +2234,64 @@ function SettingsModalContent({
                           onClick={() => {
                             if (typeof applyTheme === 'function') applyTheme({ name: 'Custom', color: previousColor });
                             setPreviousColor(null);
+                          }}
+                          className={`px-2.5 py-1 rounded-lg text-[9px] font-black uppercase transition-colors outline-none focus:ring-1 focus:ring-zinc-400 ${
+                            isLightMode 
+                              ? 'bg-zinc-200 text-zinc-800 hover:bg-zinc-300' 
+                              : 'bg-white/10 text-zinc-200 hover:bg-white/20'
+                          }`}
+                        >
+                          Cancel
+                        </button>
+                      )}
+                      <span className="text-[10px] font-mono text-[var(--theme)]">Live Pick</span>
+                    </div>
+                  </div>
+
+                  <div 
+                    className={`p-3 border rounded-xl flex items-center justify-between ${isLightMode ? 'bg-white border-zinc-200' : 'bg-white/5 border-white/10'}`}
+                    onBlur={(e) => {
+                      if (!e.currentTarget.contains(e.relatedTarget)) {
+                        setPreviousBgColor(null);
+                      }
+                    }}
+                  >
+                    <div className="flex items-center gap-2">
+                      <div className="relative w-6 h-6 rounded-lg overflow-hidden border border-white/20 cursor-pointer flex items-center justify-center flex-shrink-0">
+                        <input 
+                          type="color" 
+                          value={getValidBgColor()}
+                          onMouseDown={() => {
+                            if (!previousBgColor) {
+                              setPreviousBgColor(getValidBgColor());
+                            }
+                          }}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setBgColorValue(val);
+                            if (typeof document !== 'undefined') {
+                              document.documentElement.style.setProperty('--site-bg', val);
+                              if (!isLightMode) {
+                                document.body.style.backgroundColor = val;
+                              }
+                            }
+                          }}
+                          onBlur={(e) => {
+                            applySiteBackgroundColor(e.target.value, true);
+                          }}
+                          className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
+                        />
+                        <div className="w-full h-full" style={{ backgroundColor: bgColorValue }} />
+                      </div>
+                      <span className={`text-[10px] font-bold uppercase ${isLightMode ? 'text-zinc-900' : 'text-zinc-100'}`}>Background Color Picker</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {previousBgColor && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            applySiteBackgroundColor(previousBgColor, true);
+                            setPreviousBgColor(null);
                           }}
                           className={`px-2.5 py-1 rounded-lg text-[9px] font-black uppercase transition-colors outline-none focus:ring-1 focus:ring-zinc-400 ${
                             isLightMode 
