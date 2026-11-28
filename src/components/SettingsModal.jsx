@@ -51,13 +51,34 @@ const shopItems = [
   }
 ];
 
+let activeHudCount = 0;
+
 export function FpsPingHud({ enabled = false }) {
   const [fps, setFps] = useState(60);
   const [frameMs, setFrameMs] = useState(16.7);
   const [ping, setPing] = useState(null);
+  const [isPrimary, setIsPrimary] = useState(false);
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled) {
+      setIsPrimary(false);
+      return;
+    }
+
+    activeHudCount += 1;
+    const primary = activeHudCount === 1;
+    setIsPrimary(primary);
+
+    return () => {
+      activeHudCount = Math.max(0, activeHudCount - 1);
+      if (primary) {
+        setIsPrimary(false);
+      }
+    };
+  }, [enabled]);
+
+  useEffect(() => {
+    if (!enabled || !isPrimary) return;
 
     let rafId;
     let prevNow = null;
@@ -92,10 +113,10 @@ export function FpsPingHud({ enabled = false }) {
 
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [enabled]);
+  }, [enabled, isPrimary]);
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || !isPrimary) return;
 
     let cancelled = false;
     const samples = [];
@@ -140,36 +161,27 @@ export function FpsPingHud({ enabled = false }) {
       cancelled = true;
       clearInterval(interval);
     };
-  }, [enabled]);
+  }, [enabled, isPrimary]);
 
-  if (!enabled) return null;
-
-  const fpsColor =
-    fps >= 50 ? 'text-emerald-400' : fps >= 30 ? 'text-amber-400' : 'text-rose-400';
-  const pingColor =
-    ping === null
-      ? 'text-zinc-400'
-      : ping < 0
-      ? 'text-rose-400'
-      : ping <= 60
-      ? 'text-emerald-400'
-      : ping <= 130
-      ? 'text-amber-400'
-      : 'text-rose-400';
+  if (!enabled || !isPrimary) return null;
 
   return (
     <div
       style={{
         color: '#38BDF8',
         fontFamily: 'var(--site-font, inherit)',
+        wordSpacing: '0.15em',
+        fontKerning: 'none',
       }}
-      className="fixed top-2 right-2 z-[130] pointer-events-none select-none transform-gpu isolate antialiased tabular-nums flex items-center gap-2 text-xs font-medium leading-none tracking-normal"
+      className="fixed top-2 right-2 z-[130] pointer-events-none select-none whitespace-nowrap antialiased tabular-nums flex items-center gap-2 text-xs font-normal leading-none tracking-normal"
       aria-label="FPS and Ping overlay"
     >
-      <span>FPS {fps}</span>
-      <span className="opacity-45">|</span>
-      <span>
-        PING {ping === null ? '--' : ping < 0 ? 'ERR' : `${ping}ms`}
+      <span className="shrink-0">FPS</span>
+      <span className="shrink-0">{fps}</span>
+      <span className="shrink-0 opacity-45">|</span>
+      <span className="shrink-0">PING</span>
+      <span className="shrink-0">
+        {ping === null ? '--' : ping < 0 ? 'ERR' : `${ping}ms`}
       </span>
     </div>
   );
