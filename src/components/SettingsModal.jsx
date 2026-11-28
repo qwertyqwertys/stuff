@@ -159,8 +159,11 @@ export function FpsPingHud({ enabled = false }) {
 
   return (
     <div
-      style={{ color: '#38BDF8' }}
-      className="fixed top-2 right-2 z-[130] pointer-events-none select-none transform-gpu isolate antialiased tabular-nums flex items-center gap-2 text-xs font-mono font-semibold leading-none tracking-normal"
+      style={{
+        color: '#38BDF8',
+        fontFamily: 'var(--site-font, inherit)',
+      }}
+      className="fixed top-2 right-2 z-[130] pointer-events-none select-none transform-gpu isolate antialiased tabular-nums flex items-center gap-2 text-xs font-medium leading-none tracking-normal"
       aria-label="FPS and Ping overlay"
     >
       <span>FPS {fps}</span>
