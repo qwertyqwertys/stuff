@@ -601,7 +601,7 @@ function SettingsModalContent({
   const [customThemeColor, setCustomThemeColor] = useState(() => {
     try {
       const saved = localStorage.getItem(ACCENT_COLOR_STORAGE_KEY);
-      return saved && /^#[0-9A-F]{6}$/i.test(saved) ? saved : null;
+      return saved && /^#[0-9A-F]{6}$/i.test(saved) && saved.toLowerCase() !== DEFAULT_ACCENT_COLOR.toLowerCase() ? saved : null;
     } catch (e) {
       return null;
     }
@@ -2250,6 +2250,7 @@ function SettingsModalContent({
                     ))}
                   </div>
                   
+                  {/* Custom Color Picker */}
                   <div 
                     className={`p-3 border rounded-xl flex items-center justify-between ${isLightMode ? 'bg-white border-zinc-200' : 'bg-white/5 border-white/10'}`}
                     onBlur={(e) => {
@@ -2273,25 +2274,27 @@ function SettingsModalContent({
                             if (typeof document !== 'undefined') {
                               document.documentElement.style.setProperty('--theme', val);
                             }
+                            applyAccentColor(val, true);
                           }}
                           onBlur={(e) => {
                             applyAccentColor(e.target.value, true);
                           }}
-                          className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
+                          className="absolute inset-0 opacity-0 cursor-pointer w-full h-full z-10"
                         />
                         <div className="w-full h-full bg-[var(--theme)]" />
                       </div>
                       <span className={`text-[10px] font-bold uppercase ${isLightMode ? 'text-zinc-900' : 'text-zinc-100'}`}>Custom Color Picker</span>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 relative z-20">
                       {previousColor && (
                         <button
                           type="button"
-                          onClick={() => {
-                            if (typeof applyTheme === 'function') applyTheme({ name: 'Custom', color: previousColor });
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            applyAccentColor(previousColor, previousColor.toLowerCase() !== DEFAULT_ACCENT_COLOR.toLowerCase());
                             setPreviousColor(null);
                           }}
-                          className={`px-2.5 py-1 rounded-lg text-[9px] font-black uppercase transition-colors outline-none focus:ring-1 focus:ring-zinc-400 ${
+                          className={`px-2.5 py-1 rounded-lg text-[9px] font-black uppercase transition-colors cursor-pointer outline-none focus:ring-1 focus:ring-zinc-400 ${
                             isLightMode 
                               ? 'bg-zinc-200 text-zinc-800 hover:bg-zinc-300' 
                               : 'bg-white/10 text-zinc-200 hover:bg-white/20'
@@ -2300,14 +2303,15 @@ function SettingsModalContent({
                           Cancel
                         </button>
                       )}
-                      {customThemeColor && (
+                      {(customThemeColor || getValidHexColor().toLowerCase() !== DEFAULT_ACCENT_COLOR.toLowerCase()) && (
                         <button
                           type="button"
-                          onClick={() => {
+                          onMouseDown={(e) => {
+                            e.preventDefault();
                             applyAccentColor(DEFAULT_ACCENT_COLOR, false);
                             setPreviousColor(null);
                           }}
-                          className={`px-2.5 py-1 rounded-lg text-[9px] font-black uppercase transition-colors outline-none focus:ring-1 focus:ring-red-400 ${
+                          className={`px-2.5 py-1 rounded-lg text-[9px] font-black uppercase transition-colors cursor-pointer outline-none focus:ring-1 focus:ring-red-400 ${
                             isLightMode 
                               ? 'bg-red-50 text-red-600 hover:bg-red-100 border border-red-200' 
                               : 'bg-red-500/20 text-red-400 hover:bg-red-500/30 border border-red-500/30'
@@ -2320,6 +2324,7 @@ function SettingsModalContent({
                     </div>
                   </div>
 
+                  {/* Background Color Picker */}
                   <div 
                     className={`p-3 border rounded-xl flex items-center justify-between ${isLightMode ? 'bg-white border-zinc-200' : 'bg-white/5 border-white/10'}`}
                     onBlur={(e) => {
@@ -2351,21 +2356,22 @@ function SettingsModalContent({
                           onBlur={(e) => {
                             applySiteBackgroundColor(e.target.value, true);
                           }}
-                          className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
+                          className="absolute inset-0 opacity-0 cursor-pointer w-full h-full z-10"
                         />
                         <div className="w-full h-full" style={{ backgroundColor: bgColorValue }} />
                       </div>
                       <span className={`text-[10px] font-bold uppercase ${isLightMode ? 'text-zinc-900' : 'text-zinc-100'}`}>Background Color Picker</span>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 relative z-20">
                       {previousBgColor && (
                         <button
                           type="button"
-                          onClick={() => {
+                          onMouseDown={(e) => {
+                            e.preventDefault();
                             applySiteBackgroundColor(previousBgColor, true);
                             setPreviousBgColor(null);
                           }}
-                          className={`px-2.5 py-1 rounded-lg text-[9px] font-black uppercase transition-colors outline-none focus:ring-1 focus:ring-zinc-400 ${
+                          className={`px-2.5 py-1 rounded-lg text-[9px] font-black uppercase transition-colors cursor-pointer outline-none focus:ring-1 focus:ring-zinc-400 ${
                             isLightMode 
                               ? 'bg-zinc-200 text-zinc-800 hover:bg-zinc-300' 
                               : 'bg-white/10 text-zinc-200 hover:bg-white/20'
@@ -2374,14 +2380,15 @@ function SettingsModalContent({
                           Cancel
                         </button>
                       )}
-                      {isCustomBgColor && (
+                      {(isCustomBgColor || bgColorValue.toLowerCase() !== DEFAULT_BG_COLOR.toLowerCase()) && (
                         <button
                           type="button"
-                          onClick={() => {
+                          onMouseDown={(e) => {
+                            e.preventDefault();
                             applySiteBackgroundColor(DEFAULT_BG_COLOR, true);
                             setPreviousBgColor(null);
                           }}
-                          className={`px-2.5 py-1 rounded-lg text-[9px] font-black uppercase transition-colors outline-none focus:ring-1 focus:ring-red-400 ${
+                          className={`px-2.5 py-1 rounded-lg text-[9px] font-black uppercase transition-colors cursor-pointer outline-none focus:ring-1 focus:ring-red-400 ${
                             isLightMode 
                               ? 'bg-red-50 text-red-600 hover:bg-red-100 border border-red-200' 
                               : 'bg-red-500/20 text-red-400 hover:bg-red-500/30 border border-red-500/30'
