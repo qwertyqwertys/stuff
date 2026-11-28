@@ -159,18 +159,17 @@ export function FpsPingHud({ enabled = false }) {
 
   return (
     <div
-      className="fixed top-3 right-3 z-[130] pointer-events-none select-none flex items-center gap-3 rounded-xl bg-zinc-950/85 border border-white/10 backdrop-blur-md px-3 py-1.5 text-xs font-mono tracking-tight text-zinc-200 shadow-lg"
+      className="fixed top-14 right-2 z-[130] pointer-events-none select-none flex items-center gap-2 rounded-full bg-zinc-950/85 border border-white/10 backdrop-blur-md px-2.5 py-1 text-[10px] font-mono leading-none tracking-tight text-zinc-200 shadow-md"
       aria-label="FPS and Ping overlay"
     >
-      <div className="flex items-center gap-1.5">
+      <div className="flex items-center gap-1">
         <span className="text-zinc-400">FPS</span>
         <span className={`font-semibold ${fpsColor}`}>{fps}</span>
-        <span className="text-[10px] text-zinc-500">({frameMs}ms)</span>
       </div>
 
-      <span className="h-3 w-px bg-zinc-800" />
+      <span className="h-2.5 w-px bg-zinc-800" />
 
-      <div className="flex items-center gap-1.5">
+      <div className="flex items-center gap-1">
         <span className="text-zinc-400">PING</span>
         <span className={`font-semibold ${pingColor}`}>
           {ping === null ? '--' : ping < 0 ? 'ERR' : `${ping}ms`}
@@ -178,7 +177,6 @@ export function FpsPingHud({ enabled = false }) {
       </div>
     </div>
   );
-}
 
 export function ProfileAvatar({ pfpUrl, frameUrl, effectUrl, size = "w-8 h-8", className = "" }) {
   const [effectError, setEffectError] = useState(false);
