@@ -9,7 +9,7 @@ import { supabase } from './supabaseClient';
 import gamesDataRaw from './games.json';
 import gnMathDataRaw from './gn-math-games.json';
 import { GameCard } from './components/GameCard';
-import { SettingsModal } from './components/SettingsModal';
+import { SettingsModal, FpsPingHud } from './components/SettingsModal';
 import GTADisclaimerModal from './components/GTADisclaimer';
 import GTA2DisclaimerModal from './components/GTA2Disclaimer';
 import GTA3DisclaimerModal from './components/GTA3Disclaimer';
@@ -32,6 +32,8 @@ const DEFAULT_COLOR = '#38bdf8';
 const DEFAULT_GLOW = 50;
 const CAPY_LOGO = "https://img.icons8.com/color/32/capybara.png";
 const CUSTOM_CLOAK_STORAGE_KEY = 'capy_custom_tab_cloak_v1';
+const PERF_HUD_STORAGE_KEY = 'capy-show-perf-hud';
+const SETTINGS_UPDATED_EVENT = 'capy-settings-updated';
 
 // --- ACHIEVEMENT DEFINITIONS ---
 const TROPHIES = [
@@ -1255,6 +1257,7 @@ function MainDashboard() {
         'capy-volume', 'capy-panic-url', 'capy-panic-key', 'capy-perf-mode',
         'capy-bg-enabled', 'capy-recent', 'capy-pfp', 'capy-light-mode', 'capy-achievements', 'capy-theme-changes', 'capy-removed-games',
         'capy-selected-frame', 'capy-selected-effect', 'capy-unemployed-biggie-games',
+        PERF_HUD_STORAGE_KEY,
         CUSTOM_CLOAK_STORAGE_KEY
       ];
       settingsKeys.forEach(key => localStorage.removeItem(key));
@@ -1773,10 +1776,35 @@ function NotFound() {
 
 // --- APP ENTRY ROUTER ---
 export default function App() {
+  const [showPerfHud, setShowPerfHud] = useState(() => {
+    try {
+      return localStorage.getItem(PERF_HUD_STORAGE_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    const syncPerfHud = () => {
+      try {
+        setShowPerfHud(localStorage.getItem(PERF_HUD_STORAGE_KEY) === 'true');
+      } catch {}
+    };
+    window.addEventListener(SETTINGS_UPDATED_EVENT, syncPerfHud);
+    window.addEventListener('storage', syncPerfHud);
+    return () => {
+      window.removeEventListener(SETTINGS_UPDATED_EVENT, syncPerfHud);
+      window.removeEventListener('storage', syncPerfHud);
+    };
+  }, []);
+
   return (
-    <Routes>
-      <Route path="/" element={<MainDashboard />} />
-      <Route path="*" element={<NotFound />} />
-    </Routes>
+    <>
+      <FpsPingHud enabled={showPerfHud} />
+      <Routes>
+        <Route path="/" element={<MainDashboard />} />
+        <Route path="*" element={<NotFound />} />
+      </Routes>
+    </>
   );
 }
