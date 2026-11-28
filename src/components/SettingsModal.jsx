@@ -160,12 +160,14 @@ export function FpsPingHud({ enabled = false }) {
   return (
     <div
       style={{ color: '#38BDF8' }}
-      className="fixed top-2 right-2 z-[130] pointer-events-none select-none antialiased tabular-nums flex items-center gap-2 text-xs font-mono font-semibold leading-none tracking-normal"
+      className="fixed top-2 right-2 z-[130] pointer-events-none select-none transform-gpu isolate antialiased tabular-nums flex items-center gap-2 text-xs font-mono font-semibold leading-none tracking-normal"
       aria-label="FPS and Ping overlay"
     >
       <span>FPS {fps}</span>
       <span className="opacity-45">|</span>
-      <span>PING {ping === null ? '--' : ping < 0 ? 'ERR' : `${ping}ms`}</span>
+      <span>
+        PING {ping === null ? '--' : ping < 0 ? 'ERR' : `${ping}ms`}
+      </span>
     </div>
   );
 }
