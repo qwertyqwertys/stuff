@@ -159,33 +159,13 @@ export function FpsPingHud({ enabled = false }) {
 
   return (
     <div
-      style={{
-        borderColor: 'color-mix(in srgb, var(--theme, #38bdf8) 45%, transparent)',
-        boxShadow: '0 0 calc(var(--glow, 20px) * 0.35) color-mix(in srgb, var(--theme, #38bdf8) 35%, transparent)',
-      }}
-      className="fixed top-2 right-3 z-[130] pointer-events-none select-none flex items-center gap-2 rounded-full bg-zinc-950/85 border backdrop-blur-md px-2.5 py-1 text-[10px] font-mono leading-none tracking-tight text-zinc-200 transition-colors"
+      style={{ color: '#38BDF8' }}
+      className="fixed top-2 right-3 z-[130] pointer-events-none select-none flex items-center gap-2 text-[10px] font-mono font-semibold leading-none tracking-tight"
       aria-label="FPS and Ping overlay"
     >
-      <div className="flex items-center gap-1">
-        <span style={{ color: 'var(--theme, #38bdf8)' }} className="font-semibold">
-          FPS
-        </span>
-        <span className={`font-semibold ${fpsColor}`}>{fps}</span>
-      </div>
-
-      <span
-        style={{ backgroundColor: 'color-mix(in srgb, var(--theme, #38bdf8) 25%, transparent)' }}
-        className="h-2.5 w-px"
-      />
-
-      <div className="flex items-center gap-1">
-        <span style={{ color: 'var(--theme, #38bdf8)' }} className="font-semibold">
-          PING
-        </span>
-        <span className={`font-semibold ${pingColor}`}>
-          {ping === null ? '--' : ping < 0 ? 'ERR' : `${ping}ms`}
-        </span>
-      </div>
+      <span>FPS {fps}</span>
+      <span className="opacity-40">|</span>
+      <span>PING {ping === null ? '--' : ping < 0 ? 'ERR' : `${ping}ms`}</span>
     </div>
   );
 }
