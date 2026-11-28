@@ -1597,7 +1597,7 @@ function SettingsModalContent({
                         <Activity className="w-3 h-3 text-[var(--theme)]" /> FPS & Ping Counter
                       </span>
                       <span className={`text-[8px] uppercase font-medium block mt-0.5 ${isLightMode ? 'text-zinc-600' : 'text-zinc-400'}`}>
-                        {showPerfHud ? "Showing live FPS & ping in top-right corner" : "Hidden (zero background overhead)"}
+                        {showPerfHud ? "FPS & ping counter in the top-right corner" : "Hidden (no FPS & ping counter)"}
                       </span>
                     </div>
                     <button
