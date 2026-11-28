@@ -53,22 +53,40 @@ const shopItems = [
 
 export function FpsPingHud({ enabled = false }) {
   const [fps, setFps] = useState(60);
+  const [frameMs, setFrameMs] = useState(16.7);
   const [ping, setPing] = useState(null);
 
   useEffect(() => {
     if (!enabled) return;
 
-    let frameCount = 0;
-    let lastTime = performance.now();
     let rafId;
+    let prevNow = null;
+    let deltas = [];
+    let lastUiUpdate = performance.now();
 
     const tick = (now) => {
-      frameCount++;
-      if (now - lastTime >= 500) {
-        setFps(Math.round((frameCount * 1000) / (now - lastTime)));
-        frameCount = 0;
-        lastTime = now;
+      if (document.hidden) {
+        prevNow = null;
+        rafId = requestAnimationFrame(tick);
+        return;
       }
+
+      if (prevNow !== null) {
+        const dt = now - prevNow;
+        if (dt > 0 && dt < 2000) {
+          deltas.push(dt);
+          if (deltas.length > 60) deltas.shift();
+        }
+      }
+      prevNow = now;
+
+      if (now - lastUiUpdate >= 250 && deltas.length > 0) {
+        const avgDt = deltas.reduce((sum, d) => sum + d, 0) / deltas.length;
+        setFrameMs(Number(avgDt.toFixed(1)));
+        setFps(Math.round(1000 / avgDt));
+        lastUiUpdate = now;
+      }
+
       rafId = requestAnimationFrame(tick);
     };
 
@@ -80,24 +98,44 @@ export function FpsPingHud({ enabled = false }) {
     if (!enabled) return;
 
     let cancelled = false;
+    const samples = [];
+    const targetBase = `${window.location.origin}/favicon.ico`;
 
-    const measurePing = async () => {
+    const probe = async () => {
+      const url = `${targetBase}?_=${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
       const start = performance.now();
       try {
-        await fetch(`${window.location.origin}/favicon.ico?_=${Date.now()}`, {
+        await fetch(url, {
           method: 'HEAD',
           cache: 'no-store',
         });
-        if (!cancelled) {
-          setPing(Math.round(performance.now() - start));
-        }
+        if (cancelled) return;
+
+        const entry = performance.getEntriesByName(url).pop();
+        const rtt =
+          entry && entry.responseStart > 0 && entry.requestStart > 0
+            ? entry.responseStart - entry.requestStart
+            : performance.now() - start;
+
+        performance.clearResourceTimings();
+        samples.push(Math.max(1, Math.round(rtt)));
+        if (samples.length > 4) samples.shift();
+
+        const avgPing = Math.round(
+          samples.reduce((sum, val) => sum + val, 0) / samples.length
+        );
+        setPing(avgPing);
       } catch {
         if (!cancelled) setPing(-1);
       }
     };
 
-    measurePing();
-    const interval = setInterval(measurePing, 4000);
+    // Warm up DNS/TLS once, then take the first measured sample
+    probe().then(() => {
+      if (!cancelled) probe();
+    });
+
+    const interval = setInterval(probe, 3000);
     return () => {
       cancelled = true;
       clearInterval(interval);
@@ -127,6 +165,7 @@ export function FpsPingHud({ enabled = false }) {
       <div className="flex items-center gap-1.5">
         <span className="text-zinc-400">FPS</span>
         <span className={`font-semibold ${fpsColor}`}>{fps}</span>
+        <span className="text-[10px] text-zinc-500">({frameMs}ms)</span>
       </div>
 
       <span className="h-3 w-px bg-zinc-800" />
