@@ -177,6 +177,7 @@ export function FpsPingHud({ enabled = false }) {
       </div>
     </div>
   );
+}
 
 export function ProfileAvatar({ pfpUrl, frameUrl, effectUrl, size = "w-8 h-8", className = "" }) {
   const [effectError, setEffectError] = useState(false);
