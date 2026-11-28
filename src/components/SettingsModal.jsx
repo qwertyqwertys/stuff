@@ -159,7 +159,7 @@ export function FpsPingHud({ enabled = false }) {
 
   return (
     <div
-      className="fixed top-14 right-2 z-[130] pointer-events-none select-none flex items-center gap-2 rounded-full bg-zinc-950/85 border border-white/10 backdrop-blur-md px-2.5 py-1 text-[10px] font-mono leading-none tracking-tight text-zinc-200 shadow-md"
+      className="fixed top-2 right-3 z-[130] pointer-events-none select-none flex items-center gap-2 rounded-full bg-zinc-950/85 border border-white/10 backdrop-blur-md px-2.5 py-1 text-[10px] font-mono leading-none tracking-tight text-zinc-200 shadow-md"
       aria-label="FPS and Ping overlay"
     >
       <div className="flex items-center gap-1">
