@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useDeferredValue, useRef, Component } from 'react';
+import React, { useState, useEffect, useDeferredValue, useRef, useCallback, Component } from 'react';
 import { 
   X, ShieldAlert, AlertTriangle, Cpu, Palette, Ghost, Zap, Video, Music, 
   Volume2, Power, Trash2, Link as LinkIcon, Upload, 
@@ -155,7 +155,6 @@ export function FpsPingHud({ enabled = false }) {
       }
     };
 
-    // Warm up DNS/TLS once, then take the first measured sample
     probe().then(() => {
       if (!cancelled) probe();
     });
@@ -313,24 +312,36 @@ const normalizeHexColor = (val, fallback) => {
   return fallback;
 };
 
-const getValidHexColor = () => {
-  if (typeof document === 'undefined') return DEFAULT_ACCENT_COLOR;
+const readInitialAccentColor = () => {
   try {
-    const val = getComputedStyle(document.documentElement).getPropertyValue('--theme');
-    return normalizeHexColor(val, DEFAULT_ACCENT_COLOR);
-  } catch (e) {
-    return DEFAULT_ACCENT_COLOR;
+    const saved = localStorage.getItem(ACCENT_COLOR_STORAGE_KEY);
+    if (saved && /^#[0-9A-F]{6}$/i.test(saved.trim())) {
+      return saved.trim();
+    }
+  } catch (e) {}
+  if (typeof document !== 'undefined') {
+    try {
+      const cssVal = getComputedStyle(document.documentElement).getPropertyValue('--theme');
+      return normalizeHexColor(cssVal, DEFAULT_ACCENT_COLOR);
+    } catch (e) {}
   }
+  return DEFAULT_ACCENT_COLOR;
 };
 
-const getValidBgColor = () => {
-  if (typeof document === 'undefined') return DEFAULT_BG_COLOR;
+const readInitialBgColor = () => {
   try {
-    const val = getComputedStyle(document.documentElement).getPropertyValue('--site-bg');
-    return normalizeHexColor(val, DEFAULT_BG_COLOR);
-  } catch (e) {
-    return DEFAULT_BG_COLOR;
+    const saved = localStorage.getItem(BG_COLOR_STORAGE_KEY);
+    if (saved && /^#[0-9A-F]{6}$/i.test(saved.trim())) {
+      return saved.trim();
+    }
+  } catch (e) {}
+  if (typeof document !== 'undefined') {
+    try {
+      const cssVal = getComputedStyle(document.documentElement).getPropertyValue('--site-bg');
+      return normalizeHexColor(cssVal, DEFAULT_BG_COLOR);
+    } catch (e) {}
   }
+  return DEFAULT_BG_COLOR;
 };
 
 function AvatarCropperModal({ show, imageSrc, onClose, onSave, isLightMode }) {
@@ -597,40 +608,80 @@ function SettingsModalContent({
   const [gamesList, setGamesList] = useState([]);
   const [selectedGameForData, setSelectedGameForData] = useState('ALL');
 
+  const initialAccent = readInitialAccentColor();
+  const initialBg = readInitialBgColor();
+
+  const [accentPickerValue, setAccentPickerValue] = useState(initialAccent);
   const [previousColor, setPreviousColor] = useState(null);
   const [customThemeColor, setCustomThemeColor] = useState(() => {
-    try {
-      const saved = localStorage.getItem(ACCENT_COLOR_STORAGE_KEY);
-      return saved && /^#[0-9A-F]{6}$/i.test(saved) && saved.toLowerCase() !== DEFAULT_ACCENT_COLOR.toLowerCase() ? saved : null;
-    } catch (e) {
-      return null;
-    }
+    return initialAccent.toLowerCase() !== DEFAULT_ACCENT_COLOR.toLowerCase() ? initialAccent : null;
   });
 
   const [previousBgColor, setPreviousBgColor] = useState(null);
-  const [bgColorValue, setBgColorValue] = useState(() => {
-    try {
-      const saved = localStorage.getItem(BG_COLOR_STORAGE_KEY);
-      return normalizeHexColor(saved, DEFAULT_BG_COLOR);
-    } catch (e) {
-      return DEFAULT_BG_COLOR;
-    }
-  });
+  const [bgColorValue, setBgColorValue] = useState(initialBg);
   const [isCustomBgColor, setIsCustomBgColor] = useState(() => {
-    try {
-      const saved = localStorage.getItem(BG_COLOR_STORAGE_KEY);
-      return Boolean(saved && /^#[0-9A-F]{6}$/i.test(saved) && saved.toLowerCase() !== DEFAULT_BG_COLOR.toLowerCase());
-    } catch (e) {
-      return false;
-    }
+    return initialBg.toLowerCase() !== DEFAULT_BG_COLOR.toLowerCase();
   });
 
-  const applyAccentColor = (hex, isCustomPick = true) => {
+  const accentSwatchRef = useRef(null);
+  const bgSwatchRef = useRef(null);
+  const pendingAccentRef = useRef(initialAccent);
+  const pendingBgRef = useRef(initialBg);
+  const accentRafRef = useRef(null);
+  const bgRafRef = useRef(null);
+  const isLightModeRef = useRef(isLightMode);
+  isLightModeRef.current = isLightMode;
+
+  useEffect(() => {
+    return () => {
+      if (accentRafRef.current) cancelAnimationFrame(accentRafRef.current);
+      if (bgRafRef.current) cancelAnimationFrame(bgRafRef.current);
+    };
+  }, []);
+
+  const scheduleAccentDomWrite = useCallback((hex) => {
+    pendingAccentRef.current = hex;
+    if (accentSwatchRef.current) {
+      accentSwatchRef.current.style.backgroundColor = hex;
+    }
+    if (accentRafRef.current) return;
+    accentRafRef.current = requestAnimationFrame(() => {
+      accentRafRef.current = null;
+      if (typeof document !== 'undefined') {
+        document.documentElement.style.setProperty('--theme', pendingAccentRef.current);
+      }
+    });
+  }, []);
+
+  const scheduleBgDomWrite = useCallback((hex) => {
+    pendingBgRef.current = hex;
+    if (bgSwatchRef.current) {
+      bgSwatchRef.current.style.backgroundColor = hex;
+    }
+    if (bgRafRef.current) return;
+    bgRafRef.current = requestAnimationFrame(() => {
+      bgRafRef.current = null;
+      if (typeof document !== 'undefined') {
+        document.documentElement.style.setProperty('--site-bg', pendingBgRef.current);
+        if (!isLightModeRef.current && document.body.style.backgroundColor !== pendingBgRef.current) {
+          document.body.style.backgroundColor = pendingBgRef.current;
+        }
+      }
+    });
+  }, []);
+
+  const commitAccentColor = useCallback((hex, isCustomPick = true) => {
     const validHex = normalizeHexColor(hex, DEFAULT_ACCENT_COLOR);
+    pendingAccentRef.current = validHex;
+    setAccentPickerValue(validHex);
+    if (accentSwatchRef.current) {
+      accentSwatchRef.current.style.backgroundColor = validHex;
+    }
+    if (typeof document !== 'undefined') {
+      document.documentElement.style.setProperty('--theme', validHex);
+    }
     if (typeof applyTheme === 'function') {
       applyTheme({ name: isCustomPick ? 'Custom' : 'Default', color: validHex });
-    } else if (typeof document !== 'undefined') {
-      document.documentElement.style.setProperty('--theme', validHex);
     }
     if (isCustomPick && validHex.toLowerCase() !== DEFAULT_ACCENT_COLOR.toLowerCase()) {
       setCustomThemeColor(validHex);
@@ -643,14 +694,18 @@ function SettingsModalContent({
         localStorage.removeItem(ACCENT_COLOR_STORAGE_KEY);
       } catch (e) {}
     }
-  };
+  }, [applyTheme]);
 
-  const applySiteBackgroundColor = (hex, persist = true) => {
+  const commitSiteBackgroundColor = useCallback((hex, persist = true) => {
     const validHex = normalizeHexColor(hex, DEFAULT_BG_COLOR);
+    pendingBgRef.current = validHex;
     setBgColorValue(validHex);
+    if (bgSwatchRef.current) {
+      bgSwatchRef.current.style.backgroundColor = validHex;
+    }
     if (typeof document !== 'undefined') {
       document.documentElement.style.setProperty('--site-bg', validHex);
-      if (!isLightMode) {
+      if (!isLightModeRef.current) {
         document.body.style.backgroundColor = validHex;
       }
     }
@@ -666,17 +721,17 @@ function SettingsModalContent({
       } catch (e) {}
       window.dispatchEvent(new Event('capy-bg-updated'));
     }
-  };
+  }, []);
 
   useEffect(() => {
     if (typeof document === 'undefined') return;
     if (isLightMode) {
       document.body.style.backgroundColor = '';
     } else {
-      document.documentElement.style.setProperty('--site-bg', bgColorValue);
-      document.body.style.backgroundColor = bgColorValue;
+      document.documentElement.style.setProperty('--site-bg', pendingBgRef.current);
+      document.body.style.backgroundColor = pendingBgRef.current;
     }
-  }, [isLightMode, bgColorValue]);
+  }, [isLightMode]);
 
   useEffect(() => {
     const syncPerfHud = () => {
@@ -688,10 +743,11 @@ function SettingsModalContent({
       try {
         const saved = localStorage.getItem(BG_COLOR_STORAGE_KEY);
         const valid = normalizeHexColor(saved, DEFAULT_BG_COLOR);
+        pendingBgRef.current = valid;
         setBgColorValue(valid);
         setIsCustomBgColor(Boolean(saved && /^#[0-9A-F]{6}$/i.test(saved) && saved.toLowerCase() !== DEFAULT_BG_COLOR.toLowerCase()));
         document.documentElement.style.setProperty('--site-bg', valid);
-        if (!isLightMode) {
+        if (!isLightModeRef.current) {
           document.body.style.backgroundColor = valid;
         }
       } catch (e) {}
@@ -699,6 +755,9 @@ function SettingsModalContent({
     const syncCustomAccent = () => {
       try {
         const saved = localStorage.getItem(ACCENT_COLOR_STORAGE_KEY);
+        const valid = normalizeHexColor(saved, DEFAULT_ACCENT_COLOR);
+        pendingAccentRef.current = valid;
+        setAccentPickerValue(valid);
         setCustomThemeColor(saved && /^#[0-9A-F]{6}$/i.test(saved) && saved.toLowerCase() !== DEFAULT_ACCENT_COLOR.toLowerCase() ? saved : null);
       } catch (e) {}
     };
@@ -716,7 +775,7 @@ function SettingsModalContent({
       window.removeEventListener('storage', syncBgColor);
       window.removeEventListener('storage', syncCustomAccent);
     };
-  }, [isLightMode]);
+  }, []);
 
   const handleTogglePerfHud = () => {
     const next = !showPerfHud;
@@ -2046,132 +2105,127 @@ function SettingsModalContent({
                 </section>
               )}
 
-{/* GAME & SOUNDBOARD DISCLAIMERS */}
-{matchesSearch(['disclaimer', 'gta', 'gta2', 'gta3', 'epstein', 'fnae', 'connie', 'sound', 'soundboard', 'language', 'warning', 'school', 'game']) && (
-  <section className={`space-y-4 p-4 rounded-2xl border transition-all ${isLightMode ? 'bg-zinc-50 border-zinc-200' : 'bg-white/5 border-white/5'}`}>
-    <label className={`text-[10px] uppercase font-black tracking-widest flex items-center gap-2 ${isLightMode ? 'text-zinc-700' : 'text-zinc-300'}`}>
-      <AlertTriangle className="w-3.5 h-3.5 text-[var(--theme)]" /> Disclaimers
-    </label>
+              {/* GAME & SOUNDBOARD DISCLAIMERS */}
+              {matchesSearch(['disclaimer', 'gta', 'gta2', 'gta3', 'epstein', 'fnae', 'connie', 'sound', 'soundboard', 'language', 'warning', 'school', 'game']) && (
+                <section className={`space-y-4 p-4 rounded-2xl border transition-all ${isLightMode ? 'bg-zinc-50 border-zinc-200' : 'bg-white/5 border-white/5'}`}>
+                  <label className={`text-[10px] uppercase font-black tracking-widest flex items-center gap-2 ${isLightMode ? 'text-zinc-700' : 'text-zinc-300'}`}>
+                    <AlertTriangle className="w-3.5 h-3.5 text-[var(--theme)]" /> Disclaimers
+                  </label>
 
-    <div className="space-y-3">
-      
-      {/* GTA Disclaimer (First) */}
-<div className="flex items-center justify-between pt-1">
-  <div>
-    <span className={`text-[9px] font-bold block ${isLightMode ? 'text-zinc-900' : 'text-zinc-200'}`}>GTA Disclaimer</span>
-    <span className={`text-[8px] uppercase font-medium ${isLightMode ? 'text-zinc-600' : 'text-zinc-400'}`}>
-      {gtaDisclaimerHidden ? "Hidden (Don't Show Again Enabled)" : "Active (Shows Warning)"}
-    </span>
-  </div>
-  <button
-    type="button"
-    onClick={handleToggleGtaDisclaimer}
-    className={`px-3 py-1.5 text-[9px] font-black uppercase rounded-xl transition-all cursor-pointer outline-none focus:ring-2 focus:ring-[var(--theme)] ${
-      gtaDisclaimerHidden
-        ? "bg-[var(--theme)] text-black hover:opacity-90 shadow-sm"
-        : isLightMode
-          ? "bg-zinc-200 text-zinc-700"
-          : "bg-white/10 text-zinc-300"
-    }`}
-  >
-    {gtaDisclaimerHidden ? "Reset Warning" : "Hide Warning"}
-  </button>
-</div>
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between pt-1">
+                      <div>
+                        <span className={`text-[9px] font-bold block ${isLightMode ? 'text-zinc-900' : 'text-zinc-200'}`}>GTA Disclaimer</span>
+                        <span className={`text-[8px] uppercase font-medium ${isLightMode ? 'text-zinc-600' : 'text-zinc-400'}`}>
+                          {gtaDisclaimerHidden ? "Hidden (Don't Show Again Enabled)" : "Active (Shows Warning)"}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleToggleGtaDisclaimer}
+                        className={`px-3 py-1.5 text-[9px] font-black uppercase rounded-xl transition-all cursor-pointer outline-none focus:ring-2 focus:ring-[var(--theme)] ${
+                          gtaDisclaimerHidden
+                            ? "bg-[var(--theme)] text-black hover:opacity-90 shadow-sm"
+                            : isLightMode
+                              ? "bg-zinc-200 text-zinc-700"
+                              : "bg-white/10 text-zinc-300"
+                        }`}
+                      >
+                        {gtaDisclaimerHidden ? "Reset Warning" : "Hide Warning"}
+                      </button>
+                    </div>
 
-      {/* GTA 2 Disclaimer (Second) */}
-<div className={`flex items-center justify-between pt-2 border-t ${isLightMode ? 'border-zinc-200' : 'border-white/5'}`}>
-  <div>
-    <span className={`text-[9px] font-bold block ${isLightMode ? 'text-zinc-900' : 'text-zinc-200'}`}>GTA 2 Disclaimer</span>
-    <span className={`text-[8px] uppercase font-medium ${isLightMode ? 'text-zinc-600' : 'text-zinc-400'}`}>
-      {gta2DisclaimerHidden ? "Hidden (Don't Show Again Enabled)" : "Active (Shows Warning)"}
-    </span>
-  </div>
-  <button
-    type="button"
-    onClick={handleToggleGta2Disclaimer}
-    className={`px-3 py-1.5 text-[9px] font-black uppercase rounded-xl transition-all cursor-pointer outline-none focus:ring-2 focus:ring-[var(--theme)] ${
-      gta2DisclaimerHidden
-        ? "bg-[var(--theme)] text-black hover:opacity-90 shadow-sm"
-        : isLightMode
-          ? "bg-zinc-200 text-zinc-700"
-          : "bg-white/10 text-zinc-300"
-    }`}
-  >
-    {gta2DisclaimerHidden ? "Reset Warning" : "Hide Warning"}
-  </button>
-</div>
-      
-      {/* GTA III Disclaimer (Third) */}
-<div className={`flex items-center justify-between pt-2 border-t ${isLightMode ? 'border-zinc-200' : 'border-white/5'}`}>
-  <div>
-    <span className={`text-[9px] font-bold block ${isLightMode ? 'text-zinc-900' : 'text-zinc-200'}`}>GTA III Disclaimer</span>
-    <span className={`text-[8px] uppercase font-medium ${isLightMode ? 'text-zinc-600' : 'text-zinc-400'}`}>
-      {gta3DisclaimerHidden ? "Hidden (Don't Show Again Enabled)" : "Active (Shows Warning)"}
-    </span>
-  </div>
-  <button
-    type="button"
-    onClick={handleToggleGta3Disclaimer}
-    className={`px-3 py-1.5 text-[9px] font-black uppercase rounded-xl transition-all cursor-pointer outline-none focus:ring-2 focus:ring-[var(--theme)] ${
-      gta3DisclaimerHidden
-        ? "bg-[var(--theme)] text-black hover:opacity-90 shadow-sm"
-        : isLightMode
-          ? "bg-zinc-200 text-zinc-700"
-          : "bg-white/10 text-zinc-300"
-    }`}
-  >
-    {gta3DisclaimerHidden ? "Reset Warning" : "Hide Warning"}
-  </button>
-</div>
+                    <div className={`flex items-center justify-between pt-2 border-t ${isLightMode ? 'border-zinc-200' : 'border-white/5'}`}>
+                      <div>
+                        <span className={`text-[9px] font-bold block ${isLightMode ? 'text-zinc-900' : 'text-zinc-200'}`}>GTA 2 Disclaimer</span>
+                        <span className={`text-[8px] uppercase font-medium ${isLightMode ? 'text-zinc-600' : 'text-zinc-400'}`}>
+                          {gta2DisclaimerHidden ? "Hidden (Don't Show Again Enabled)" : "Active (Shows Warning)"}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleToggleGta2Disclaimer}
+                        className={`px-3 py-1.5 text-[9px] font-black uppercase rounded-xl transition-all cursor-pointer outline-none focus:ring-2 focus:ring-[var(--theme)] ${
+                          gta2DisclaimerHidden
+                            ? "bg-[var(--theme)] text-black hover:opacity-90 shadow-sm"
+                            : isLightMode
+                              ? "bg-zinc-200 text-zinc-700"
+                              : "bg-white/10 text-zinc-300"
+                        }`}
+                      >
+                        {gta2DisclaimerHidden ? "Reset Warning" : "Hide Warning"}
+                      </button>
+                    </div>
+                    
+                    <div className={`flex items-center justify-between pt-2 border-t ${isLightMode ? 'border-zinc-200' : 'border-white/5'}`}>
+                      <div>
+                        <span className={`text-[9px] font-bold block ${isLightMode ? 'text-zinc-900' : 'text-zinc-200'}`}>GTA III Disclaimer</span>
+                        <span className={`text-[8px] uppercase font-medium ${isLightMode ? 'text-zinc-600' : 'text-zinc-400'}`}>
+                          {gta3DisclaimerHidden ? "Hidden (Don't Show Again Enabled)" : "Active (Shows Warning)"}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleToggleGta3Disclaimer}
+                        className={`px-3 py-1.5 text-[9px] font-black uppercase rounded-xl transition-all cursor-pointer outline-none focus:ring-2 focus:ring-[var(--theme)] ${
+                          gta3DisclaimerHidden
+                            ? "bg-[var(--theme)] text-black hover:opacity-90 shadow-sm"
+                            : isLightMode
+                              ? "bg-zinc-200 text-zinc-700"
+                              : "bg-white/10 text-zinc-300"
+                        }`}
+                      >
+                        {gta3DisclaimerHidden ? "Reset Warning" : "Hide Warning"}
+                      </button>
+                    </div>
 
-      {/* Five Nights at Epstein's Disclaimer */}
-      <div className={`flex items-center justify-between pt-2 border-t ${isLightMode ? 'border-zinc-200' : 'border-white/5'}`}>
-        <div>
-          <span className={`text-[9px] font-bold block ${isLightMode ? 'text-zinc-900' : 'text-zinc-200'}`}>Five Nights at Epstein's Disclaimer</span>
-          <span className={`text-[8px] uppercase font-medium ${isLightMode ? 'text-zinc-600' : 'text-zinc-400'}`}>
-            {fnaeDisclaimerHidden ? "Hidden (Accepted)" : "Active"}
-          </span>
-        </div>
-        <button
-          type="button"
-          onClick={handleToggleFnaeDisclaimer}
-          className={`px-3 py-1.5 text-[9px] font-black uppercase rounded-xl transition-all cursor-pointer outline-none focus:ring-2 focus:ring-[var(--theme)] ${
-            fnaeDisclaimerHidden
-              ? "bg-[var(--theme)] text-black hover:opacity-90 shadow-sm"
-              : isLightMode
-                ? "bg-zinc-200 text-zinc-700"
-                : "bg-white/10 text-zinc-300"
-          }`}
-        >
-          {fnaeDisclaimerHidden ? "Reset Warning" : "Active"}
-        </button>
-      </div>
+                    <div className={`flex items-center justify-between pt-2 border-t ${isLightMode ? 'border-zinc-200' : 'border-white/5'}`}>
+                      <div>
+                        <span className={`text-[9px] font-bold block ${isLightMode ? 'text-zinc-900' : 'text-zinc-200'}`}>Five Nights at Epstein's Disclaimer</span>
+                        <span className={`text-[8px] uppercase font-medium ${isLightMode ? 'text-zinc-600' : 'text-zinc-400'}`}>
+                          {fnaeDisclaimerHidden ? "Hidden (Accepted)" : "Active"}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleToggleFnaeDisclaimer}
+                        className={`px-3 py-1.5 text-[9px] font-black uppercase rounded-xl transition-all cursor-pointer outline-none focus:ring-2 focus:ring-[var(--theme)] ${
+                          fnaeDisclaimerHidden
+                            ? "bg-[var(--theme)] text-black hover:opacity-90 shadow-sm"
+                            : isLightMode
+                              ? "bg-zinc-200 text-zinc-700"
+                              : "bg-white/10 text-zinc-300"
+                        }`}
+                      >
+                        {fnaeDisclaimerHidden ? "Reset Warning" : "Active"}
+                      </button>
+                    </div>
 
-      {/* Connie Sound Language Disclaimer */}
-      <div className={`flex items-center justify-between pt-2 border-t ${isLightMode ? 'border-zinc-200' : 'border-white/5'}`}>
-        <div>
-          <span className={`text-[9px] font-bold block ${isLightMode ? 'text-zinc-900' : 'text-zinc-200'}`}>"Connie You Evil Bitch" Sound Disclaimer</span>
-          <span className={`text-[8px] uppercase font-medium ${isLightMode ? 'text-zinc-600' : 'text-zinc-400'}`}>
-            {connieDisclaimerHidden ? "Hidden (Skipped on Play)" : "Active (Shows Before Play)"}
-          </span>
-        </div>
-        <button
-          type="button"
-          onClick={handleToggleConnieDisclaimer}
-          className={`px-3 py-1.5 text-[9px] font-black uppercase rounded-xl transition-all cursor-pointer outline-none focus:ring-2 focus:ring-[var(--theme)] ${
-            !connieDisclaimerHidden
-              ? "bg-[var(--theme)] text-black hover:opacity-90 shadow-sm"
-              : isLightMode
-                ? "bg-zinc-200 text-zinc-700"
-                : "bg-white/10 text-zinc-300"
-          }`}
-        >
-          {connieDisclaimerHidden ? "Turn Back On" : "Active"}
-        </button>
-      </div>
-    </div>
-  </section>
-)}
+                    <div className={`flex items-center justify-between pt-2 border-t ${isLightMode ? 'border-zinc-200' : 'border-white/5'}`}>
+                      <div>
+                        <span className={`text-[9px] font-bold block ${isLightMode ? 'text-zinc-900' : 'text-zinc-200'}`}>"Connie You Evil Bitch" Sound Disclaimer</span>
+                        <span className={`text-[8px] uppercase font-medium ${isLightMode ? 'text-zinc-600' : 'text-zinc-400'}`}>
+                          {connieDisclaimerHidden ? "Hidden (Skipped on Play)" : "Active (Shows Before Play)"}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleToggleConnieDisclaimer}
+                        className={`px-3 py-1.5 text-[9px] font-black uppercase rounded-xl transition-all cursor-pointer outline-none focus:ring-2 focus:ring-[var(--theme)] ${
+                          !connieDisclaimerHidden
+                            ? "bg-[var(--theme)] text-black hover:opacity-90 shadow-sm"
+                            : isLightMode
+                              ? "bg-zinc-200 text-zinc-700"
+                              : "bg-white/10 text-zinc-300"
+                        }`}
+                      >
+                        {connieDisclaimerHidden ? "Turn Back On" : "Active"}
+                      </button>
+                    </div>
+                  </div>
+                </section>
+              )}
+
               {/* ABOUT & ACCESSIBILITY */}
               {matchesSearch(['about', 'accessibility', 'contrast']) && (
                 <section className={`space-y-2 p-4 rounded-2xl border transition-all ${isLightMode ? 'bg-zinc-50 border-zinc-200' : 'bg-white/5 border-white/5'}`}>
@@ -2239,6 +2293,12 @@ function SettingsModalContent({
                         key={id} 
                         type="button"
                         onClick={() => {
+                          const nextColor = normalizeHexColor(t?.color, DEFAULT_ACCENT_COLOR);
+                          pendingAccentRef.current = nextColor;
+                          setAccentPickerValue(nextColor);
+                          if (accentSwatchRef.current) {
+                            accentSwatchRef.current.style.backgroundColor = nextColor;
+                          }
                           if (typeof applyTheme === 'function') applyTheme(t);
                           setCustomThemeColor(null);
                           try { localStorage.removeItem(ACCENT_COLOR_STORAGE_KEY); } catch (e) {}
@@ -2250,11 +2310,12 @@ function SettingsModalContent({
                     ))}
                   </div>
                   
-                  {/* Custom Color Picker */}
+                  {/* Custom Color Picker (rAF-batched live preview + commit on blur/release) */}
                   <div 
                     className={`p-3 border rounded-xl flex items-center justify-between ${isLightMode ? 'bg-white border-zinc-200' : 'bg-white/5 border-white/10'}`}
                     onBlur={(e) => {
                       if (!e.currentTarget.contains(e.relatedTarget)) {
+                        commitAccentColor(pendingAccentRef.current, pendingAccentRef.current.toLowerCase() !== DEFAULT_ACCENT_COLOR.toLowerCase());
                         setPreviousColor(null);
                       }
                     }}
@@ -2263,25 +2324,27 @@ function SettingsModalContent({
                       <div className="relative w-6 h-6 rounded-lg overflow-hidden border border-white/20 cursor-pointer flex items-center justify-center flex-shrink-0">
                         <input 
                           type="color" 
-                          value={getValidHexColor()}
+                          value={accentPickerValue}
                           onMouseDown={() => {
                             if (!previousColor) {
-                              setPreviousColor(getValidHexColor());
+                              setPreviousColor(pendingAccentRef.current);
                             }
                           }}
                           onChange={(e) => {
                             const val = e.target.value;
-                            if (typeof document !== 'undefined') {
-                              document.documentElement.style.setProperty('--theme', val);
-                            }
-                            applyAccentColor(val, true);
+                            setAccentPickerValue(val);
+                            scheduleAccentDomWrite(val);
                           }}
                           onBlur={(e) => {
-                            applyAccentColor(e.target.value, true);
+                            commitAccentColor(e.target.value, true);
                           }}
                           className="absolute inset-0 opacity-0 cursor-pointer w-full h-full z-10"
                         />
-                        <div className="w-full h-full bg-[var(--theme)]" />
+                        <div
+                          ref={accentSwatchRef}
+                          className="w-full h-full"
+                          style={{ backgroundColor: accentPickerValue }}
+                        />
                       </div>
                       <span className={`text-[10px] font-bold uppercase ${isLightMode ? 'text-zinc-900' : 'text-zinc-100'}`}>Custom Color Picker</span>
                     </div>
@@ -2291,7 +2354,11 @@ function SettingsModalContent({
                           type="button"
                           onMouseDown={(e) => {
                             e.preventDefault();
-                            applyAccentColor(previousColor, previousColor.toLowerCase() !== DEFAULT_ACCENT_COLOR.toLowerCase());
+                            if (accentRafRef.current) {
+                              cancelAnimationFrame(accentRafRef.current);
+                              accentRafRef.current = null;
+                            }
+                            commitAccentColor(previousColor, previousColor.toLowerCase() !== DEFAULT_ACCENT_COLOR.toLowerCase());
                             setPreviousColor(null);
                           }}
                           className={`px-2.5 py-1 rounded-lg text-[9px] font-black uppercase transition-colors cursor-pointer outline-none focus:ring-1 focus:ring-zinc-400 ${
@@ -2303,12 +2370,16 @@ function SettingsModalContent({
                           Cancel
                         </button>
                       )}
-                      {(customThemeColor || getValidHexColor().toLowerCase() !== DEFAULT_ACCENT_COLOR.toLowerCase()) && (
+                      {(customThemeColor || accentPickerValue.toLowerCase() !== DEFAULT_ACCENT_COLOR.toLowerCase()) && (
                         <button
                           type="button"
                           onMouseDown={(e) => {
                             e.preventDefault();
-                            applyAccentColor(DEFAULT_ACCENT_COLOR, false);
+                            if (accentRafRef.current) {
+                              cancelAnimationFrame(accentRafRef.current);
+                              accentRafRef.current = null;
+                            }
+                            commitAccentColor(DEFAULT_ACCENT_COLOR, false);
                             setPreviousColor(null);
                           }}
                           className={`px-2.5 py-1 rounded-lg text-[9px] font-black uppercase transition-colors cursor-pointer outline-none focus:ring-1 focus:ring-red-400 ${
@@ -2324,11 +2395,12 @@ function SettingsModalContent({
                     </div>
                   </div>
 
-                  {/* Background Color Picker */}
+                  {/* Background Color Picker (rAF-batched live preview + commit on blur/release) */}
                   <div 
                     className={`p-3 border rounded-xl flex items-center justify-between ${isLightMode ? 'bg-white border-zinc-200' : 'bg-white/5 border-white/10'}`}
                     onBlur={(e) => {
                       if (!e.currentTarget.contains(e.relatedTarget)) {
+                        commitSiteBackgroundColor(pendingBgRef.current, true);
                         setPreviousBgColor(null);
                       }
                     }}
@@ -2337,28 +2409,27 @@ function SettingsModalContent({
                       <div className="relative w-6 h-6 rounded-lg overflow-hidden border border-white/20 cursor-pointer flex items-center justify-center flex-shrink-0">
                         <input 
                           type="color" 
-                          value={getValidBgColor()}
+                          value={bgColorValue}
                           onMouseDown={() => {
                             if (!previousBgColor) {
-                              setPreviousBgColor(getValidBgColor());
+                              setPreviousBgColor(pendingBgRef.current);
                             }
                           }}
                           onChange={(e) => {
                             const val = e.target.value;
                             setBgColorValue(val);
-                            if (typeof document !== 'undefined') {
-                              document.documentElement.style.setProperty('--site-bg', val);
-                              if (!isLightMode) {
-                                document.body.style.backgroundColor = val;
-                              }
-                            }
+                            scheduleBgDomWrite(val);
                           }}
                           onBlur={(e) => {
-                            applySiteBackgroundColor(e.target.value, true);
+                            commitSiteBackgroundColor(e.target.value, true);
                           }}
                           className="absolute inset-0 opacity-0 cursor-pointer w-full h-full z-10"
                         />
-                        <div className="w-full h-full" style={{ backgroundColor: bgColorValue }} />
+                        <div
+                          ref={bgSwatchRef}
+                          className="w-full h-full"
+                          style={{ backgroundColor: bgColorValue }}
+                        />
                       </div>
                       <span className={`text-[10px] font-bold uppercase ${isLightMode ? 'text-zinc-900' : 'text-zinc-100'}`}>Background Color Picker</span>
                     </div>
@@ -2368,7 +2439,11 @@ function SettingsModalContent({
                           type="button"
                           onMouseDown={(e) => {
                             e.preventDefault();
-                            applySiteBackgroundColor(previousBgColor, true);
+                            if (bgRafRef.current) {
+                              cancelAnimationFrame(bgRafRef.current);
+                              bgRafRef.current = null;
+                            }
+                            commitSiteBackgroundColor(previousBgColor, true);
                             setPreviousBgColor(null);
                           }}
                           className={`px-2.5 py-1 rounded-lg text-[9px] font-black uppercase transition-colors cursor-pointer outline-none focus:ring-1 focus:ring-zinc-400 ${
@@ -2385,7 +2460,11 @@ function SettingsModalContent({
                           type="button"
                           onMouseDown={(e) => {
                             e.preventDefault();
-                            applySiteBackgroundColor(DEFAULT_BG_COLOR, true);
+                            if (bgRafRef.current) {
+                              cancelAnimationFrame(bgRafRef.current);
+                              bgRafRef.current = null;
+                            }
+                            commitSiteBackgroundColor(DEFAULT_BG_COLOR, true);
                             setPreviousBgColor(null);
                           }}
                           className={`px-2.5 py-1 rounded-lg text-[9px] font-black uppercase transition-colors cursor-pointer outline-none focus:ring-1 focus:ring-red-400 ${
