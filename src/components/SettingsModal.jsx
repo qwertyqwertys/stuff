@@ -17,6 +17,8 @@ const safeDeleteSong = db?.deleteSongFromIDB || (async () => {});
 
 const PERF_HUD_STORAGE_KEY = 'capy-show-perf-hud';
 const SETTINGS_UPDATED_EVENT = 'capy-settings-updated';
+const DEFAULT_ACCENT_COLOR = '#38b2f6';
+const ACCENT_COLOR_STORAGE_KEY = 'capy-custom-theme-color';
 const DEFAULT_BG_COLOR = '#0D1117';
 const BG_COLOR_STORAGE_KEY = 'capy-bg-color';
 
@@ -312,12 +314,12 @@ const normalizeHexColor = (val, fallback) => {
 };
 
 const getValidHexColor = () => {
-  if (typeof document === 'undefined') return '#38b2f6';
+  if (typeof document === 'undefined') return DEFAULT_ACCENT_COLOR;
   try {
     const val = getComputedStyle(document.documentElement).getPropertyValue('--theme');
-    return normalizeHexColor(val, '#38b2f6');
+    return normalizeHexColor(val, DEFAULT_ACCENT_COLOR);
   } catch (e) {
-    return '#38b2f6';
+    return DEFAULT_ACCENT_COLOR;
   }
 };
 
@@ -596,6 +598,15 @@ function SettingsModalContent({
   const [selectedGameForData, setSelectedGameForData] = useState('ALL');
 
   const [previousColor, setPreviousColor] = useState(null);
+  const [customThemeColor, setCustomThemeColor] = useState(() => {
+    try {
+      const saved = localStorage.getItem(ACCENT_COLOR_STORAGE_KEY);
+      return saved && /^#[0-9A-F]{6}$/i.test(saved) ? saved : null;
+    } catch (e) {
+      return null;
+    }
+  });
+
   const [previousBgColor, setPreviousBgColor] = useState(null);
   const [bgColorValue, setBgColorValue] = useState(() => {
     try {
@@ -605,6 +616,34 @@ function SettingsModalContent({
       return DEFAULT_BG_COLOR;
     }
   });
+  const [isCustomBgColor, setIsCustomBgColor] = useState(() => {
+    try {
+      const saved = localStorage.getItem(BG_COLOR_STORAGE_KEY);
+      return Boolean(saved && /^#[0-9A-F]{6}$/i.test(saved) && saved.toLowerCase() !== DEFAULT_BG_COLOR.toLowerCase());
+    } catch (e) {
+      return false;
+    }
+  });
+
+  const applyAccentColor = (hex, isCustomPick = true) => {
+    const validHex = normalizeHexColor(hex, DEFAULT_ACCENT_COLOR);
+    if (typeof applyTheme === 'function') {
+      applyTheme({ name: isCustomPick ? 'Custom' : 'Default', color: validHex });
+    } else if (typeof document !== 'undefined') {
+      document.documentElement.style.setProperty('--theme', validHex);
+    }
+    if (isCustomPick && validHex.toLowerCase() !== DEFAULT_ACCENT_COLOR.toLowerCase()) {
+      setCustomThemeColor(validHex);
+      try {
+        localStorage.setItem(ACCENT_COLOR_STORAGE_KEY, validHex);
+      } catch (e) {}
+    } else {
+      setCustomThemeColor(null);
+      try {
+        localStorage.removeItem(ACCENT_COLOR_STORAGE_KEY);
+      } catch (e) {}
+    }
+  };
 
   const applySiteBackgroundColor = (hex, persist = true) => {
     const validHex = normalizeHexColor(hex, DEFAULT_BG_COLOR);
@@ -617,7 +656,13 @@ function SettingsModalContent({
     }
     if (persist) {
       try {
-        localStorage.setItem(BG_COLOR_STORAGE_KEY, validHex);
+        if (validHex.toLowerCase() === DEFAULT_BG_COLOR.toLowerCase()) {
+          localStorage.removeItem(BG_COLOR_STORAGE_KEY);
+          setIsCustomBgColor(false);
+        } else {
+          localStorage.setItem(BG_COLOR_STORAGE_KEY, validHex);
+          setIsCustomBgColor(true);
+        }
       } catch (e) {}
       window.dispatchEvent(new Event('capy-bg-updated'));
     }
@@ -644,10 +689,17 @@ function SettingsModalContent({
         const saved = localStorage.getItem(BG_COLOR_STORAGE_KEY);
         const valid = normalizeHexColor(saved, DEFAULT_BG_COLOR);
         setBgColorValue(valid);
+        setIsCustomBgColor(Boolean(saved && /^#[0-9A-F]{6}$/i.test(saved) && saved.toLowerCase() !== DEFAULT_BG_COLOR.toLowerCase()));
         document.documentElement.style.setProperty('--site-bg', valid);
         if (!isLightMode) {
           document.body.style.backgroundColor = valid;
         }
+      } catch (e) {}
+    };
+    const syncCustomAccent = () => {
+      try {
+        const saved = localStorage.getItem(ACCENT_COLOR_STORAGE_KEY);
+        setCustomThemeColor(saved && /^#[0-9A-F]{6}$/i.test(saved) && saved.toLowerCase() !== DEFAULT_ACCENT_COLOR.toLowerCase() ? saved : null);
       } catch (e) {}
     };
     window.addEventListener(SETTINGS_UPDATED_EVENT, syncPerfHud);
@@ -655,12 +707,14 @@ function SettingsModalContent({
     window.addEventListener('storage', () => {
       syncPerfHud();
       syncBgColor();
+      syncCustomAccent();
     });
     return () => {
       window.removeEventListener(SETTINGS_UPDATED_EVENT, syncPerfHud);
       window.removeEventListener('capy-bg-updated', syncBgColor);
       window.removeEventListener('storage', syncPerfHud);
       window.removeEventListener('storage', syncBgColor);
+      window.removeEventListener('storage', syncCustomAccent);
     };
   }, [isLightMode]);
 
@@ -2164,7 +2218,7 @@ function SettingsModalContent({
               )}
 
               {/* THEMES */}
-              {matchesSearch(['themes', 'color', 'palette', 'light mode', 'dark mode', 'background']) && (
+              {matchesSearch(['themes', 'color', 'palette', 'light mode', 'dark mode', 'background', 'reset']) && (
                 <section className="space-y-3">
                   <label className={`text-[10px] uppercase font-black tracking-widest flex items-center gap-2 ${isLightMode ? 'text-zinc-700' : 'text-zinc-300'}`}>
                     <Palette className="w-3 h-3" /> Themes
@@ -2184,10 +2238,14 @@ function SettingsModalContent({
                       <button 
                         key={id} 
                         type="button"
-                        onClick={() => typeof applyTheme === 'function' && applyTheme(t)} 
+                        onClick={() => {
+                          if (typeof applyTheme === 'function') applyTheme(t);
+                          setCustomThemeColor(null);
+                          try { localStorage.removeItem(ACCENT_COLOR_STORAGE_KEY); } catch (e) {}
+                        }} 
                         className={`p-3 border rounded-xl text-[10px] font-bold flex items-center gap-2 transition-all outline-none focus:ring-1 focus:ring-[var(--theme)] ${isLightMode ? 'bg-white border-zinc-200 text-zinc-900 hover:border-[var(--theme)]' : 'bg-white/5 border-white/10 text-zinc-100 hover:border-[var(--theme)]'}`}
                       >
-                        <div className="w-2 h-2 rounded-full" style={{ backgroundColor: t?.color || '#38b2f6' }} /> {t?.name || 'Theme'}
+                        <div className="w-2 h-2 rounded-full" style={{ backgroundColor: t?.color || DEFAULT_ACCENT_COLOR }} /> {t?.name || 'Theme'}
                       </button>
                     ))}
                   </div>
@@ -2217,9 +2275,7 @@ function SettingsModalContent({
                             }
                           }}
                           onBlur={(e) => {
-                            if (typeof applyTheme === 'function') {
-                              applyTheme({ name: 'Custom', color: e.target.value });
-                            }
+                            applyAccentColor(e.target.value, true);
                           }}
                           className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
                         />
@@ -2242,6 +2298,22 @@ function SettingsModalContent({
                           }`}
                         >
                           Cancel
+                        </button>
+                      )}
+                      {customThemeColor && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            applyAccentColor(DEFAULT_ACCENT_COLOR, false);
+                            setPreviousColor(null);
+                          }}
+                          className={`px-2.5 py-1 rounded-lg text-[9px] font-black uppercase transition-colors outline-none focus:ring-1 focus:ring-red-400 ${
+                            isLightMode 
+                              ? 'bg-red-50 text-red-600 hover:bg-red-100 border border-red-200' 
+                              : 'bg-red-500/20 text-red-400 hover:bg-red-500/30 border border-red-500/30'
+                          }`}
+                        >
+                          Reset
                         </button>
                       )}
                       <span className="text-[10px] font-mono text-[var(--theme)]">Live Pick</span>
@@ -2300,6 +2372,22 @@ function SettingsModalContent({
                           }`}
                         >
                           Cancel
+                        </button>
+                      )}
+                      {isCustomBgColor && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            applySiteBackgroundColor(DEFAULT_BG_COLOR, true);
+                            setPreviousBgColor(null);
+                          }}
+                          className={`px-2.5 py-1 rounded-lg text-[9px] font-black uppercase transition-colors outline-none focus:ring-1 focus:ring-red-400 ${
+                            isLightMode 
+                              ? 'bg-red-50 text-red-600 hover:bg-red-100 border border-red-200' 
+                              : 'bg-red-500/20 text-red-400 hover:bg-red-500/30 border border-red-500/30'
+                          }`}
+                        >
+                          Reset
                         </button>
                       )}
                       <span className="text-[10px] font-mono text-[var(--theme)]">Live Pick</span>
