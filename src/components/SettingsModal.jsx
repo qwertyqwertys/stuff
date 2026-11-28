@@ -3,7 +3,7 @@ import {
   X, ShieldAlert, AlertTriangle, Cpu, Palette, Ghost, Zap, Video, Music, 
   Volume2, Power, Trash2, Link as LinkIcon, Upload, 
   Image as ImageIcon, RotateCcw, Type, Users, UserPlus, Eye, Copy, Check, 
-  Sun, Moon, Play, Pause, Search, Loader2, Crop, Sparkles, Gamepad2, Database
+  Sun, Moon, Play, Pause, Search, Loader2, Crop, Sparkles, Gamepad2, Database, Activity
 } from 'lucide-react';
 
 import * as db from '../utils/db';
@@ -14,6 +14,9 @@ import { LOCAL_FONTS, GOOGLE_FONTS } from '../utils/fontSwitcher';
 const safeSaveSong = db?.saveSongToIDB || (async () => {});
 const safeLoadSongs = db?.loadSongsFromIDB || (async () => []);
 const safeDeleteSong = db?.deleteSongFromIDB || (async () => {});
+
+const PERF_HUD_STORAGE_KEY = 'capy-show-perf-hud';
+const SETTINGS_UPDATED_EVENT = 'capy-settings-updated';
 
 const shopItems = [
   { 
@@ -47,6 +50,96 @@ const shopItems = [
     url: 'https://media4.giphy.com/media/v1.Y2lkPTc5MGI3NjExY3MycmlrM3F6M293bTh5ZGU3MGM3eDlvNW11dHU1Nm5kYWhkN2xjZSZlcD12MV9pbnRlcm5hbF9naWZfYnlfaWQmY3Q9Zw/daMMlb1K9ERQ4L0xU4/giphy.gif' 
   }
 ];
+
+export function FpsPingHud({ enabled = false }) {
+  const [fps, setFps] = useState(60);
+  const [ping, setPing] = useState(null);
+
+  useEffect(() => {
+    if (!enabled) return;
+
+    let frameCount = 0;
+    let lastTime = performance.now();
+    let rafId;
+
+    const tick = (now) => {
+      frameCount++;
+      if (now - lastTime >= 500) {
+        setFps(Math.round((frameCount * 1000) / (now - lastTime)));
+        frameCount = 0;
+        lastTime = now;
+      }
+      rafId = requestAnimationFrame(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [enabled]);
+
+  useEffect(() => {
+    if (!enabled) return;
+
+    let cancelled = false;
+
+    const measurePing = async () => {
+      const start = performance.now();
+      try {
+        await fetch(`${window.location.origin}/favicon.ico?_=${Date.now()}`, {
+          method: 'HEAD',
+          cache: 'no-store',
+        });
+        if (!cancelled) {
+          setPing(Math.round(performance.now() - start));
+        }
+      } catch {
+        if (!cancelled) setPing(-1);
+      }
+    };
+
+    measurePing();
+    const interval = setInterval(measurePing, 4000);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [enabled]);
+
+  if (!enabled) return null;
+
+  const fpsColor =
+    fps >= 50 ? 'text-emerald-400' : fps >= 30 ? 'text-amber-400' : 'text-rose-400';
+  const pingColor =
+    ping === null
+      ? 'text-zinc-400'
+      : ping < 0
+      ? 'text-rose-400'
+      : ping <= 60
+      ? 'text-emerald-400'
+      : ping <= 130
+      ? 'text-amber-400'
+      : 'text-rose-400';
+
+  return (
+    <div
+      className="fixed top-3 right-3 z-[130] pointer-events-none select-none flex items-center gap-3 rounded-xl bg-zinc-950/85 border border-white/10 backdrop-blur-md px-3 py-1.5 text-xs font-mono tracking-tight text-zinc-200 shadow-lg"
+      aria-label="FPS and Ping overlay"
+    >
+      <div className="flex items-center gap-1.5">
+        <span className="text-zinc-400">FPS</span>
+        <span className={`font-semibold ${fpsColor}`}>{fps}</span>
+      </div>
+
+      <span className="h-3 w-px bg-zinc-800" />
+
+      <div className="flex items-center gap-1.5">
+        <span className="text-zinc-400">PING</span>
+        <span className={`font-semibold ${pingColor}`}>
+          {ping === null ? '--' : ping < 0 ? 'ERR' : `${ping}ms`}
+        </span>
+      </div>
+    </div>
+  );
+}
 
 export function ProfileAvatar({ pfpUrl, frameUrl, effectUrl, size = "w-8 h-8", className = "" }) {
   const [effectError, setEffectError] = useState(false);
@@ -221,8 +314,8 @@ function AvatarCropperModal({ show, imageSrc, onClose, onSave, isLightMode }) {
   const handleTouchMove = (e) => {
     if (!isDragging || e.touches.length !== 1) return;
     setOffset({
-      x: e.touches[0].clientX - offset.x,
-      y: e.touches[0].clientY - offset.y
+      x: e.touches[0].clientX - dragStart.x,
+      y: e.touches[0].clientY - dragStart.y
     });
   };
 
@@ -420,6 +513,14 @@ function SettingsModalContent({
   const [searchQuery, setSearchQuery] = useState('');
   const deferredSearchQuery = useDeferredValue(searchQuery);
 
+  const [showPerfHud, setShowPerfHud] = useState(() => {
+    try {
+      return localStorage.getItem(PERF_HUD_STORAGE_KEY) === 'true';
+    } catch (e) {
+      return false;
+    }
+  });
+
   const [gta3DisclaimerHidden, setGta3DisclaimerHidden] = useState(false);
   const [gta2DisclaimerHidden, setGta2DisclaimerHidden] = useState(false);
   const [gtaDisclaimerHidden, setGtaDisclaimerHidden] = useState(false);
@@ -431,7 +532,33 @@ function SettingsModalContent({
   const [selectedGameForData, setSelectedGameForData] = useState('ALL');
 
   useEffect(() => {
+    const syncPerfHud = () => {
+      try {
+        setShowPerfHud(localStorage.getItem(PERF_HUD_STORAGE_KEY) === 'true');
+      } catch (e) {}
+    };
+    window.addEventListener(SETTINGS_UPDATED_EVENT, syncPerfHud);
+    window.addEventListener('storage', syncPerfHud);
+    return () => {
+      window.removeEventListener(SETTINGS_UPDATED_EVENT, syncPerfHud);
+      window.removeEventListener('storage', syncPerfHud);
+    };
+  }, []);
+
+  const handleTogglePerfHud = () => {
+    const next = !showPerfHud;
+    setShowPerfHud(next);
+    try {
+      localStorage.setItem(PERF_HUD_STORAGE_KEY, String(next));
+    } catch (e) {}
+    window.dispatchEvent(new Event(SETTINGS_UPDATED_EVENT));
+  };
+
+  useEffect(() => {
     if (show) {
+      try {
+        setShowPerfHud(localStorage.getItem(PERF_HUD_STORAGE_KEY) === 'true');
+      } catch (e) {}
       setGta3DisclaimerHidden(localStorage.getItem('gta3_disclaimer_accepted') === 'true');
       setGta2DisclaimerHidden(localStorage.getItem('gta2_disclaimer_accepted') === 'true');
       setGtaDisclaimerHidden(localStorage.getItem('gta_disclaimer_accepted') === 'true');
@@ -677,7 +804,6 @@ function SettingsModalContent({
     setLocalDisplayName(displayName);
   }, [displayName]);
 
-  // Fixed handleNameInputChange with instant profile backend sync
   const handleNameInputChange = async (e) => {
     const text = e.target.value.slice(0, 25);
     setLocalDisplayName(text);
@@ -795,7 +921,9 @@ function SettingsModalContent({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [show, onClose, cropperOpen, uploadModalOpen]);
 
-  if (!show) return null;
+  if (!show) {
+    return <FpsPingHud enabled={showPerfHud} />;
+  }
 
   const effectiveBgMusic = isMusicReset ? null : bgMusic;
 
@@ -1038,6 +1166,8 @@ function SettingsModalContent({
 
   return (
     <>
+      <FpsPingHud enabled={showPerfHud} />
+
       <input 
         ref={pfpInputRef}
         type="file" 
@@ -1084,7 +1214,7 @@ function SettingsModalContent({
               <Search className={`absolute left-3 top-3 w-4 h-4 ${isLightMode ? 'text-zinc-400' : 'text-zinc-500'}`} />
               <input
                 type="text"
-                placeholder="Type to search settings (e.g., data, theme, audio, intro)..."
+                placeholder="Type to search settings (e.g., fps, ping, data, theme, audio, intro)..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className={`w-full pl-9 pr-4 py-2.5 ${inputBg} border rounded-xl text-xs outline-none font-medium transition-all focus:border-[var(--theme)] focus:ring-1 focus:ring-[var(--theme)]`}
@@ -1437,8 +1567,8 @@ function SettingsModalContent({
                 </section>
               )}
 
-              {/* PERFORMANCE MODE */}
-              {matchesSearch(['performance', 'mode', 'cpu', 'ram', 'speed']) && (
+              {/* PERFORMANCE MODE & FPS/PING OVERLAY */}
+              {matchesSearch(['performance', 'mode', 'cpu', 'ram', 'speed', 'fps', 'ping', 'latency', 'hud', 'overlay', 'counter']) && (
                 <section className={`space-y-4 p-4 rounded-2xl border transition-all ${isLightMode ? 'bg-yellow-50 border-yellow-200' : 'bg-yellow-500/10 border-yellow-500/20'}`}>
                   <div className="flex flex-col gap-2">
                     <div className="flex items-center justify-between">
@@ -1459,6 +1589,30 @@ function SettingsModalContent({
                         ? "Music and heavy effects disabled to maximize CPU/RAM speed."
                         : "Standard mode active. Music and visuals are enabled."}
                     </p>
+                  </div>
+
+                  <div className={`flex items-center justify-between pt-3 border-t ${isLightMode ? 'border-yellow-200' : 'border-yellow-500/20'}`}>
+                    <div>
+                      <span className={`text-[9px] font-bold flex items-center gap-1.5 ${isLightMode ? 'text-zinc-900' : 'text-zinc-100'}`}>
+                        <Activity className="w-3 h-3 text-[var(--theme)]" /> FPS & Ping Counter
+                      </span>
+                      <span className={`text-[8px] uppercase font-medium block mt-0.5 ${isLightMode ? 'text-zinc-600' : 'text-zinc-400'}`}>
+                        {showPerfHud ? "Showing live FPS & ping in top-right corner" : "Hidden (zero background overhead)"}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleTogglePerfHud}
+                      className={`px-3 py-1.5 text-[9px] font-black uppercase rounded-xl transition-all cursor-pointer outline-none focus:ring-2 focus:ring-[var(--theme)] ${
+                        showPerfHud
+                          ? "bg-[var(--theme)] text-black hover:opacity-90 shadow-sm"
+                          : isLightMode
+                            ? "bg-white text-zinc-700 border border-zinc-300"
+                            : "bg-white/10 text-zinc-300"
+                      }`}
+                    >
+                      {showPerfHud ? "ON" : "OFF"}
+                    </button>
                   </div>
                 </section>
               )}
