@@ -34,6 +34,7 @@ const CAPY_LOGO = "https://img.icons8.com/color/32/capybara.png";
 const CUSTOM_CLOAK_STORAGE_KEY = 'capy_custom_tab_cloak_v1';
 const PERF_HUD_STORAGE_KEY = 'capy-show-perf-hud';
 const CARD_DENSITY_STORAGE_KEY = 'capy-card-density';
+const SOUNDBOARD_BOOST_STORAGE_KEY = 'capy-soundboard-boost';
 const SETTINGS_UPDATED_EVENT = 'capy-settings-updated';
 
 const readSavedCardDensity = () => {
@@ -675,9 +676,9 @@ function MainDashboard() {
     return `${uniqueId}-${Math.random().toString(36).substring(2, 9)}`;
   }, [uniqueId]);
 
-  const getLaunchUrl = (game) => {
+  const getLaunchUrl = useCallback((game) => {
     return game.url || `/stores/${game.id}.html`;
-  };
+  }, []);
 
   const handleClearRecent = () => {
     localStorage.removeItem('capy-recent');
@@ -685,7 +686,7 @@ function MainDashboard() {
     setNotification("Recently Played history cleared!");
   };
 
-  const executeGameLaunch = (item) => {
+  const executeGameLaunch = useCallback((item) => {
     const matchedFood = matchFoodGame(item);
     if (matchedFood) {
       setFoodGamesPlayed(prev => {
@@ -740,65 +741,65 @@ function MainDashboard() {
       }, 1000);
       activeIntervals.current.push(intervalId);
     }
-  };
+  }, [getLaunchUrl]);
 
- const launchContent = (item) => {
-  if (!item) return;
+  const launchContent = useCallback((item) => {
+    if (!item) return;
 
-  const identifier = `${item.id || ''} ${item.title || ''} ${item.name || ''}`
-    .toLowerCase()
-    .replace(/[-_]+/g, ' ');
-  const compact = identifier.replace(/[^a-z0-9]/g, '');
+    const identifier = `${item.id || ''} ${item.title || ''} ${item.name || ''}`
+      .toLowerCase()
+      .replace(/[-_]+/g, ' ');
+    const compact = identifier.replace(/[^a-z0-9]/g, '');
 
-  const isGta3 =
-    /\bgta\s*(3|iii)\b/i.test(identifier) ||
-    /\bgrand\s*theft\s*auto\s*(3|iii)\b/i.test(identifier) ||
-    compact.includes('gta3') ||
-    compact.includes('gtaiii') ||
-    compact.includes('grandtheftauto3') ||
-    compact.includes('grandtheftautoiii');
+    const isGta3 =
+      /\bgta\s*(3|iii)\b/i.test(identifier) ||
+      /\bgrand\s*theft\s*auto\s*(3|iii)\b/i.test(identifier) ||
+      compact.includes('gta3') ||
+      compact.includes('gtaiii') ||
+      compact.includes('grandtheftauto3') ||
+      compact.includes('grandtheftautoiii');
 
-  const isGta2 =
-    !isGta3 &&
-    (/\bgta\s*(2|ii)\b/i.test(identifier) ||
-      /\bgrand\s*theft\s*auto\s*(2|ii)\b/i.test(identifier) ||
-      /\bgta2\b/i.test(identifier) ||
-      /\bgtaii\b/i.test(identifier) ||
-      /\bgrandtheftauto2\b/i.test(identifier) ||
-      /\bgrandtheftautoii\b/i.test(identifier));
+    const isGta2 =
+      !isGta3 &&
+      (/\bgta\s*(2|ii)\b/i.test(identifier) ||
+        /\bgrand\s*theft\s*auto\s*(2|ii)\b/i.test(identifier) ||
+        /\bgta2\b/i.test(identifier) ||
+        /\bgtaii\b/i.test(identifier) ||
+        /\bgrandtheftauto2\b/i.test(identifier) ||
+        /\bgrandtheftautoii\b/i.test(identifier));
 
-  const isGta =
-    !isGta2 &&
-    !isGta3 &&
-    (/\bgta\b/i.test(identifier) ||
-      identifier.includes('grand theft auto') ||
-      compact.includes('grandtheftauto'));
+    const isGta =
+      !isGta2 &&
+      !isGta3 &&
+      (/\bgta\b/i.test(identifier) ||
+        identifier.includes('grand theft auto') ||
+        compact.includes('grandtheftauto'));
 
-  if (isGta2) {
-    const accepted = localStorage.getItem('gta2_disclaimer_accepted') === 'true';
-    if (!accepted) {
-      setPendingGame(item);
-      setGta2ModalOpen(true);
-      return;
+    if (isGta2) {
+      const accepted = localStorage.getItem('gta2_disclaimer_accepted') === 'true';
+      if (!accepted) {
+        setPendingGame(item);
+        setGta2ModalOpen(true);
+        return;
+      }
+    } else if (isGta3) {
+      const accepted = localStorage.getItem('gta3_disclaimer_accepted') === 'true';
+      if (!accepted) {
+        setPendingGame(item);
+        setGta3ModalOpen(true);
+        return;
+      }
+    } else if (isGta) {
+      const accepted = localStorage.getItem('gta_disclaimer_accepted') === 'true';
+      if (!accepted) {
+        setPendingGame(item);
+        setGtaModalOpen(true);
+        return;
+      }
     }
-  } else if (isGta3) {
-    const accepted = localStorage.getItem('gta3_disclaimer_accepted') === 'true';
-    if (!accepted) {
-      setPendingGame(item);
-      setGta3ModalOpen(true);
-      return;
-    }
-  } else if (isGta) {
-    const accepted = localStorage.getItem('gta_disclaimer_accepted') === 'true';
-    if (!accepted) {
-      setPendingGame(item);
-      setGtaModalOpen(true);
-      return;
-    }
-  }
 
-  executeGameLaunch(item);
-};
+    executeGameLaunch(item);
+  }, [executeGameLaunch]);
   
   useEffect(() => {
     return () => {
@@ -1288,6 +1289,7 @@ function MainDashboard() {
         'capy-bg-enabled', 'capy-recent', 'capy-pfp', 'capy-light-mode', 'capy-achievements', 'capy-theme-changes', 'capy-removed-games',
         'capy-selected-frame', 'capy-selected-effect', 'capy-unemployed-biggie-games',
         CARD_DENSITY_STORAGE_KEY,
+        SOUNDBOARD_BOOST_STORAGE_KEY,
         PERF_HUD_STORAGE_KEY,
         CUSTOM_CLOAK_STORAGE_KEY
       ];
@@ -1342,7 +1344,7 @@ function MainDashboard() {
         return !removedGames.includes(String(g.id));
       })
       .slice(0, recentLimit); 
-  }, [recentlyPlayed, gamesDataRaw, gnMathDataRaw, removedGames, recentLimit]);
+  }, [recentlyPlayed, removedGames, recentLimit]);
 
   const currentFriend = useMemo(() => {
     if (!selectedFriendId || selectedFriendId === 'me') return null;
