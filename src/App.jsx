@@ -699,8 +699,9 @@ function MainDashboard() {
     if (!finalUrl) return;
 
     setRecentlyPlayed(prev => {
-      const filtered = prev.filter(id => id !== item.id);
-      const updated = [item.id, ...filtered].slice(0, 4);
+      const safePrev = Array.isArray(prev) ? prev : [];
+      const filtered = safePrev.filter(id => id !== item.id);
+      const updated = [item.id, ...filtered].slice(0, 8);
       localStorage.setItem('capy-recent', JSON.stringify(updated));
       return updated;
     });
@@ -1326,6 +1327,8 @@ function MainDashboard() {
       return activeCategory === 'All' || g?.category === activeCategory;
     });
   }, [searchQuery, activeCategory, favorites, activeGames]);
+
+  const recentLimit = cardDensity === 'compact' ? 8 : 4;
   
   const recentGamesData = useMemo(() => {
     if (!recentlyPlayed || !Array.isArray(recentlyPlayed)) return [];
@@ -1338,8 +1341,8 @@ function MainDashboard() {
         if (!g) return false;
         return !removedGames.includes(String(g.id));
       })
-      .slice(0, 4); 
-  }, [recentlyPlayed, gamesDataRaw, gnMathDataRaw, removedGames]);
+      .slice(0, recentLimit); 
+  }, [recentlyPlayed, gamesDataRaw, gnMathDataRaw, removedGames, recentLimit]);
 
   const currentFriend = useMemo(() => {
     if (!selectedFriendId || selectedFriendId === 'me') return null;
