@@ -33,7 +33,16 @@ const DEFAULT_GLOW = 50;
 const CAPY_LOGO = "https://img.icons8.com/color/32/capybara.png";
 const CUSTOM_CLOAK_STORAGE_KEY = 'capy_custom_tab_cloak_v1';
 const PERF_HUD_STORAGE_KEY = 'capy-show-perf-hud';
+const CARD_DENSITY_STORAGE_KEY = 'capy-card-density';
 const SETTINGS_UPDATED_EVENT = 'capy-settings-updated';
+
+const readSavedCardDensity = () => {
+  try {
+    return localStorage.getItem(CARD_DENSITY_STORAGE_KEY) === 'compact' ? 'compact' : 'wide';
+  } catch {
+    return 'wide';
+  }
+};
 
 // --- ACHIEVEMENT DEFINITIONS ---
 const TROPHIES = [
@@ -378,11 +387,31 @@ function MainDashboard() {
       return [];
     }
   });
+  const [cardDensity, setCardDensity] = useState(readSavedCardDensity);
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [isInVoice, setIsInVoice] = useState(false);
   const [isSoundboardOpen, setIsSoundboardOpen] = useState(false);
   const [isPlaying, setIsPlaying] = useState(true);
   const [customUrlCloak, setCustomUrlCloak] = useState(() => loadCustomTabCloak());
+
+  useEffect(() => {
+    const syncCardDensity = () => setCardDensity(readSavedCardDensity());
+    window.addEventListener(SETTINGS_UPDATED_EVENT, syncCardDensity);
+    window.addEventListener('storage', syncCardDensity);
+    return () => {
+      window.removeEventListener(SETTINGS_UPDATED_EVENT, syncCardDensity);
+      window.removeEventListener('storage', syncCardDensity);
+    };
+  }, []);
+
+  const updateCardDensity = useCallback((nextDensity) => {
+    const normalized = nextDensity === 'compact' ? 'compact' : 'wide';
+    setCardDensity(normalized);
+    try {
+      localStorage.setItem(CARD_DENSITY_STORAGE_KEY, normalized);
+    } catch {}
+    window.dispatchEvent(new Event(SETTINGS_UPDATED_EVENT));
+  }, []);
 
   // --- GTA DISCLAIMERS STATE ---
   const [gtaModalOpen, setGtaModalOpen] = useState(false);
@@ -1257,6 +1286,7 @@ function MainDashboard() {
         'capy-volume', 'capy-panic-url', 'capy-panic-key', 'capy-perf-mode',
         'capy-bg-enabled', 'capy-recent', 'capy-pfp', 'capy-light-mode', 'capy-achievements', 'capy-theme-changes', 'capy-removed-games',
         'capy-selected-frame', 'capy-selected-effect', 'capy-unemployed-biggie-games',
+        CARD_DENSITY_STORAGE_KEY,
         PERF_HUD_STORAGE_KEY,
         CUSTOM_CLOAK_STORAGE_KEY
       ];
@@ -1318,6 +1348,11 @@ function MainDashboard() {
     const decoded = safeDecode(selectedFriendId);
     return decoded ? { ...friend, decoded } : friend;
   }, [friends, selectedFriendId]);
+
+  const gamesGridClass =
+    cardDensity === 'compact'
+      ? 'grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-7 gap-3'
+      : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8';
 
   return (
     <div
@@ -1512,7 +1547,7 @@ function MainDashboard() {
                     Clear History
                   </button>
                 </div>
-                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
+                 <div className={gamesGridClass}>
                   {recentGamesData.map(game => (
                     <GameCard 
                       key={`recent-${game.id}`} 
@@ -1524,13 +1559,14 @@ function MainDashboard() {
                       onToggleFavorite={() => toggleFavorite(game.id)}
                       onRemoveGame={() => handleRemoveGame(game.id)}
                       performanceMode={performanceMode}
+                      cardDensity={cardDensity}
                     />
                   ))}
                 </div>
               </section>
             )}
 
-            <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
+            <section className={gamesGridClass}>
               {filteredGames.map(game => (
                 <GameCard 
                   key={game.id} 
@@ -1542,6 +1578,7 @@ function MainDashboard() {
                   onToggleFavorite={() => toggleFavorite(game.id)}
                   onRemoveGame={() => handleRemoveGame(game.id)}
                   performanceMode={performanceMode}
+                  cardDensity={cardDensity}
                 />
               ))}
             </section>
@@ -1617,6 +1654,8 @@ function MainDashboard() {
       <SettingsModal 
         show={showSettings} 
         onClose={() => setShowSettings(false)}
+        cardDensity={cardDensity}
+        setCardDensity={updateCardDensity}
         tracklist={tracklist} 
         performanceMode={performanceMode}
         setPerformanceMode={(val) => { 
