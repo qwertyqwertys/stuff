@@ -4,6 +4,7 @@ import { recordGamePlayedForUnemployedBiggie } from '../utils/unemployedBiggieAc
 
 const CARD_DENSITY_STORAGE_KEY = 'capy-card-density';
 const SETTINGS_UPDATED_EVENT = 'capy-settings-updated';
+const FALLBACK_THUMBNAIL = '/broken-link.png';
 
 const readCardDensity = () => {
   try {
@@ -26,6 +27,8 @@ export function GameCard({
   const [showFNAEModal, setShowFNAEModal] = useState(false);
   const [dontShowAgain, setDontShowAgain] = useState(false);
   const [internalDensity, setInternalDensity] = useState(readCardDensity);
+  const [imgSrc, setImgSrc] = useState(game.thumbnail || FALLBACK_THUMBNAIL);
+  const [usingFallback, setUsingFallback] = useState(!game.thumbnail);
 
   useEffect(() => {
     const syncDensity = () => setInternalDensity(readCardDensity());
@@ -36,6 +39,11 @@ export function GameCard({
       window.removeEventListener('storage', syncDensity);
     };
   }, []);
+
+  useEffect(() => {
+    setImgSrc(game.thumbnail || FALLBACK_THUMBNAIL);
+    setUsingFallback(!game.thumbnail);
+  }, [game.thumbnail]);
 
   const activeDensity =
     cardDensityProp === 'compact' || cardDensityProp === 'wide'
@@ -118,21 +126,31 @@ export function GameCard({
         onClick={handleCardClick}
       >
         <div
-          className={`relative w-full aspect-[4/3] bg-black/20 overflow-hidden transition-all duration-500 ${
+          className={`relative w-full ${
+            isCompact ? 'aspect-square' : 'aspect-[4/3]'
+          } bg-black/20 overflow-hidden transition-all duration-500 ${
             performanceMode ? '' : 'group-hover:shadow-[inset_0_0_var(--glow)_var(--theme)]'
           }`}
         >
           <img
-            src={game.thumbnail}
+            src={imgSrc}
             loading="lazy"
+            onError={() => {
+              if (!usingFallback) {
+                setUsingFallback(true);
+                setImgSrc(FALLBACK_THUMBNAIL);
+              }
+            }}
             className={`absolute inset-0 m-auto transition-transform duration-500 group-hover:scale-110 ${
               isUtility
                 ? isCompact
                   ? 'w-14 h-14 object-contain'
                   : 'w-24 h-24 object-contain'
-                : 'w-full h-full object-cover'
+                : usingFallback
+                  ? 'w-full h-full object-contain bg-zinc-950/70'
+                  : 'w-full h-full object-cover'
             }`}
-            alt={`${game.title} thumbnail`}
+            alt={usingFallback ? `${game.title} — broken link fallback` : `${game.title} thumbnail`}
           />
           {!isUtility && (
             <button
