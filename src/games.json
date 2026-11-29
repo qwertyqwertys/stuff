@@ -413,6 +413,13 @@
     "category": "Idle"
   },
   {
+    "id": "doge-miner-2",
+    "title": "Doge Miner 2",
+    "url": "/stores/games-html/doge-miner-2.html",
+    "thumbnail": "https://external-content.duckduckgo.com/iu/?u=https%3A%2F%2Fminix.games%2Fimg%2Fdogeminer2.png&f=1&nofb=1&ipt=3b43792e8c5bdf417c122591f6646bd45f82de420142dfa099c252cbb5d518ac&ipo=images",
+    "category": "Idle"
+  },
+  {
     "id": "slow-roads",
     "title": "Slow Roads",
     "url": "https://bind.strongson.com/games/slowroads/index.html",
