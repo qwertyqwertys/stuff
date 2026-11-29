@@ -17,6 +17,7 @@ const safeDeleteSong = db?.deleteSongFromIDB || (async () => {});
 
 const PERF_HUD_STORAGE_KEY = 'capy-show-perf-hud';
 const CARD_DENSITY_STORAGE_KEY = 'capy-card-density';
+const SOUNDBOARD_BOOST_STORAGE_KEY = 'capy-soundboard-boost';
 const SETTINGS_UPDATED_EVENT = 'capy-settings-updated';
 const DEFAULT_ACCENT_COLOR = '#38b2f6';
 const ACCENT_COLOR_STORAGE_KEY = 'capy-custom-theme-color';
@@ -29,6 +30,15 @@ export const readCardDensity = () => {
     return saved === 'compact' ? 'compact' : 'wide';
   } catch (e) {
     return 'wide';
+  }
+};
+
+export const readSoundboardBoost = () => {
+  try {
+    const saved = localStorage.getItem(SOUNDBOARD_BOOST_STORAGE_KEY);
+    return saved === '100' ? '100' : '1000';
+  } catch (e) {
+    return '1000';
   }
 };
 
@@ -607,6 +617,8 @@ function SettingsModalContent({
     ? cardDensityProp
     : internalCardDensity;
 
+  const [soundboardBoost, setSoundboardBoost] = useState(readSoundboardBoost);
+
   const handleSelectCardDensity = useCallback((nextDensity) => {
     const normalized = nextDensity === 'compact' ? 'compact' : 'wide';
     setInternalCardDensity(normalized);
@@ -618,6 +630,15 @@ function SettingsModalContent({
     } catch (e) {}
     window.dispatchEvent(new Event(SETTINGS_UPDATED_EVENT));
   }, [setCardDensityProp]);
+
+  const handleSelectSoundboardBoost = useCallback((nextBoost) => {
+    const normalized = nextBoost === '100' ? '100' : '1000';
+    setSoundboardBoost(normalized);
+    try {
+      localStorage.setItem(SOUNDBOARD_BOOST_STORAGE_KEY, normalized);
+    } catch (e) {}
+    window.dispatchEvent(new Event(SETTINGS_UPDATED_EVENT));
+  }, []);
 
   const [showPerfHud, setShowPerfHud] = useState(() => {
     try {
@@ -767,6 +788,7 @@ function SettingsModalContent({
       try {
         setShowPerfHud(localStorage.getItem(PERF_HUD_STORAGE_KEY) === 'true');
         setInternalCardDensity(readCardDensity());
+        setSoundboardBoost(readSoundboardBoost());
       } catch (e) {}
     };
     const syncBgColor = () => {
@@ -821,6 +843,7 @@ function SettingsModalContent({
       try {
         setShowPerfHud(localStorage.getItem(PERF_HUD_STORAGE_KEY) === 'true');
         setInternalCardDensity(readCardDensity());
+        setSoundboardBoost(readSoundboardBoost());
       } catch (e) {}
       setGta3DisclaimerHidden(localStorage.getItem('gta3_disclaimer_accepted') === 'true');
       setGta2DisclaimerHidden(localStorage.getItem('gta2_disclaimer_accepted') === 'true');
@@ -1517,6 +1540,48 @@ function SettingsModalContent({
                           key={option.id}
                           type="button"
                           onClick={() => handleSelectCardDensity(option.id)}
+                          className={`p-3 border rounded-xl text-left transition-all outline-none focus:ring-2 focus:ring-[var(--theme)] ${
+                            isSelected
+                              ? 'bg-[var(--theme)] text-black border-[var(--theme)] shadow-md'
+                              : isLightMode
+                                ? 'bg-white border-zinc-200 text-zinc-800 hover:border-zinc-400'
+                                : 'bg-white/5 border-white/10 text-zinc-200 hover:text-white hover:border-white/20'
+                          }`}
+                        >
+                          <div className="text-[10px] font-black uppercase">{option.label}</div>
+                          <div className={`text-[8px] font-medium mt-0.5 ${isSelected ? 'text-black/80' : isLightMode ? 'text-zinc-500' : 'text-zinc-400'}`}>
+                            {option.desc}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
+
+              {/* SOUNDBOARD BOOST MULTIPLIER (1000X VS 100X) */}
+              {matchesSearch(['soundboard', 'boost', '100x', '1000x', 'multiplier', 'rapid', 'sound', 'sounds', 'spam']) && (
+                <section className={`space-y-3 p-4 rounded-2xl border transition-all ${isLightMode ? 'bg-zinc-50 border-zinc-200' : 'bg-white/5 border-white/5'}`}>
+                  <div className="flex items-center justify-between">
+                    <label className={`text-[10px] uppercase font-black tracking-widest flex items-center gap-2 ${isLightMode ? 'text-zinc-700' : 'text-zinc-300'}`}>
+                      <Zap className="w-3.5 h-3.5 text-[var(--theme)]" /> Soundboard Boost
+                    </label>
+                    <span className="text-[9px] font-mono uppercase text-[var(--theme)]">
+                      {soundboardBoost}X
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    {[
+                      { id: '1000', label: '1000X Boost', desc: 'Default ultra burst' },
+                      { id: '100', label: '100X Boost', desc: 'Standard rapid burst' }
+                    ].map((option) => {
+                      const isSelected = soundboardBoost === option.id;
+                      return (
+                        <button
+                          key={option.id}
+                          type="button"
+                          onClick={() => handleSelectSoundboardBoost(option.id)}
                           className={`p-3 border rounded-xl text-left transition-all outline-none focus:ring-2 focus:ring-[var(--theme)] ${
                             isSelected
                               ? 'bg-[var(--theme)] text-black border-[var(--theme)] shadow-md'
