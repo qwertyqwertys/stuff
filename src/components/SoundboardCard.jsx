@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { createClient } from '@supabase/supabase-js';
 import { Volume2, X, Upload, Trash2, Play, Pause, Loader2, Pencil, Check, Zap } from 'lucide-react';
 
@@ -8,8 +8,19 @@ const supabaseKey = 'sb_publishable_K4ZLk0KkXTe8upyl7KoTcg_wD31DQ4U';
 const supabase = createClient(supabaseUrl, supabaseKey);
 
 const DISCLAIMER_STORAGE_KEY = 'hide_connie_disclaimer';
+const SOUNDBOARD_BOOST_STORAGE_KEY = 'capy-soundboard-boost';
+const SETTINGS_UPDATED_EVENT = 'capy-settings-updated';
 
-export function SoundboardCard({ isLightMode, onClose }) {
+const readSoundboardBoost = () => {
+  try {
+    const saved = localStorage.getItem(SOUNDBOARD_BOOST_STORAGE_KEY);
+    return saved === '100' ? 100 : 1000;
+  } catch {
+    return 1000;
+  }
+};
+
+export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
   const [sounds, setSounds] = useState([]);
   const [uploading, setUploading] = useState(false);
   const [file, setFile] = useState(null);
@@ -18,6 +29,7 @@ export function SoundboardCard({ isLightMode, onClose }) {
   const [errorMsg, setErrorMsg] = useState(null);
   const [successMsg, setSuccessMsg] = useState(null);
   const [activeTab, setActiveTab] = useState('library'); // 'library' or 'upload'
+  const [internalBoost, setInternalBoost] = useState(readSoundboardBoost);
 
   // Audio Playback & Pause/Unpause State
   const [currentSoundId, setCurrentSoundId] = useState(null);
@@ -25,13 +37,28 @@ export function SoundboardCard({ isLightMode, onClose }) {
   const audioRef = useRef(null);
 
   // Disclaimer confirmation state for flagged sound
-  const [pendingAction, setPendingAction] = useState(null); // { type: 'toggle' | '100x', sound }
+  const [pendingAction, setPendingAction] = useState(null); // { type: 'toggle' | 'boost', sound }
   const [dontShowAgain, setDontShowAgain] = useState(false);
   const [skipDisclaimer, setSkipDisclaimer] = useState(false);
 
   // Editing state
   const [editingId, setEditingId] = useState(null);
   const [editedName, setEditedName] = useState('');
+
+  useEffect(() => {
+    const syncBoost = () => setInternalBoost(readSoundboardBoost());
+    window.addEventListener(SETTINGS_UPDATED_EVENT, syncBoost);
+    window.addEventListener('storage', syncBoost);
+    return () => {
+      window.removeEventListener(SETTINGS_UPDATED_EVENT, syncBoost);
+      window.removeEventListener('storage', syncBoost);
+    };
+  }, []);
+
+  const activeMultiplier =
+    soundboardMultiplier === 100 || soundboardMultiplier === 1000
+      ? soundboardMultiplier
+      : internalBoost;
 
   useEffect(() => {
     // Load local device uploads from localStorage
@@ -204,15 +231,20 @@ export function SoundboardCard({ isLightMode, onClose }) {
     };
   };
 
-  // Play sound 100x times in rapid staggered burst
-  const executePlay100x = (sound) => {
-    for (let i = 0; i < 100; i++) {
-      setTimeout(() => {
-        const rapidAudio = new Audio(sound.file_url);
-        rapidAudio.play().catch(() => {});
-      }, i * 15);
-    }
-  };
+  // Play sound in rapid staggered burst using selected multiplier (100x or 1000x)
+  const executePlayBoost = useCallback(
+    (sound) => {
+      const count = activeMultiplier === 100 ? 100 : 1000;
+      const stepMs = count >= 1000 ? 5 : 15;
+      for (let i = 0; i < count; i++) {
+        setTimeout(() => {
+          const rapidAudio = new Audio(sound.file_url);
+          rapidAudio.play().catch(() => {});
+        }, i * stepMs);
+      }
+    },
+    [activeMultiplier]
+  );
 
   const handleSoundToggle = (sound) => {
     if (needsDisclaimer(sound)) {
@@ -223,13 +255,13 @@ export function SoundboardCard({ isLightMode, onClose }) {
     executeSoundToggle(sound);
   };
 
-  const handlePlay100x = (sound) => {
+  const handlePlayBoost = (sound) => {
     if (needsDisclaimer(sound)) {
       setDontShowAgain(false);
-      setPendingAction({ type: '100x', sound });
+      setPendingAction({ type: 'boost', sound });
       return;
     }
-    executePlay100x(sound);
+    executePlayBoost(sound);
   };
 
   const handleDelete = async (sound) => {
@@ -470,11 +502,11 @@ export function SoundboardCard({ isLightMode, onClose }) {
                       {/* Action Buttons Row */}
                       <div className="w-full flex items-center justify-between gap-1 pt-1 border-t border-white/5">
                         <button
-                          onClick={() => handlePlay100x(sound)}
+                          onClick={() => handlePlayBoost(sound)}
                           className="flex-1 py-1 px-2 rounded-xl bg-purple-500/20 hover:bg-purple-500/30 text-purple-300 border border-purple-500/30 font-black text-[10px] uppercase flex items-center justify-center gap-1 transition-all active:scale-95"
-                          title="Play sound 100x in rapid fire"
+                          title={`Play sound ${activeMultiplier}x in rapid fire`}
                         >
-                          <Zap className="w-3 h-3 fill-purple-300" /> 100x
+                          <Zap className="w-3 h-3 fill-purple-300" /> {activeMultiplier}X
                         </button>
 
                         {isOwner && (
@@ -540,8 +572,8 @@ export function SoundboardCard({ isLightMode, onClose }) {
                     setSkipDisclaimer(true);
                   }
                   closeDisclaimerModal();
-                  if (actionToRun.type === '100x') {
-                    executePlay100x(actionToRun.sound);
+                  if (actionToRun.type === 'boost') {
+                    executePlayBoost(actionToRun.sound);
                   } else {
                     executeSoundToggle(actionToRun.sound);
                   }
