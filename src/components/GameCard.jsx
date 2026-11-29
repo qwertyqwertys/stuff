@@ -1,6 +1,17 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Heart, Play } from 'lucide-react';
 import { recordGamePlayedForUnemployedBiggie } from '../utils/unemployedBiggieAchievement';
+
+const CARD_DENSITY_STORAGE_KEY = 'capy-card-density';
+const SETTINGS_UPDATED_EVENT = 'capy-settings-updated';
+
+const readCardDensity = () => {
+  try {
+    return localStorage.getItem(CARD_DENSITY_STORAGE_KEY) === 'compact' ? 'compact' : 'wide';
+  } catch {
+    return 'wide';
+  }
+};
 
 export function GameCard({
   game,
@@ -10,9 +21,27 @@ export function GameCard({
   isFavorite,
   onToggleFavorite,
   performanceMode,
+  cardDensity: cardDensityProp,
 }) {
   const [showFNAEModal, setShowFNAEModal] = useState(false);
   const [dontShowAgain, setDontShowAgain] = useState(false);
+  const [internalDensity, setInternalDensity] = useState(readCardDensity);
+
+  useEffect(() => {
+    const syncDensity = () => setInternalDensity(readCardDensity());
+    window.addEventListener(SETTINGS_UPDATED_EVENT, syncDensity);
+    window.addEventListener('storage', syncDensity);
+    return () => {
+      window.removeEventListener(SETTINGS_UPDATED_EVENT, syncDensity);
+      window.removeEventListener('storage', syncDensity);
+    };
+  }, []);
+
+  const activeDensity =
+    cardDensityProp === 'compact' || cardDensityProp === 'wide'
+      ? cardDensityProp
+      : internalDensity;
+  const isCompact = activeDensity === 'compact';
 
   const isUtility = ['request', 'report'].includes(game.id);
 
@@ -81,14 +110,28 @@ export function GameCard({
   return (
     <>
       <div
-        className={`group bg-zinc-900/40 rounded-[2rem] overflow-hidden border border-white/5 hover:border-[var(--theme)]/30 transition-all flex flex-col cursor-pointer ${performanceMode ? '' : 'shadow-lg'}`}
+        className={`group bg-zinc-900/40 ${
+          isCompact ? 'rounded-2xl' : 'rounded-[2rem]'
+        } overflow-hidden border border-white/5 hover:border-[var(--theme)]/30 transition-all flex flex-col cursor-pointer ${
+          performanceMode ? '' : 'shadow-lg'
+        }`}
         onClick={handleCardClick}
       >
-        <div className={`relative w-full aspect-[4/3] bg-black/20 overflow-hidden transition-all duration-500 ${performanceMode ? '' : 'group-hover:shadow-[inset_0_0_var(--glow)_var(--theme)]'}`}>
+        <div
+          className={`relative w-full aspect-[4/3] bg-black/20 overflow-hidden transition-all duration-500 ${
+            performanceMode ? '' : 'group-hover:shadow-[inset_0_0_var(--glow)_var(--theme)]'
+          }`}
+        >
           <img
             src={game.thumbnail}
             loading="lazy"
-            className={`absolute inset-0 m-auto transition-transform duration-500 group-hover:scale-110 ${isUtility ? 'w-24 h-24 object-contain' : 'w-full h-full object-cover'}`}
+            className={`absolute inset-0 m-auto transition-transform duration-500 group-hover:scale-110 ${
+              isUtility
+                ? isCompact
+                  ? 'w-14 h-14 object-contain'
+                  : 'w-24 h-24 object-contain'
+                : 'w-full h-full object-cover'
+            }`}
             alt={`${game.title} thumbnail`}
           />
           {!isUtility && (
@@ -98,10 +141,14 @@ export function GameCard({
                 onToggleFavorite();
               }}
               aria-label={isFavorite ? `Remove ${game.title} from favorites` : `Favorite ${game.title}`}
-              className={`absolute top-4 right-4 z-10 p-2 bg-zinc-900/80 rounded-full border border-white/10 transition-transform ${performanceMode ? '' : 'backdrop-blur-sm hover:scale-110 shadow-lg'}`}
+              className={`absolute ${
+                isCompact ? 'top-2 right-2 p-1.5' : 'top-4 right-4 p-2'
+              } z-10 bg-zinc-900/80 rounded-full border border-white/10 transition-transform ${
+                performanceMode ? '' : 'backdrop-blur-sm hover:scale-110 shadow-lg'
+              }`}
             >
               <Heart
-                className="w-4 h-4 transition-colors"
+                className={`${isCompact ? 'w-3.5 h-3.5' : 'w-4 h-4'} transition-colors`}
                 stroke={isFavorite ? 'var(--theme)' : '#a1a1aa'}
                 strokeWidth={2.5}
                 fill={isFavorite ? 'var(--theme)' : 'none'}
@@ -109,23 +156,45 @@ export function GameCard({
             </button>
           )}
           <div className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-            <div className={`w-12 h-12 bg-[var(--theme)] rounded-full flex items-center justify-center ${performanceMode ? '' : 'shadow-[0_0_20px_var(--theme)]'}`}>
-              <Play className="w-6 h-6 text-black fill-current ml-1" />
+            <div
+              className={`${
+                isCompact ? 'w-9 h-9' : 'w-12 h-12'
+              } bg-[var(--theme)] rounded-full flex items-center justify-center ${
+                performanceMode ? '' : 'shadow-[0_0_20px_var(--theme)]'
+              }`}
+            >
+              <Play
+                className={`${
+                  isCompact ? 'w-4 h-4' : 'w-6 h-6'
+                } text-black fill-current ml-0.5`}
+              />
             </div>
           </div>
         </div>
-        <div className="p-5">
-          <div className="flex justify-between items-start gap-2">
-            <div className="font-bold text-sm truncate group-hover:text-[var(--theme)] transition-colors">{game.title}</div>
+        <div className={isCompact ? 'p-2.5' : 'p-5'}>
+          <div className="flex justify-between items-start gap-1.5">
+            <div
+              className={`font-bold ${
+                isCompact ? 'text-xs' : 'text-sm'
+              } truncate group-hover:text-[var(--theme)] transition-colors`}
+            >
+              {game.title}
+            </div>
             {!isUtility && (
-              <span className="text-[8px] text-zinc-100 font-bold bg-white/15 px-1.5 py-0.5 rounded shrink-0">
+              <span
+                className={`${
+                  isCompact ? 'text-[7px] px-1 py-0.5' : 'text-[8px] px-1.5 py-0.5'
+                } text-zinc-100 font-bold bg-white/15 rounded shrink-0`}
+              >
                 {playtime || '0m'}
               </span>
             )}
           </div>
-          <p className="text-[9px] text-zinc-200 uppercase font-black tracking-widest mt-1">
-            {game.category}
-          </p>
+          {!isCompact && (
+            <p className="text-[9px] text-zinc-200 uppercase font-black tracking-widest mt-1">
+              {game.category}
+            </p>
+          )}
         </div>
       </div>
 
