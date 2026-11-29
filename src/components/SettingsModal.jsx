@@ -3,7 +3,7 @@ import {
   X, ShieldAlert, AlertTriangle, Cpu, Palette, Ghost, Zap, Video, Music, 
   Volume2, Power, Trash2, Link as LinkIcon, Upload, 
   Image as ImageIcon, RotateCcw, Type, Users, UserPlus, Eye, Copy, Check, 
-  Sun, Moon, Play, Pause, Search, Loader2, Crop, Sparkles, Gamepad2, Database, Activity
+  Sun, Moon, Play, Pause, Search, Loader2, Crop, Sparkles, Gamepad2, Database, Activity, LayoutGrid
 } from 'lucide-react';
 
 import * as db from '../utils/db';
@@ -16,11 +16,21 @@ const safeLoadSongs = db?.loadSongsFromIDB || (async () => []);
 const safeDeleteSong = db?.deleteSongFromIDB || (async () => {});
 
 const PERF_HUD_STORAGE_KEY = 'capy-show-perf-hud';
+const CARD_DENSITY_STORAGE_KEY = 'capy-card-density';
 const SETTINGS_UPDATED_EVENT = 'capy-settings-updated';
 const DEFAULT_ACCENT_COLOR = '#38b2f6';
 const ACCENT_COLOR_STORAGE_KEY = 'capy-custom-theme-color';
 const DEFAULT_BG_COLOR = '#0D1117';
 const BG_COLOR_STORAGE_KEY = 'capy-bg-color';
+
+export const readCardDensity = () => {
+  try {
+    const saved = localStorage.getItem(CARD_DENSITY_STORAGE_KEY);
+    return saved === 'compact' ? 'compact' : 'wide';
+  } catch (e) {
+    return 'wide';
+  }
+};
 
 const shopItems = [
   { 
@@ -581,7 +591,9 @@ function SettingsModalContent({
   activeCloak = '', setActiveCloak,
   selectedFrame = '', setSelectedFrame,
   selectedEffect = '', setSelectedEffect,
-  selectedFont = 'local-default', setSelectedFont
+  selectedFont = 'local-default', setSelectedFont,
+  cardDensity: cardDensityProp,
+  setCardDensity: setCardDensityProp
 }) {
   const [friendInput, setFriendInput] = useState('');
   const [friendInputError, setFriendInputError] = useState('');
@@ -589,6 +601,23 @@ function SettingsModalContent({
   const [hasBackground, setHasBackground] = useState(Boolean(bgEnabled));
   const [searchQuery, setSearchQuery] = useState('');
   const deferredSearchQuery = useDeferredValue(searchQuery);
+
+  const [internalCardDensity, setInternalCardDensity] = useState(readCardDensity);
+  const activeCardDensity = cardDensityProp === 'compact' || cardDensityProp === 'wide'
+    ? cardDensityProp
+    : internalCardDensity;
+
+  const handleSelectCardDensity = useCallback((nextDensity) => {
+    const normalized = nextDensity === 'compact' ? 'compact' : 'wide';
+    setInternalCardDensity(normalized);
+    if (typeof setCardDensityProp === 'function') {
+      setCardDensityProp(normalized);
+    }
+    try {
+      localStorage.setItem(CARD_DENSITY_STORAGE_KEY, normalized);
+    } catch (e) {}
+    window.dispatchEvent(new Event(SETTINGS_UPDATED_EVENT));
+  }, [setCardDensityProp]);
 
   const [showPerfHud, setShowPerfHud] = useState(() => {
     try {
@@ -734,9 +763,10 @@ function SettingsModalContent({
   }, [isLightMode]);
 
   useEffect(() => {
-    const syncPerfHud = () => {
+    const syncSettings = () => {
       try {
         setShowPerfHud(localStorage.getItem(PERF_HUD_STORAGE_KEY) === 'true');
+        setInternalCardDensity(readCardDensity());
       } catch (e) {}
     };
     const syncBgColor = () => {
@@ -761,17 +791,17 @@ function SettingsModalContent({
         setCustomThemeColor(saved && /^#[0-9A-F]{6}$/i.test(saved) && saved.toLowerCase() !== DEFAULT_ACCENT_COLOR.toLowerCase() ? saved : null);
       } catch (e) {}
     };
-    window.addEventListener(SETTINGS_UPDATED_EVENT, syncPerfHud);
+    window.addEventListener(SETTINGS_UPDATED_EVENT, syncSettings);
     window.addEventListener('capy-bg-updated', syncBgColor);
     window.addEventListener('storage', () => {
-      syncPerfHud();
+      syncSettings();
       syncBgColor();
       syncCustomAccent();
     });
     return () => {
-      window.removeEventListener(SETTINGS_UPDATED_EVENT, syncPerfHud);
+      window.removeEventListener(SETTINGS_UPDATED_EVENT, syncSettings);
       window.removeEventListener('capy-bg-updated', syncBgColor);
-      window.removeEventListener('storage', syncPerfHud);
+      window.removeEventListener('storage', syncSettings);
       window.removeEventListener('storage', syncBgColor);
       window.removeEventListener('storage', syncCustomAccent);
     };
@@ -790,6 +820,7 @@ function SettingsModalContent({
     if (show) {
       try {
         setShowPerfHud(localStorage.getItem(PERF_HUD_STORAGE_KEY) === 'true');
+        setInternalCardDensity(readCardDensity());
       } catch (e) {}
       setGta3DisclaimerHidden(localStorage.getItem('gta3_disclaimer_accepted') === 'true');
       setGta2DisclaimerHidden(localStorage.getItem('gta2_disclaimer_accepted') === 'true');
@@ -1445,7 +1476,7 @@ function SettingsModalContent({
               <Search className={`absolute left-3 top-3 w-4 h-4 ${isLightMode ? 'text-zinc-400' : 'text-zinc-500'}`} />
               <input
                 type="text"
-                placeholder="Type to search settings (e.g., fps, ping, data, theme, audio, intro)..."
+                placeholder="Type to search settings (e.g., fps, ping, cards, data, theme, audio, intro)..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className={`w-full pl-9 pr-4 py-2.5 ${inputBg} border rounded-xl text-xs outline-none font-medium transition-all focus:border-[var(--theme)] focus:ring-1 focus:ring-[var(--theme)]`}
@@ -1463,6 +1494,48 @@ function SettingsModalContent({
 
             <div className="space-y-6">
               
+              {/* GAME CARD LAYOUT (COMPACT VS WIDE) */}
+              {matchesSearch(['cards', 'card', 'layout', 'compact', 'wide', 'grid', 'density', 'games']) && (
+                <section className={`space-y-3 p-4 rounded-2xl border transition-all ${isLightMode ? 'bg-zinc-50 border-zinc-200' : 'bg-white/5 border-white/5'}`}>
+                  <div className="flex items-center justify-between">
+                    <label className={`text-[10px] uppercase font-black tracking-widest flex items-center gap-2 ${isLightMode ? 'text-zinc-700' : 'text-zinc-300'}`}>
+                      <LayoutGrid className="w-3.5 h-3.5 text-[var(--theme)]" /> Game Card Layout
+                    </label>
+                    <span className="text-[9px] font-mono uppercase text-[var(--theme)]">
+                      {activeCardDensity === 'compact' ? 'Compact' : 'Wide'}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    {[
+                      { id: 'compact', label: 'Compact Cards', desc: 'More games per row' },
+                      { id: 'wide', label: 'Wide Cards', desc: 'Larger thumbnails' }
+                    ].map((option) => {
+                      const isSelected = activeCardDensity === option.id;
+                      return (
+                        <button
+                          key={option.id}
+                          type="button"
+                          onClick={() => handleSelectCardDensity(option.id)}
+                          className={`p-3 border rounded-xl text-left transition-all outline-none focus:ring-2 focus:ring-[var(--theme)] ${
+                            isSelected
+                              ? 'bg-[var(--theme)] text-black border-[var(--theme)] shadow-md'
+                              : isLightMode
+                                ? 'bg-white border-zinc-200 text-zinc-800 hover:border-zinc-400'
+                                : 'bg-white/5 border-white/10 text-zinc-200 hover:text-white hover:border-white/20'
+                          }`}
+                        >
+                          <div className="text-[10px] font-black uppercase">{option.label}</div>
+                          <div className={`text-[8px] font-medium mt-0.5 ${isSelected ? 'text-black/80' : isLightMode ? 'text-zinc-500' : 'text-zinc-400'}`}>
+                            {option.desc}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
+
               {/* DATA SAVING CARD */}
               {matchesSearch(['data', 'saving', 'export', 'import', 'clear', 'backup', 'games']) && (
                 <section className={`space-y-4 ${isLightMode ? 'bg-zinc-50 border-zinc-200' : 'bg-[var(--theme)]/5 border-[var(--theme)]/10'} p-4 rounded-2xl border transition-all`}>
