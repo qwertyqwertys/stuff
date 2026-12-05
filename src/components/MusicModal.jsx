@@ -34,6 +34,49 @@ const DEFAULT_ALBUMS = [
   }
 ];
 
+const DEFAULT_TRACKS = [
+  {
+    id: 'track-1',
+    title: 'Back in Black',
+    artist: 'AC/DC',
+    albumId: 'back-in-black',
+    albumTitle: 'Back in Black',
+    duration: '4:15',
+    coverUrl: '',
+    url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3'
+  },
+  {
+    id: 'track-2',
+    title: "You Shook Me All Night Long",
+    artist: 'AC/DC',
+    albumId: 'back-in-black',
+    albumTitle: 'Back in Black',
+    duration: '3:30',
+    coverUrl: '',
+    url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-2.mp3'
+  },
+  {
+    id: 'track-3',
+    title: 'Crazy Train',
+    artist: 'Ozzy Osbourne',
+    albumId: 'crazy-train',
+    albumTitle: 'Crazy Train',
+    duration: '4:56',
+    coverUrl: '',
+    url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-3.mp3'
+  },
+  {
+    id: 'track-4',
+    title: 'Loser',
+    artist: 'Beck',
+    albumId: 'loser',
+    albumTitle: 'Loser',
+    duration: '3:55',
+    coverUrl: '',
+    url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-4.mp3'
+  }
+];
+
 function formatSeconds(sec) {
   if (!Number.isFinite(sec) || sec < 0) return '0:00';
   const mins = Math.floor(sec / 60);
