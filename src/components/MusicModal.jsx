@@ -6,7 +6,7 @@ import {
 
 const CUSTOM_TRACKS_STORAGE_KEY = 'capy-spotify-custom-tracks';
 const LIKED_TRACKS_STORAGE_KEY = 'capy-spotify-liked-tracks';
-const ACCENT_HEX = '#0D1117';
+const ACCENT_HEX = '#38BDF8';
 
 const DEFAULT_ALBUMS = [
   {
