@@ -1,0 +1,162 @@
+const CORS_HEADERS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, PUT, DELETE, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+};
+
+function jsonResponse(data, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      'Content-Type': 'application/json',
+      ...CORS_HEADERS,
+    },
+  });
+}
+
+function isAuthorized(request, env) {
+  if (!env.ADMIN_TOKEN) return true;
+  const authHeader = request.headers.get('Authorization') || '';
+  const token = authHeader.startsWith('Bearer ')
+    ? authHeader.slice(7).trim()
+    : authHeader.trim();
+  return token === String(env.ADMIN_TOKEN).trim();
+}
+
+async function getLibraryPayload(db) {
+  const [albumsRes, tracksRes] = await Promise.all([
+    db.prepare(
+      'SELECT id, title, artist, year, cover_url AS coverUrl, cover_gradient AS coverGradient FROM albums ORDER BY rowid DESC'
+    ).all(),
+    db.prepare(
+      'SELECT id, title, artist, album_id AS albumId, album_title AS albumTitle, duration, cover_url AS coverUrl, url FROM tracks ORDER BY rowid DESC'
+    ).all(),
+  ]);
+
+  return {
+    albums: Array.isArray(albumsRes?.results) ? albumsRes.results : [],
+    tracks: Array.isArray(tracksRes?.results) ? tracksRes.results : [],
+  };
+}
+
+export async function onRequest(context) {
+  const { request, env } = context;
+
+  if (request.method === 'OPTIONS') {
+    return new Response(null, { status: 204, headers: CORS_HEADERS });
+  }
+
+  const url = new URL(request.url);
+  const path = url.pathname.replace(/\/+$/, '') || '/';
+
+  if (!env.DB) {
+    return jsonResponse({ error: 'D1 database binding "DB" is missing.' }, 500);
+  }
+
+  try {
+    if (request.method === 'GET' && path === '/api/music') {
+      const payload = await getLibraryPayload(env.DB);
+      return jsonResponse(payload, 200);
+    }
+
+    if (request.method === 'PUT' || request.method === 'DELETE') {
+      if (!isAuthorized(request, env)) {
+        return jsonResponse({ error: 'Unauthorized: invalid or missing ADMIN_TOKEN.' }, 401);
+      }
+    }
+
+    if (request.method === 'PUT' && path === '/api/music/albums') {
+      const body = await request.json();
+      if (!body?.id || !body?.title) {
+        return jsonResponse({ error: 'Album id and title are required.' }, 400);
+      }
+
+      await env.DB.prepare(
+        `INSERT INTO albums (id, title, artist, year, cover_url, cover_gradient)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+         ON CONFLICT(id) DO UPDATE SET
+           title = excluded.title,
+           artist = excluded.artist,
+           year = excluded.year,
+           cover_url = excluded.cover_url,
+           cover_gradient = excluded.cover_gradient`
+      )
+        .bind(
+          String(body.id),
+          String(body.title),
+          String(body.artist || 'Custom Artist'),
+          String(body.year || new Date().getFullYear()),
+          String(body.coverUrl || ''),
+          String(body.coverGradient || 'from-sky-600 via-indigo-700 to-zinc-900')
+        )
+        .run();
+
+      return jsonResponse(await getLibraryPayload(env.DB), 200);
+    }
+
+    if (request.method === 'DELETE' && path.startsWith('/api/music/albums/')) {
+      const albumId = decodeURIComponent(path.replace('/api/music/albums/', ''));
+      if (!albumId) {
+        return jsonResponse({ error: 'Album id is required.' }, 400);
+      }
+
+      await env.DB.prepare(
+        `UPDATE tracks
+         SET album_id = 'single-not-in-album', album_title = 'Not in Album'
+         WHERE album_id = ?1`
+      )
+        .bind(albumId)
+        .run();
+
+      await env.DB.prepare('DELETE FROM albums WHERE id = ?1').bind(albumId).run();
+      return jsonResponse(await getLibraryPayload(env.DB), 200);
+    }
+
+    if (request.method === 'PUT' && path === '/api/music/tracks') {
+      const body = await request.json();
+      if (!body?.id || !body?.title || !body?.url) {
+        return jsonResponse({ error: 'Track id, title, and url are required.' }, 400);
+      }
+
+      await env.DB.prepare(
+        `INSERT INTO tracks (id, title, artist, album_id, album_title, duration, cover_url, url)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+         ON CONFLICT(id) DO UPDATE SET
+           title = excluded.title,
+           artist = excluded.artist,
+           album_id = excluded.album_id,
+           album_title = excluded.album_title,
+           duration = excluded.duration,
+           cover_url = excluded.cover_url,
+           url = excluded.url`
+      )
+        .bind(
+          String(body.id),
+          String(body.title),
+          String(body.artist || 'Custom Artist'),
+          String(body.albumId || 'single-not-in-album'),
+          String(body.albumTitle || 'Not in Album'),
+          String(body.duration || 'AUDIO'),
+          String(body.coverUrl || ''),
+          String(body.url || '')
+        )
+        .run();
+
+      return jsonResponse(await getLibraryPayload(env.DB), 200);
+    }
+
+    if (request.method === 'DELETE' && path.startsWith('/api/music/tracks/')) {
+      const trackId = decodeURIComponent(path.replace('/api/music/tracks/', ''));
+      if (!trackId) {
+        return jsonResponse({ error: 'Track id is required.' }, 400);
+      }
+
+      await env.DB.prepare('DELETE FROM tracks WHERE id = ?1').bind(trackId).run();
+      return jsonResponse(await getLibraryPayload(env.DB), 200);
+    }
+
+    return jsonResponse({ error: 'Route not found.' }, 404);
+  } catch (err) {
+    return jsonResponse({ error: err?.message || 'Internal error.' }, 500);
+  }
+}
