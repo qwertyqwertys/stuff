@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { Send, RefreshCcw, Pencil, Trash2, Check, X, Headphones, CornerDownRight, Image as ImageIcon, Loader2, ArrowDown, Volume2 } from 'lucide-react'; 
+import { Send, RefreshCcw, Pencil, Trash2, Check, X, Headphones, CornerDownRight, Image as ImageIcon, Loader2, ArrowDown } from 'lucide-react'; 
 import { ChatPrivacyModal } from './ChatPrivacyModal';
 import { FriendViewModal } from './FriendViewModal';
 import { ProfileAvatar } from './SettingsModal';
@@ -11,94 +11,6 @@ const API_BASE_URL = 'https://capybara-science-backend.ljkl.workers.dev/api/mess
 const API_TYPING_URL = 'https://capybara-science-backend.ljkl.workers.dev/api/typing';
 const LOCAL_CACHE_KEY = 'capy-chat-messages-cache';
 const MAX_DATA_URL_LENGTH = 900_000;
-
-let activeTtsAudio = null;
-
-function stopActiveSpeech() {
-  if (activeTtsAudio) {
-    try {
-      activeTtsAudio.pause();
-      activeTtsAudio.src = '';
-    } catch {}
-    activeTtsAudio = null;
-  }
-  if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-    try {
-      window.speechSynthesis.cancel();
-    } catch {}
-  }
-}
-
-function splitTextForTts(input, maxLen = 180) {
-  const clean = String(input || '').trim();
-  if (!clean) return [];
-  if (clean.length <= maxLen) return [clean];
-
-  const chunks = [];
-  let remaining = clean;
-
-  while (remaining.length > maxLen) {
-    let splitAt = remaining.lastIndexOf(' ', maxLen);
-    if (splitAt <= 20) splitAt = maxLen;
-    chunks.push(remaining.slice(0, splitAt).trim());
-    remaining = remaining.slice(splitAt).trim();
-  }
-  if (remaining) chunks.push(remaining);
-  return chunks;
-}
-
-function speakWithBrowserFallback(text, lang = 'en') {
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-  try {
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = lang;
-    const voices = window.speechSynthesis.getVoices();
-    const matched = voices.find((v) => v.lang.toLowerCase().startsWith(lang.toLowerCase()));
-    if (matched) utterance.voice = matched;
-    window.speechSynthesis.speak(utterance);
-  } catch {}
-}
-
-function playGoogleTranslateVoice(rawText, lang = 'en') {
-  const clean = String(rawText || '').trim();
-  if (!clean) return;
-
-  stopActiveSpeech();
-  const chunks = splitTextForTts(clean, 180);
-  if (chunks.length === 0) return;
-
-  let index = 0;
-
-  const playNextChunk = () => {
-    if (index >= chunks.length) {
-      activeTtsAudio = null;
-      return;
-    }
-
-    const chunk = chunks[index];
-    index += 1;
-
-    const url = `https://translate.google.com/translate_tts?ie=UTF-8&tl=${encodeURIComponent(lang)}&client=tw-ob&q=${encodeURIComponent(chunk)}`;
-    const audio = new Audio(url);
-    activeTtsAudio = audio;
-
-    audio.onended = () => {
-      playNextChunk();
-    };
-
-    audio.onerror = () => {
-      activeTtsAudio = null;
-      speakWithBrowserFallback(clean, lang);
-    };
-
-    audio.play().catch(() => {
-      activeTtsAudio = null;
-      speakWithBrowserFallback(clean, lang);
-    });
-  };
-
-  playNextChunk();
-}
 
 function formatTimestamp(value) {
   if (!value) return '';
@@ -314,12 +226,6 @@ export function ChatCard({
   const isPollingRef = useRef(false);
   const prevMessageCountRef = useRef(messages.length);
   const myId = getPersistentId();
-
-  useEffect(() => {
-    return () => {
-      stopActiveSpeech();
-    };
-  }, []);
 
   const scrollToBottom = useCallback((behavior = 'smooth') => {
     messagesEndRef.current?.scrollIntoView({ behavior });
@@ -648,15 +554,6 @@ export function ChatCard({
     pollData();
   };
 
-  const handleSpeakDraft = () => {
-    const trimmed = text.trim();
-    if (trimmed && !isImageUrl(trimmed)) {
-      playGoogleTranslateVoice(trimmed, 'en');
-    } else if (pendingImageUrl) {
-      playGoogleTranslateVoice('Image attached', 'en');
-    }
-  };
-
   const handleSend = async () => {
     if (!text.trim() && !pendingImageUrl) return;
 
@@ -924,7 +821,6 @@ export function ChatCard({
                 const rawInlineImage = getMessageImage(m);
                 const msgKey = m.id ?? `${i}-${m.created_at ?? ''}`;
                 const hasInlineImage = rawInlineImage && !failedImages[msgKey] ? rawInlineImage : null;
-                const spokenText = m.content && !isImageUrl(m.content) ? m.content : '';
 
                 const replyObj = m.reply_to || (m.reply_to_username ? {
                   username: m.reply_to_username,
@@ -979,17 +875,6 @@ export function ChatCard({
                           </div>
 
                           <div className="flex items-center gap-1">
-                            {spokenText && (
-                              <button
-                                type="button"
-                                onClick={() => playGoogleTranslateVoice(spokenText, 'en')}
-                                className="opacity-0 group-hover/msg:opacity-100 p-1 hover:bg-white/10 rounded text-zinc-400 hover:text-[var(--theme)] transition-all"
-                                title="Speak message"
-                              >
-                                <Volume2 className="w-3 h-3"/>
-                              </button>
-                            )}
-
                             <button
                               onClick={() => setReplyingTo(m)}
                               className="opacity-0 group-hover/msg:opacity-100 p-1 hover:bg-white/10 rounded text-zinc-400 hover:text-[var(--theme)] transition-all"
@@ -1154,18 +1039,10 @@ export function ChatCard({
                 onChange={handleTypingInput}
                 onKeyDown={(e) => e.key === 'Enter' && handleSend()}
                 placeholder="Message..."
-                className={`w-full text-xs p-2.5 pr-16 rounded-lg border outline-none ${
+                className={`w-full text-xs p-2.5 pr-10 rounded-lg border outline-none ${
                   isLightMode ? 'bg-black/5 border-black/10 text-black' : 'bg-white/5 border-white/10 text-zinc-100'
                 }`}
               />
-              <button
-                type="button"
-                onClick={handleSpeakDraft}
-                className="absolute right-8 top-1/2 -translate-y-1/2 p-1.5 hover:bg-white/10 rounded-md transition-all text-zinc-400 hover:text-[var(--theme)]"
-                title="Speak typed message"
-              >
-                <Volume2 className="w-4 h-4"/>
-              </button>
               <button
                 type="button"
                 onClick={handleSend}
