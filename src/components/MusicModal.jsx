@@ -246,10 +246,10 @@ const DEFAULT_TRACKS = [
     id: 'track-12',
     title: 'Loser',
     artist: 'Beck',
-    albumId: 'loser',
-    albumTitle: 'Loser',
+    albumId: SINGLE_ALBUM_ID,
+    albumTitle: 'Song',
     duration: '3:55',
-    coverUrl: '',
+    coverUrl: 'https://external-content.duckduckgo.com/iu/?u=https%3A%2F%2Fupload.wikimedia.org%2Fwikipedia%2Fen%2Fe%2Feb%2FBeck_Loser.jpg&f=1&nofb=1&ipt=8cb0186e2f2e5bde88e6f2c16ba527076b914339fca347d71d23a30e2150d147&ipo=images',
     url: '/music/loser.mp3'
   },
   {
@@ -860,7 +860,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
     const remainingAlbums = customAlbums.filter(a => a.id !== albumId);
     const updatedTracks = customTracks.map(t =>
       t.albumId === albumId
-        ? { ...t, albumId: SINGLE_ALBUM_ID, albumTitle: 'Not in Album' }
+        ? { ...t, albumId: SINGLE_ALBUM_ID, albumTitle: 'Song' }
         : t
     );
 
@@ -887,7 +887,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
     }
 
     if (currentTrack?.albumId === albumId) {
-      setCurrentTrack(prev => (prev ? { ...prev, albumId: SINGLE_ALBUM_ID, albumTitle: 'Not in Album' } : prev));
+      setCurrentTrack(prev => (prev ? { ...prev, albumId: SINGLE_ALBUM_ID, albumTitle: 'Song' } : prev));
     }
 
     if (editingAlbumId === albumId) {
@@ -1056,7 +1056,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
     const d1Notices = [coverForD1.skippedReason, audioForD1.skippedReason].filter(Boolean);
 
     let targetAlbumId = SINGLE_ALBUM_ID;
-    let targetAlbumTitle = 'Not in Album';
+    let targetAlbumTitle = 'Song';
     let nextAlbumsState = customAlbums;
     let createdAlbumForD1 = null;
 
