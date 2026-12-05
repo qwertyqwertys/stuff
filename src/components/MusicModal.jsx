@@ -37,6 +37,10 @@ function getOrCreateOwnerId() {
   }
 }
 
+function readOwnerId(item) {
+  return (item?.ownerId || item?.owner_id || '').trim();
+}
+
 function openMusicDb() {
   return new Promise((resolve, reject) => {
     if (typeof indexedDB === 'undefined') {
@@ -346,6 +350,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
   const [customTracks, setCustomTracks] = useState([]);
   const [sharedAlbums, setSharedAlbums] = useState([]);
   const [sharedTracks, setSharedTracks] = useState([]);
+  const [deletedTrackIds, setDeletedTrackIds] = useState(() => new Set());
   const [blobMap, setBlobMap] = useState({});
   const [objectUrlMap, setObjectUrlMap] = useState({});
 
@@ -370,11 +375,13 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
 
   const hydrateAlbum = (album) => ({
     ...album,
+    ownerId: readOwnerId(album),
     coverUrl: resolveMediaRef(album.coverRef || album.coverUrl)
   });
 
   const hydrateTrack = (track) => ({
     ...track,
+    ownerId: readOwnerId(track),
     coverUrl: resolveMediaRef(track.coverRef || track.coverUrl),
     url: resolveMediaRef(track.audioRef || track.url)
   });
@@ -384,11 +391,13 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
 
   const mergedRemoteAlbums = (() => {
     const map = new Map();
-    for (const a of sharedAlbums) map.set(a.id, a);
+    for (const a of sharedAlbums) {
+      map.set(a.id, { ...a, ownerId: readOwnerId(a) });
+    }
     for (const a of hydratedCustomAlbums) {
       if (!map.has(a.id)) {
         map.set(a.id, a);
-      } else if (a.ownerId && !map.get(a.id).ownerId) {
+      } else if (a.ownerId && !readOwnerId(map.get(a.id))) {
         map.set(a.id, { ...map.get(a.id), ownerId: a.ownerId });
       }
     }
@@ -397,11 +406,15 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
 
   const mergedRemoteTracks = (() => {
     const map = new Map();
-    for (const t of sharedTracks) map.set(t.id, t);
+    for (const t of sharedTracks) {
+      if (deletedTrackIds.has(t.id)) continue;
+      map.set(t.id, { ...t, ownerId: readOwnerId(t) });
+    }
     for (const t of hydratedCustomTracks) {
+      if (deletedTrackIds.has(t.id)) continue;
       if (!map.has(t.id)) {
         map.set(t.id, t);
-      } else if (t.ownerId && !map.get(t.id).ownerId) {
+      } else if (t.ownerId && !readOwnerId(map.get(t.id))) {
         map.set(t.id, { ...map.get(t.id), ownerId: t.ownerId });
       }
     }
@@ -464,7 +477,8 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
 
   const hasAdminAccess = Boolean(getAuthToken());
 
-  // Tracks check track ownership; albums check album ownership (moving a song into an existing album does not grant album edit rights, while creating a new album sets the creator as owner)
+  // Tracks check track ownership; albums check album ownership.
+  // Legacy/unowned custom tracks (when the backend didn't stamp ownerId/owner_id) stay manageable.
   const canManageItem = (item, kind = 'auto') => {
     if (!item) return false;
     const isDefaultTrack = DEFAULT_TRACKS.some(t => t.id === item.id);
@@ -482,13 +496,15 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
 
     if (resolvedKind === 'album') {
       const localAlbum = customAlbums.find(a => a.id === item.id);
-      const albumOwnerId = item.ownerId || localAlbum?.ownerId || '';
+      const albumOwnerId = readOwnerId(item) || readOwnerId(localAlbum);
       return Boolean(albumOwnerId && albumOwnerId === ownerId);
     }
 
     const localTrack = customTracks.find(t => t.id === item.id);
-    const trackOwnerId = item.ownerId || localTrack?.ownerId || '';
-    return Boolean(trackOwnerId && trackOwnerId === ownerId);
+    if (localTrack) return true;
+
+    const trackOwnerId = readOwnerId(item);
+    return !trackOwnerId || trackOwnerId === ownerId;
   };
 
   const apiUrl = (path) => {
@@ -595,7 +611,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
                 }
                 const cleanAlbum = {
                   ...album,
-                  ownerId: album.ownerId || ownerId,
+                  ownerId: readOwnerId(album) || ownerId,
                   coverRef,
                   coverUrl: coverRef.startsWith('idb-blob:') ? '' : coverRef
                 };
@@ -625,7 +641,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
                 }
                 const cleanTrack = {
                   ...track,
-                  ownerId: track.ownerId || ownerId,
+                  ownerId: readOwnerId(track) || ownerId,
                   audioRef: audioRefVal,
                   coverRef: coverRefVal,
                   url: audioRefVal.startsWith('idb-blob:') ? '' : audioRefVal,
@@ -895,13 +911,21 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
       await idbDelete(STORE_TRACKS, trackId);
     } catch {}
 
+    setDeletedTrackIds(prev => {
+      const next = new Set(prev);
+      next.add(trackId);
+      return next;
+    });
     setCustomTracks(remainingTracks);
+    setSharedTracks(prev => prev.filter(t => t.id !== trackId));
     setLikedIds(prev => prev.filter(id => id !== trackId));
     clearBrokenKey(`track-${trackId}`);
 
     if (sharedTracks.some(t => t.id === trackId)) {
       try {
-        const res = await mutateD1(`/api/music/tracks/${encodeURIComponent(trackId)}`, 'DELETE');
+        const res = await mutateD1(`/api/music/tracks/${encodeURIComponent(trackId)}`, 'DELETE', {
+          ownerId: readOwnerId(targetTrack) || ownerId
+        });
         applyLibraryPayload(res);
       } catch (err) {
         setUploadNotice(err.message || 'Could not delete song from D1.');
@@ -914,7 +938,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
     }
 
     if (currentTrack?.id === trackId) {
-      const fallbackPool = [...DEFAULT_TRACKS, ...remainingTracks.map(hydrateTrack)];
+      const fallbackPool = allTracks.filter(t => t.id !== trackId);
       const nextTrack = fallbackPool[0] || null;
       setCurrentTrack(nextTrack);
       setIsPlaying(false);
@@ -962,7 +986,9 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
 
     if (isSharedAlbum) {
       try {
-        const res = await mutateD1(`/api/music/albums/${encodeURIComponent(albumId)}`, 'DELETE');
+        const res = await mutateD1(`/api/music/albums/${encodeURIComponent(albumId)}`, 'DELETE', {
+          ownerId: readOwnerId(targetAlbum) || ownerId
+        });
         applyLibraryPayload(res);
       } catch (err) {
         setUploadNotice(err.message || 'Could not delete album from D1.');
@@ -1185,7 +1211,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
     const trackId = editingTrackId || `custom-${Date.now()}`;
     const trackRecord = {
       id: trackId,
-      ownerId: existingTrack?.ownerId || ownerId,
+      ownerId: readOwnerId(existingTrack) || ownerId,
       title: newTitle.trim(),
       artist: trimmedArtist,
       albumId: targetAlbumId,
@@ -1198,8 +1224,14 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
     };
 
     await idbPut(STORE_TRACKS, trackRecord);
-    const nextTracksState = editingTrackId
-      ? customTracks.map(t => (t.id === editingTrackId ? trackRecord : t))
+    setDeletedTrackIds(prev => {
+      if (!prev.has(trackId)) return prev;
+      const next = new Set(prev);
+      next.delete(trackId);
+      return next;
+    });
+    const nextTracksState = customTracks.some(t => t.id === trackId)
+      ? customTracks.map(t => (t.id === trackId ? trackRecord : t))
       : [trackRecord, ...customTracks];
     setCustomTracks(nextTracksState);
     clearBrokenKey(`track-${trackId}`);
@@ -1293,7 +1325,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
 
     const updatedAlbumRecord = {
       ...existingAlbum,
-      ownerId: existingAlbum.ownerId || ownerId,
+      ownerId: readOwnerId(existingAlbum) || ownerId,
       title: updatedTitle,
       artist: updatedArtist,
       year: updatedYear,
@@ -1495,7 +1527,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
             <div className="pt-3 mt-2 border-t border-white/10">
               <div className="px-3 mb-2 text-[10px] font-black uppercase tracking-wider opacity-50 flex items-center gap-1.5">
                 <ListMusic className="w-3.5 h-3.5" />
-                Albums & Songs
+                Albums
               </div>
               <div className="space-y-1">
                 {allAlbums.map(album => (
@@ -1524,6 +1556,41 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
                     <span className="truncate">{album.title}</span>
                   </button>
                 ))}
+              </div>
+
+              <div className="px-3 mt-4 mb-2 text-[10px] font-black uppercase tracking-wider opacity-50 flex items-center gap-1.5">
+                <Music className="w-3.5 h-3.5" />
+                Songs
+              </div>
+              <div className="space-y-1">
+                {allTracks.map(track => {
+                  const isCurrent = currentTrack?.id === track.id;
+                  const trackArt = getTrackArtwork(track);
+                  return (
+                    <button
+                      key={track.id}
+                      type="button"
+                      onClick={() => playTrack(track)}
+                      style={isCurrent ? { color: ACCENT_HEX } : undefined}
+                      className={`w-full flex items-center gap-2 text-left px-2.5 py-1.5 rounded-lg text-xs transition-colors ${
+                        isCurrent
+                          ? 'bg-white/15 font-bold'
+                          : 'hover:bg-white/5 opacity-75 hover:opacity-100'
+                      }`}
+                    >
+                      <ArtworkBox
+                        imageUrl={trackArt.imageUrl}
+                        alt={track.title}
+                        className="w-6 h-6 rounded"
+                        brokenMap={brokenImages}
+                        onMarkBroken={markImageBroken}
+                        fallbackKey={trackArt.artKey}
+                      />
+                      <span className="truncate flex-1">{track.title}</span>
+                      {isCurrent && isPlaying && <span className="text-[10px] shrink-0">▶</span>}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           </aside>
