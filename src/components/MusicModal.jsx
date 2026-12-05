@@ -165,6 +165,16 @@ const DEFAULT_TRACKS = [
     url: '/music/what-do-you-do-for-money-honey.mp3'
   },
   {
+    id: 'track-4',
+    title: 'Givin the Dog a Bone',
+    artist: 'AC/DC',
+    albumId: 'back-in-black',
+    albumTitle: 'Back in Black',
+    duration: '3:32',
+    coverUrl: '',
+    url: '/music/givin-the-dog-a-bone.mp3'
+  },
+  {
     id: 'track-3',
     title: 'Back in Black',
     artist: 'AC/DC',
