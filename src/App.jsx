@@ -18,6 +18,7 @@ import { FriendViewModal } from './components/FriendViewModal';
 import { tracklist } from './components/tracklist'; 
 import { ChatCard } from './components/ChatCard';
 import { SoundboardCard } from './components/SoundboardCard';
+import { MusicModal } from './components/MusicModal';
 import VoiceRoom from './components/VoiceRoom';
 import { applyCloak } from './utils';
 import { applyFontById, getSavedFontId } from './utils/fontSwitcher';
@@ -392,6 +393,7 @@ function MainDashboard() {
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [isInVoice, setIsInVoice] = useState(false);
   const [isSoundboardOpen, setIsSoundboardOpen] = useState(false);
+  const [isMusicOpen, setIsMusicOpen] = useState(false);
   const [isPlaying, setIsPlaying] = useState(true);
   const [customUrlCloak, setCustomUrlCloak] = useState(() => loadCustomTabCloak());
 
@@ -1478,6 +1480,8 @@ function MainDashboard() {
             setIsChatOpen={setIsChatOpen}
             setShowSoundboard={setIsSoundboardOpen}
             isSoundboardOpen={isSoundboardOpen}
+            isMusicOpen={isMusicOpen}
+            setShowMusic={setIsMusicOpen}
             isHeaderLight={isHeaderLight}
             isLightMode={isLightMode}
             currentUserId={uniqueId}
@@ -1599,6 +1603,12 @@ function MainDashboard() {
           />
         </div>
       )}
+
+      <MusicModal
+        isOpen={isMusicOpen}
+        onClose={() => setIsMusicOpen(false)}
+        isLightMode={isLightMode}
+      />
 
       <FriendViewModal
         friend={selectedFriendId === 'me' ? {
