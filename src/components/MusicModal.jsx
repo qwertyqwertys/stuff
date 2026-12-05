@@ -6,6 +6,7 @@ import {
 
 const CUSTOM_TRACKS_STORAGE_KEY = 'capy-spotify-custom-tracks';
 const LIKED_TRACKS_STORAGE_KEY = 'capy-spotify-liked-tracks';
+const ACCENT_HEX = '#0D1117';
 
 const DEFAULT_ALBUMS = [
   {
@@ -14,7 +15,7 @@ const DEFAULT_ALBUMS = [
     artist: 'AC/DC',
     year: '1980',
     coverUrl: 'https://external-content.duckduckgo.com/iu/?u=https%3A%2F%2Fupload.wikimedia.org%2Fwikipedia%2Fcommons%2F9%2F92%2FACDC_Back_in_Black.png&f=1&nofb=1&ipt=a3387b1026ff2015988b5c98ec700909bf911f87e7cec217735f66e20800dfd1&ipo=images',
-    coverGradient: 'from-emerald-500 via-teal-600 to-zinc-900',
+    coverGradient: 'from-[#0D1117] via-slate-800 to-zinc-900',
   },
   {
     id: 'crazy-train',
@@ -86,7 +87,7 @@ function formatSeconds(sec) {
 
 function ArtworkBox({
   imageUrl,
-  gradientClass = 'from-emerald-500 via-teal-600 to-zinc-900',
+  gradientClass = 'from-[#0D1117] via-slate-800 to-zinc-900',
   alt = 'Artwork',
   badgeText = '',
   className = 'w-10 h-10 rounded-lg',
@@ -171,10 +172,10 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
   };
 
   const getTrackArtwork = (track) => {
-    if (!track) return { imageUrl: '', gradientClass: 'from-emerald-500 via-teal-600 to-zinc-900', artKey: '' };
+    if (!track) return { imageUrl: '', gradientClass: 'from-[#0D1117] via-slate-800 to-zinc-900', artKey: '' };
     const album = DEFAULT_ALBUMS.find(a => a.id === track.albumId);
     const imageUrl = (track.coverUrl && track.coverUrl.trim()) || (album?.coverUrl && album.coverUrl.trim()) || '';
-    const gradientClass = album?.coverGradient || 'from-emerald-500 via-teal-600 to-zinc-900';
+    const gradientClass = album?.coverGradient || 'from-[#0D1117] via-slate-800 to-zinc-900';
     const artKey = track.coverUrl?.trim() ? `track-${track.id}` : `album-${album?.id || track.id}`;
     return { imageUrl, gradientClass, artKey };
   };
@@ -375,8 +376,11 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
           isLightMode ? 'bg-white border-zinc-200' : 'bg-[#181818] border-white/10'
         }`}>
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-full bg-emerald-500 text-black flex items-center justify-center shadow">
-              <Music className="w-4 h-4 fill-black" />
+            <div
+              className="w-8 h-8 rounded-full text-white border border-white/15 flex items-center justify-center shadow"
+              style={{ backgroundColor: ACCENT_HEX }}
+            >
+              <Music className="w-4 h-4 fill-white" />
             </div>
             <div>
               <h2 className="text-sm font-black tracking-tight">Capyify</h2>
@@ -416,9 +420,10 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
             <button
               type="button"
               onClick={() => setViewMode('home')}
+              style={viewMode === 'home' ? { backgroundColor: ACCENT_HEX } : undefined}
               className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold transition-colors ${
                 viewMode === 'home'
-                  ? 'bg-emerald-500 text-black'
+                  ? 'text-white border border-white/15'
                   : 'hover:bg-white/10 opacity-80 hover:opacity-100'
               }`}
             >
@@ -429,9 +434,10 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
             <button
               type="button"
               onClick={() => setViewMode('liked')}
+              style={viewMode === 'liked' ? { backgroundColor: ACCENT_HEX } : undefined}
               className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold transition-colors ${
                 viewMode === 'liked'
-                  ? 'bg-emerald-500 text-black'
+                  ? 'text-white border border-white/15'
                   : 'hover:bg-white/10 opacity-80 hover:opacity-100'
               }`}
             >
@@ -445,9 +451,10 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
             <button
               type="button"
               onClick={() => setViewMode('add')}
+              style={viewMode === 'add' ? { backgroundColor: ACCENT_HEX } : undefined}
               className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold transition-colors ${
                 viewMode === 'add'
-                  ? 'bg-emerald-500 text-black'
+                  ? 'text-white border border-white/15'
                   : 'hover:bg-white/10 opacity-80 hover:opacity-100'
               }`}
             >
@@ -469,9 +476,10 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
                       setSelectedAlbumId(album.id);
                       setViewMode('album');
                     }}
+                    style={viewMode === 'album' && selectedAlbum.id === album.id ? { color: ACCENT_HEX } : undefined}
                     className={`w-full flex items-center gap-2 text-left px-2.5 py-1.5 rounded-lg text-xs transition-colors ${
                       viewMode === 'album' && selectedAlbum.id === album.id
-                        ? 'bg-white/15 font-bold text-emerald-400'
+                        ? 'bg-white/15 font-bold'
                         : 'hover:bg-white/5 opacity-75 hover:opacity-100'
                     }`}
                   >
@@ -581,7 +589,8 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
 
                 <button
                   type="submit"
-                  className="px-5 py-2.5 rounded-full bg-emerald-500 hover:bg-emerald-400 text-black font-black text-xs uppercase tracking-wider transition-colors"
+                  style={{ backgroundColor: ACCENT_HEX }}
+                  className="px-5 py-2.5 rounded-full hover:opacity-90 text-white border border-white/15 font-black text-xs uppercase tracking-wider transition-opacity"
                 >
                   Save to Album
                 </button>
@@ -647,10 +656,11 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
                         const firstInAlbum = allTracks.find(t => t.albumId === selectedAlbum.id);
                         if (firstInAlbum) playTrack(firstInAlbum);
                       }}
-                      className="w-12 h-12 rounded-full bg-emerald-500 hover:bg-emerald-400 text-black flex items-center justify-center shadow-lg shrink-0 self-start sm:self-end"
+                      style={{ backgroundColor: ACCENT_HEX }}
+                      className="w-12 h-12 rounded-full hover:opacity-90 text-white border border-white/20 flex items-center justify-center shadow-lg shrink-0 self-start sm:self-end"
                       aria-label="Play album"
                     >
-                      <Play className="w-5 h-5 fill-black ml-0.5" />
+                      <Play className="w-5 h-5 fill-white ml-0.5" />
                     </button>
                   </div>
                 )}
@@ -681,8 +691,9 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
                           <div
                             key={track.id}
                             onClick={() => playTrack(track)}
+                            style={isCurrent ? { backgroundColor: 'rgba(13, 17, 23, 0.35)', color: ACCENT_HEX } : undefined}
                             className={`px-4 py-2.5 flex items-center justify-between gap-3 cursor-pointer transition-colors ${
-                              isCurrent ? 'bg-emerald-500/10 text-emerald-400' : 'hover:bg-white/5'
+                              isCurrent ? 'font-bold' : 'hover:bg-white/5'
                             }`}
                           >
                             <div className="flex items-center gap-3 min-w-0">
@@ -713,7 +724,10 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
                                 className="p-1.5 rounded-full hover:bg-white/10"
                                 aria-label={isLiked ? 'Unlike song' : 'Like song'}
                               >
-                                <Heart className={`w-3.5 h-3.5 ${isLiked ? 'text-emerald-400 fill-emerald-400' : 'opacity-60'}`} />
+                                <Heart
+                                  style={isLiked ? { color: ACCENT_HEX, fill: ACCENT_HEX } : undefined}
+                                  className={`w-3.5 h-3.5 ${isLiked ? '' : 'opacity-60'}`}
+                                />
                               </button>
                               <span className="text-xs opacity-60 w-10 text-right">{track.duration}</span>
                             </div>
@@ -753,7 +767,8 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
               <button
                 type="button"
                 onClick={() => setIsShuffle(s => !s)}
-                className={`p-1.5 rounded-full ${isShuffle ? 'text-emerald-400' : 'opacity-60 hover:opacity-100'}`}
+                style={isShuffle ? { color: ACCENT_HEX } : undefined}
+                className={`p-1.5 rounded-full ${isShuffle ? 'font-bold' : 'opacity-60 hover:opacity-100'}`}
                 aria-label="Toggle shuffle"
               >
                 <Shuffle className="w-3.5 h-3.5" />
@@ -769,10 +784,11 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
               <button
                 type="button"
                 onClick={togglePlayPause}
-                className="w-9 h-9 rounded-full bg-emerald-500 hover:bg-emerald-400 text-black flex items-center justify-center shadow"
+                style={{ backgroundColor: ACCENT_HEX }}
+                className="w-9 h-9 rounded-full hover:opacity-90 text-white border border-white/20 flex items-center justify-center shadow"
                 aria-label={isPlaying ? 'Pause' : 'Play'}
               >
-                {isPlaying ? <Pause className="w-4 h-4 fill-black" /> : <Play className="w-4 h-4 fill-black ml-0.5" />}
+                {isPlaying ? <Pause className="w-4 h-4 fill-white" /> : <Play className="w-4 h-4 fill-white ml-0.5" />}
               </button>
               <button
                 type="button"
@@ -785,7 +801,8 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
               <button
                 type="button"
                 onClick={() => setIsRepeat(r => !r)}
-                className={`p-1.5 rounded-full ${isRepeat ? 'text-emerald-400' : 'opacity-60 hover:opacity-100'}`}
+                style={isRepeat ? { color: ACCENT_HEX } : undefined}
+                className={`p-1.5 rounded-full ${isRepeat ? 'font-bold' : 'opacity-60 hover:opacity-100'}`}
                 aria-label="Toggle repeat"
               >
                 <Repeat className="w-3.5 h-3.5" />
@@ -800,7 +817,8 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
                 max={duration || 100}
                 value={currentTime}
                 onChange={handleSeek}
-                className="flex-1 accent-emerald-500 cursor-pointer h-1"
+                style={{ accentColor: ACCENT_HEX }}
+                className="flex-1 cursor-pointer h-1"
               />
               <span>{formatSeconds(duration)}</span>
             </div>
@@ -825,7 +843,8 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
                 setIsMuted(false);
                 setVolume(Number(e.target.value));
               }}
-              className="w-24 accent-emerald-500 cursor-pointer h-1"
+              style={{ accentColor: ACCENT_HEX }}
+              className="w-24 cursor-pointer h-1"
             />
           </div>
         </footer>
