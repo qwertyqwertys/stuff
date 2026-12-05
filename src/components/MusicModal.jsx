@@ -206,6 +206,16 @@ const DEFAULT_TRACKS = [
   },
   {
     id: 'track-5',
+    title: "Have a Drink on Me",
+    artist: 'AC/DC',
+    albumId: 'back-in-black',
+    albumTitle: 'Back in Black',
+    duration: '3:59',
+    coverUrl: '',
+    url: '/music/have-a-drink-on-me.mp4'
+  },
+  {
+    id: 'track-5',
     title: 'Crazy Train',
     artist: 'Ozzy Osbourne',
     albumId: 'crazy-train',
