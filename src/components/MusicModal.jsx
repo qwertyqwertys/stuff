@@ -264,7 +264,7 @@ const DEFAULT_TRACKS = [
     id: 'track-12',
     title: 'Loser',
     artist: 'Beck',
-    albumId: 'loser',
+    albumId: SINGLE_ALBUM_ID,
     albumTitle: 'Song',
     duration: '3:55',
     coverUrl: 'https://external-content.duckduckgo.com/iu/?u=https%3A%2F%2Fupload.wikimedia.org%2Fwikipedia%2Fen%2Fe%2Feb%2FBeck_Loser.jpg&f=1&nofb=1&ipt=8cb0186e2f2e5bde88e6f2c16ba527076b914339fca347d71d23a30e2150d147&ipo=images',
@@ -423,6 +423,10 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
 
   const allAlbums = [...DEFAULT_ALBUMS, ...mergedRemoteAlbums];
   const allTracks = [...DEFAULT_TRACKS, ...mergedRemoteTracks];
+  const albumIdSet = new Set(allAlbums.map(a => a.id));
+  const standaloneSongs = allTracks.filter(
+    t => !t.albumId || t.albumId === SINGLE_ALBUM_ID || !albumIdSet.has(t.albumId)
+  );
 
   const [viewMode, setViewMode] = useState('home'); // 'home' | 'album' | 'liked' | 'add' | 'edit-track' | 'edit-album'
   const [selectedAlbumId, setSelectedAlbumId] = useState(DEFAULT_ALBUMS[0].id);
@@ -477,8 +481,6 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
 
   const hasAdminAccess = Boolean(getAuthToken());
 
-  // Tracks check track ownership; albums check album ownership.
-  // Legacy/unowned custom tracks (when the backend didn't stamp ownerId/owner_id) stay manageable.
   const canManageItem = (item, kind = 'auto') => {
     if (!item) return false;
     const isDefaultTrack = DEFAULT_TRACKS.some(t => t.id === item.id);
@@ -582,7 +584,6 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
     }
   }, [isOpen]);
 
-  // Load persisted data from IndexedDB (+ migrate any legacy localStorage items once)
   useEffect(() => {
     let active = true;
     (async () => {
@@ -1169,7 +1170,6 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
     let nextAlbumsState = customAlbums;
     let createdAlbumForD1 = null;
 
-    // Creating a new album (whether adding or editing a song) assigns ownerId to the current user
     if (isCreatingAlbum) {
       const albumTitle = newAlbumName.trim() || `${newTitle.trim()} (Album)`;
       const createdAlbumId = `custom-album-${Date.now()}`;
@@ -1558,40 +1558,44 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
                 ))}
               </div>
 
-              <div className="px-3 mt-4 mb-2 text-[10px] font-black uppercase tracking-wider opacity-50 flex items-center gap-1.5">
-                <Music className="w-3.5 h-3.5" />
-                Songs
-              </div>
-              <div className="space-y-1">
-                {allTracks.map(track => {
-                  const isCurrent = currentTrack?.id === track.id;
-                  const trackArt = getTrackArtwork(track);
-                  return (
-                    <button
-                      key={track.id}
-                      type="button"
-                      onClick={() => playTrack(track)}
-                      style={isCurrent ? { color: ACCENT_HEX } : undefined}
-                      className={`w-full flex items-center gap-2 text-left px-2.5 py-1.5 rounded-lg text-xs transition-colors ${
-                        isCurrent
-                          ? 'bg-white/15 font-bold'
-                          : 'hover:bg-white/5 opacity-75 hover:opacity-100'
-                      }`}
-                    >
-                      <ArtworkBox
-                        imageUrl={trackArt.imageUrl}
-                        alt={track.title}
-                        className="w-6 h-6 rounded"
-                        brokenMap={brokenImages}
-                        onMarkBroken={markImageBroken}
-                        fallbackKey={trackArt.artKey}
-                      />
-                      <span className="truncate flex-1">{track.title}</span>
-                      {isCurrent && isPlaying && <span className="text-[10px] shrink-0">▶</span>}
-                    </button>
-                  );
-                })}
-              </div>
+              {standaloneSongs.length > 0 && (
+                <>
+                  <div className="px-3 mt-4 mb-2 text-[10px] font-black uppercase tracking-wider opacity-50 flex items-center gap-1.5">
+                    <Music className="w-3.5 h-3.5" />
+                    Songs
+                  </div>
+                  <div className="space-y-1">
+                    {standaloneSongs.map(song => {
+                      const isCurrent = currentTrack?.id === song.id;
+                      const songArt = getTrackArtwork(song);
+                      return (
+                        <button
+                          key={song.id}
+                          type="button"
+                          onClick={() => playTrack(song)}
+                          style={isCurrent ? { color: ACCENT_HEX } : undefined}
+                          className={`w-full flex items-center gap-2 text-left px-2.5 py-1.5 rounded-lg text-xs transition-colors ${
+                            isCurrent
+                              ? 'bg-white/15 font-bold'
+                              : 'hover:bg-white/5 opacity-75 hover:opacity-100'
+                          }`}
+                        >
+                          <ArtworkBox
+                            imageUrl={songArt.imageUrl}
+                            alt={song.title}
+                            className="w-6 h-6 rounded"
+                            brokenMap={brokenImages}
+                            onMarkBroken={markImageBroken}
+                            fallbackKey={songArt.artKey}
+                          />
+                          <span className="truncate flex-1">{song.title}</span>
+                          {isCurrent && isPlaying && <span className="text-[10px] shrink-0">▶</span>}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
             </div>
           </aside>
 
