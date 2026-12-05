@@ -345,6 +345,67 @@ function formatSeconds(sec) {
   return `${mins}:${rem < 10 ? '0' : ''}${rem}`;
 }
 
+function readAudioDurationLabel(source, fallbackLabel = '0:00', timeoutMs = 6000) {
+  return new Promise((resolve) => {
+    if (typeof Audio === 'undefined' || !source) {
+      resolve(fallbackLabel);
+      return;
+    }
+
+    let settled = false;
+    let objectUrl = '';
+    const audio = new Audio();
+    audio.preload = 'metadata';
+
+    const finish = (value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      audio.removeEventListener('loadedmetadata', onLoaded);
+      audio.removeEventListener('durationchange', onLoaded);
+      audio.removeEventListener('error', onError);
+      try {
+        audio.src = '';
+      } catch {}
+      if (objectUrl) {
+        try {
+          URL.revokeObjectURL(objectUrl);
+        } catch {}
+      }
+      resolve(value);
+    };
+
+    const onLoaded = () => {
+      if (Number.isFinite(audio.duration) && audio.duration > 0) {
+        finish(formatSeconds(audio.duration));
+      }
+    };
+
+    const onError = () => {
+      finish(fallbackLabel);
+    };
+
+    const timer = setTimeout(() => {
+      if (Number.isFinite(audio.duration) && audio.duration > 0) {
+        finish(formatSeconds(audio.duration));
+      } else {
+        finish(fallbackLabel);
+      }
+    }, timeoutMs);
+
+    audio.addEventListener('loadedmetadata', onLoaded);
+    audio.addEventListener('durationchange', onLoaded);
+    audio.addEventListener('error', onError);
+
+    if (source instanceof Blob) {
+      objectUrl = URL.createObjectURL(source);
+      audio.src = objectUrl;
+    } else {
+      audio.src = String(source);
+    }
+  });
+}
+
 function ArtworkBox({
   imageUrl,
   alt = 'Artwork',
@@ -491,6 +552,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
   const [newUrl, setNewUrl] = useState('');
   const [newAudioBlob, setNewAudioBlob] = useState(null);
   const [newAudioFileName, setNewAudioFileName] = useState('');
+  const [detectedDurationLabel, setDetectedDurationLabel] = useState('');
   const [uploadNotice, setUploadNotice] = useState('');
 
   // Edit custom album form state
@@ -920,6 +982,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
     setNewUrl('');
     setNewAudioBlob(null);
     setNewAudioFileName('');
+    setDetectedDurationLabel('');
     if (audioFileInputRef.current) audioFileInputRef.current.value = '';
     if (coverFileInputRef.current) coverFileInputRef.current.value = '';
   };
@@ -953,6 +1016,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
     setNewAudioBlob(existingAudioRef ? blobMap[existingAudioRef] || null : null);
     setNewUrl(existingAudioRef ? '' : (track.url || ''));
     setNewAudioFileName(existingAudioRef ? 'Saved audio file' : '');
+    setDetectedDurationLabel(track.duration && /^\d+:\d{2}$/.test(track.duration) ? track.duration : '');
 
     setUploadNotice('');
     if (audioFileInputRef.current) audioFileInputRef.current.value = '';
@@ -1317,7 +1381,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
     );
   };
 
-  const handleAudioFileChange = (e) => {
+  const handleAudioFileChange = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -1325,17 +1389,22 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
     setNewAudioBlob(file);
     setNewUrl('');
     setUploadNotice('');
+    setDetectedDurationLabel('...');
 
     if (!newTitle.trim()) {
       const baseName = file.name.replace(/\.[^/.]+$/, '').replace(/[_-]+/g, ' ').trim();
       if (baseName) setNewTitle(baseName);
     }
+
+    const measured = await readAudioDurationLabel(file, '0:00');
+    setDetectedDurationLabel(measured);
   };
 
   const handleAudioUrlInputChange = (val) => {
     setNewUrl(val);
     setNewAudioBlob(null);
     setNewAudioFileName('');
+    setDetectedDurationLabel('');
     setUploadNotice('');
 
     const info = inspectSpotifyUrl(val);
@@ -1404,6 +1473,16 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
       finalAudioUrl = trimmedUrl;
     }
 
+    const existingTrack = editingTrackId ? customTracks.find(t => t.id === editingTrackId) : null;
+    const fallbackDuration =
+      detectedDurationLabel && detectedDurationLabel !== '...'
+        ? detectedDurationLabel
+        : (existingTrack?.duration || '0:00');
+
+    const measuredDuration = newAudioBlob
+      ? await readAudioDurationLabel(newAudioBlob, fallbackDuration)
+      : await readAudioDurationLabel(finalAudioUrl, fallbackDuration);
+
     const coverForD1 = await toD1CompatibleMediaValue(
       newCoverBlob,
       finalCoverRef ? '' : finalCoverUrl,
@@ -1441,12 +1520,6 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
       targetAlbumTitle = albumObj.title;
     }
 
-    const extMatch = newAudioFileName.match(/\.([a-z0-9]+)$/i);
-    const existingTrack = editingTrackId ? customTracks.find(t => t.id === editingTrackId) : null;
-    const formatLabel = extMatch
-      ? extMatch[1].toUpperCase()
-      : (existingTrack?.duration || 'AUDIO');
-
     const trackId = editingTrackId || `custom-${Date.now()}`;
     const recordOwnerId = readOwnerId(existingTrack) || ownerId;
 
@@ -1468,7 +1541,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
           artist: trimmedArtist,
           albumId: targetAlbumId,
           albumTitle: targetAlbumTitle,
-          duration: formatLabel,
+          duration: measuredDuration,
           coverUrl: coverForD1.value,
           url: audioForD1.value
         });
@@ -1501,7 +1574,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
       artist: trimmedArtist,
       albumId: targetAlbumId,
       albumTitle: targetAlbumTitle,
-      duration: formatLabel,
+      duration: measuredDuration,
       audioRef: finalAudioRef,
       coverRef: finalCoverRef,
       coverUrl: finalCoverRef ? '' : finalCoverUrl,
@@ -2191,6 +2264,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
                   {newAudioFileName && (
                     <p className="text-[11px] opacity-70 truncate">
                       Selected audio file: {newAudioFileName}
+                      {detectedDurationLabel ? ` • Length: ${detectedDurationLabel}` : ''}
                     </p>
                   )}
                 </div>
