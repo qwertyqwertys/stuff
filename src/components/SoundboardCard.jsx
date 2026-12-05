@@ -20,21 +20,92 @@ const readSoundboardBoost = () => {
   }
 };
 
-function splitTextForTts(input, maxLen = 180) {
-  const clean = String(input || '').trim();
+function normalizeTextForSpeech(raw) {
+  let text = String(raw || '').trim();
+  if (!text) return '';
+
+  // Normalize curly quotes/apostrophes to straight ones
+  text = text
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201C\u201D]/g, '"')
+    .replace(/[\u2013\u2014]/g, ', ');
+
+  // Expand common symbols & internet shorthand for clearer pronunciation
+  text = text
+    .replace(/&/g, ' and ')
+    .replace(/@/g, ' at ')
+    .replace(/%/g, ' percent ')
+    .replace(/\+/g, ' plus ')
+    .replace(/\$/g, ' dollars ')
+    .replace(/\b(u)\b/gi, 'you')
+    .replace(/\b(ur)\b/gi, 'your')
+    .replace(/\b(r)\b/gi, 'are')
+    .replace(/\b(rn)\b/gi, 'right now')
+    .replace(/\b(idk)\b/gi, "I don't know")
+    .replace(/\b(idc)\b/gi, "I don't care")
+    .replace(/\b(btw)\b/gi, 'by the way')
+    .replace(/\b(omg)\b/gi, 'oh my god')
+    .replace(/\b(tbh)\b/gi, 'to be honest')
+    .replace(/\b(ngl)\b/gi, 'not gonna lie')
+    .replace(/\b(fr)\b/gi, 'for real')
+    .replace(/\b(pls|plz)\b/gi, 'please')
+    .replace(/\b(thx|ty)\b/gi, 'thanks')
+    .replace(/\b(lol)\b/gi, 'haha')
+    .replace(/\b(lmao)\b/gi, 'lmao');
+
+  // Collapse excessive repeated letters (e.g., "nooooo" -> "nooo") and repeated punctuation
+  text = text
+    .replace(/([a-zA-Z])\1{3,}/g, '$1$1$1')
+    .replace(/([!?.])\1+/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  // Ensure ending punctuation so TTS finishes cleanly
+  if (!/[.!?]$/.test(text)) {
+    text = `${text}.`;
+  }
+
+  return text;
+}
+
+function splitTextForTts(input, maxLen = 175) {
+  const clean = normalizeTextForSpeech(input);
   if (!clean) return [];
   if (clean.length <= maxLen) return [clean];
 
+  // First break into clauses/sentences so phrasing stays natural
+  const rawSegments = clean.match(/[^.!?,;:]+[.!?,;:]*/g) || [clean];
   const chunks = [];
-  let remaining = clean;
+  let current = '';
 
-  while (remaining.length > maxLen) {
-    let splitAt = remaining.lastIndexOf(' ', maxLen);
-    if (splitAt <= 20) splitAt = maxLen;
-    chunks.push(remaining.slice(0, splitAt).trim());
-    remaining = remaining.slice(splitAt).trim();
+  for (const seg of rawSegments) {
+    const piece = seg.trim();
+    if (!piece) continue;
+
+    if ((current + ' ' + piece).trim().length <= maxLen) {
+      current = (current + ' ' + piece).trim();
+    } else {
+      if (current) {
+        chunks.push(current);
+        current = '';
+      }
+
+      if (piece.length <= maxLen) {
+        current = piece;
+      } else {
+        let remaining = piece;
+        while (remaining.length > maxLen) {
+          let splitAt = remaining.lastIndexOf(' ', maxLen);
+          if (splitAt <= 20) splitAt = maxLen;
+          chunks.push(remaining.slice(0, splitAt).trim());
+          remaining = remaining.slice(splitAt).trim();
+        }
+        if (remaining) current = remaining;
+      }
+    }
   }
-  if (remaining) chunks.push(remaining);
+
+  if (current) chunks.push(current);
   return chunks;
 }
 
@@ -44,6 +115,7 @@ function speakWithBrowserFallback(text) {
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = 'en-US';
+    utterance.rate = 0.98;
     const voices = window.speechSynthesis.getVoices();
     const matched = voices.find((v) => v.lang.toLowerCase().startsWith('en'));
     if (matched) utterance.voice = matched;
@@ -117,7 +189,7 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
         setIsPlaying(false);
       }
 
-      const chunks = splitTextForTts(clean, 180);
+      const chunks = splitTextForTts(clean, 175);
       if (chunks.length === 0) return;
 
       const sessionId = ttsSessionRef.current;
