@@ -6,6 +6,7 @@ import {
 
 const D1_API_BASE = 'https://mathisreallythebestiwillusematheverydayfortherestofmylife.pages.dev';
 const ADMIN_TOKEN_STORAGE_KEY = 'capy-spotify-admin-token';
+const OWNER_ID_STORAGE_KEY = 'capy-spotify-owner-id';
 const LEGACY_CUSTOM_TRACKS_KEY = 'capy-spotify-custom-tracks';
 const LEGACY_CUSTOM_ALBUMS_KEY = 'capy-spotify-custom-albums';
 const LIKED_TRACKS_STORAGE_KEY = 'capy-spotify-liked-tracks';
@@ -22,6 +23,19 @@ const IDB_VERSION = 1;
 const STORE_ALBUMS = 'customAlbums';
 const STORE_TRACKS = 'customTracks';
 const STORE_BLOBS = 'mediaBlobs';
+
+function getOrCreateOwnerId() {
+  try {
+    let existing = (localStorage.getItem(OWNER_ID_STORAGE_KEY) || '').trim();
+    if (!existing) {
+      existing = `user-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      localStorage.setItem(OWNER_ID_STORAGE_KEY, existing);
+    }
+    return existing;
+  } catch {
+    return 'local-browser-user';
+  }
+}
 
 function openMusicDb() {
   return new Promise((resolve, reject) => {
@@ -327,6 +341,7 @@ function ArtworkBox({
 }
 
 export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
+  const [ownerId] = useState(() => getOrCreateOwnerId());
   const [customAlbums, setCustomAlbums] = useState([]);
   const [customTracks, setCustomTracks] = useState([]);
   const [sharedAlbums, setSharedAlbums] = useState([]);
@@ -371,7 +386,11 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
     const map = new Map();
     for (const a of sharedAlbums) map.set(a.id, a);
     for (const a of hydratedCustomAlbums) {
-      if (!map.has(a.id)) map.set(a.id, a);
+      if (!map.has(a.id)) {
+        map.set(a.id, a);
+      } else if (a.ownerId && !map.get(a.id).ownerId) {
+        map.set(a.id, { ...map.get(a.id), ownerId: a.ownerId });
+      }
     }
     return Array.from(map.values());
   })();
@@ -380,7 +399,11 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
     const map = new Map();
     for (const t of sharedTracks) map.set(t.id, t);
     for (const t of hydratedCustomTracks) {
-      if (!map.has(t.id)) map.set(t.id, t);
+      if (!map.has(t.id)) {
+        map.set(t.id, t);
+      } else if (t.ownerId && !map.get(t.id).ownerId) {
+        map.set(t.id, { ...map.get(t.id), ownerId: t.ownerId });
+      }
     }
     return Array.from(map.values());
   })();
@@ -439,6 +462,19 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
     }
   };
 
+  const hasAdminAccess = Boolean(getAuthToken());
+
+  const canManageItem = (item) => {
+    if (!item || DEFAULT_TRACKS.some(t => t.id === item.id) || DEFAULT_ALBUMS.some(a => a.id === item.id)) {
+      return false;
+    }
+    if (hasAdminAccess) return true;
+    const localMatch =
+      customTracks.find(t => t.id === item.id) || customAlbums.find(a => a.id === item.id);
+    const effectiveOwnerId = item.ownerId || localMatch?.ownerId || '';
+    return Boolean(effectiveOwnerId && effectiveOwnerId === ownerId);
+  };
+
   const apiUrl = (path) => {
     const base = D1_API_BASE.replace(/\/+$/, '');
     return base ? `${base}${path}` : path;
@@ -466,7 +502,10 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
 
   const mutateD1 = async (path, method, payload) => {
     const token = getAuthToken();
-    const headers = { 'Content-Type': 'application/json' };
+    const headers = {
+      'Content-Type': 'application/json',
+      'X-Owner-Id': ownerId,
+    };
     if (token) headers.Authorization = `Bearer ${token}`;
 
     const res = await fetch(apiUrl(path), {
@@ -538,7 +577,12 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
                     coverRef = `idb-blob:${blobId}`;
                   }
                 }
-                const cleanAlbum = { ...album, coverRef, coverUrl: coverRef.startsWith('idb-blob:') ? '' : coverRef };
+                const cleanAlbum = {
+                  ...album,
+                  ownerId: album.ownerId || ownerId,
+                  coverRef,
+                  coverUrl: coverRef.startsWith('idb-blob:') ? '' : coverRef
+                };
                 await idbPut(STORE_ALBUMS, cleanAlbum);
               }
             }
@@ -565,6 +609,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
                 }
                 const cleanTrack = {
                   ...track,
+                  ownerId: track.ownerId || ownerId,
                   audioRef: audioRefVal,
                   coverRef: coverRefVal,
                   url: audioRefVal.startsWith('idb-blob:') ? '' : audioRefVal,
@@ -619,7 +664,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
         try { URL.revokeObjectURL(u); } catch {}
       });
     };
-  }, []);
+  }, [ownerId]);
 
   const registerBlobMedia = async (blob, prefix) => {
     const blobId = `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -772,6 +817,11 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
   };
 
   const openEditTrackView = (track) => {
+    if (!canManageItem(track)) {
+      setUploadNotice('Only the creator or an admin can edit this song.');
+      return;
+    }
+
     const rawTrack = customTracks.find(t => t.id === track.id);
     setEditingTrackId(track.id);
     setNewTitle(track.title || '');
@@ -796,6 +846,11 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
   };
 
   const openEditAlbumView = (album) => {
+    if (!canManageItem(album)) {
+      setUploadNotice('Only the creator or an admin can edit this album.');
+      return;
+    }
+
     const rawAlbum = customAlbums.find(a => a.id === album.id);
     setEditingAlbumId(album.id);
     setEditAlbumTitle(album.title || '');
@@ -813,6 +868,12 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
   };
 
   const handleDeleteTrack = async (trackId) => {
+    const targetTrack = allTracks.find(t => t.id === trackId);
+    if (!canManageItem(targetTrack)) {
+      setUploadNotice('Only the creator or an admin can delete this song.');
+      return;
+    }
+
     const remainingTracks = customTracks.filter(t => t.id !== trackId);
     try {
       await idbDelete(STORE_TRACKS, trackId);
@@ -853,6 +914,12 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
   };
 
   const handleDeleteAlbum = async (albumId) => {
+    const targetAlbum = allAlbums.find(a => a.id === albumId);
+    if (!canManageItem(targetAlbum)) {
+      setUploadNotice('Only the creator or an admin can delete this album.');
+      return;
+    }
+
     const isCustomAlbum = customAlbums.some(a => a.id === albumId);
     const isSharedAlbum = sharedAlbums.some(a => a.id === albumId);
     if (!isCustomAlbum && !isSharedAlbum) return;
@@ -1065,6 +1132,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
       const createdAlbumId = `custom-album-${Date.now()}`;
       const newAlbumRecord = {
         id: createdAlbumId,
+        ownerId,
         title: albumTitle,
         artist: trimmedArtist,
         year: String(new Date().getFullYear()),
@@ -1079,6 +1147,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
 
       createdAlbumForD1 = {
         id: createdAlbumId,
+        ownerId,
         title: albumTitle,
         artist: trimmedArtist,
         year: String(new Date().getFullYear()),
@@ -1099,6 +1168,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
     const trackId = editingTrackId || `custom-${Date.now()}`;
     const trackRecord = {
       id: trackId,
+      ownerId: existingTrack?.ownerId || ownerId,
       title: newTitle.trim(),
       artist: trimmedArtist,
       albumId: targetAlbumId,
@@ -1130,6 +1200,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
       try {
         const trackRes = await mutateD1('/api/music/tracks', 'PUT', {
           id: trackId,
+          ownerId: trackRecord.ownerId,
           title: newTitle.trim(),
           artist: trimmedArtist,
           albumId: targetAlbumId,
@@ -1175,7 +1246,10 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
     if (!editingAlbumId) return;
 
     const existingAlbum = customAlbums.find(a => a.id === editingAlbumId) || sharedAlbums.find(a => a.id === editingAlbumId);
-    if (!existingAlbum) return;
+    if (!existingAlbum || !canManageItem(existingAlbum)) {
+      setUploadNotice('Only the creator or an admin can edit this album.');
+      return;
+    }
 
     const updatedTitle = editAlbumTitle.trim() || existingAlbum.title;
     const updatedArtist = editAlbumArtist.trim() || existingAlbum.artist;
@@ -1202,6 +1276,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
 
     const updatedAlbumRecord = {
       ...existingAlbum,
+      ownerId: existingAlbum.ownerId || ownerId,
       title: updatedTitle,
       artist: updatedArtist,
       year: updatedYear,
@@ -1231,6 +1306,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
     try {
       const albumRes = await mutateD1('/api/music/albums', 'PUT', {
         id: editingAlbumId,
+        ownerId: updatedAlbumRecord.ownerId,
         title: updatedTitle,
         artist: updatedArtist,
         year: updatedYear,
@@ -1264,8 +1340,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
   const selectedAlbum = allAlbums.find(a => a.id === selectedAlbumId) || allAlbums[0];
   const likedTracks = allTracks.filter(t => likedIds.includes(t.id));
   const currentArtwork = getTrackArtwork(currentTrack);
-  const isCustomAlbumSelected =
-    customAlbums.some(a => a.id === selectedAlbum.id) || sharedAlbums.some(a => a.id === selectedAlbum.id);
+  const canManageSelectedAlbum = canManageItem(selectedAlbum);
 
   const previewNewCoverSrc = newCoverBlob
     ? URL.createObjectURL(newCoverBlob)
@@ -1794,8 +1869,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
                     <h3 className="text-base font-black mb-3">Featured Albums & Songs</h3>
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                       {allAlbums.map(album => {
-                        const isCustomAlbum =
-                          customAlbums.some(a => a.id === album.id) || sharedAlbums.some(a => a.id === album.id);
+                        const allowManageAlbum = canManageItem(album);
                         return (
                           <div
                             key={album.id}
@@ -1821,7 +1895,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
                                 <div className="font-bold text-sm truncate">{album.title}</div>
                                 <div className="text-xs opacity-60 truncate">{album.artist}</div>
                               </div>
-                              {isCustomAlbum && (
+                              {allowManageAlbum && (
                                 <div className="flex items-center gap-1 shrink-0" onClick={e => e.stopPropagation()}>
                                   <button
                                     type="button"
@@ -1874,7 +1948,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
                       </div>
                     </div>
                     <div className="flex items-center gap-2.5 self-start sm:self-end shrink-0">
-                      {isCustomAlbumSelected && (
+                      {canManageSelectedAlbum && (
                         <>
                           <button
                             type="button"
@@ -1931,8 +2005,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
                       visibleTracks.map((track, idx) => {
                         const isCurrent = currentTrack?.id === track.id;
                         const isLiked = likedIds.includes(track.id);
-                        const isCustomTrack =
-                          customTracks.some(t => t.id === track.id) || sharedTracks.some(t => t.id === track.id);
+                        const allowManageTrack = canManageItem(track);
                         const trackArt = getTrackArtwork(track);
                         return (
                           <div
@@ -1964,7 +2037,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
                             </div>
 
                             <div className="flex items-center gap-1.5 sm:gap-2 shrink-0" onClick={e => e.stopPropagation()}>
-                              {isCustomTrack && (
+                              {allowManageTrack && (
                                 <>
                                   <button
                                     type="button"
