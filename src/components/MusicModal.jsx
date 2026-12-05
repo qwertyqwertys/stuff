@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
   X, Play, Pause, SkipBack, SkipForward, Shuffle, Repeat,
-  Volume2, VolumeX, Search, Disc3, ListMusic, Heart, Plus, Music
+  Volume2, VolumeX, Search, Disc3, ListMusic, Heart, Plus, Music, Upload
 } from 'lucide-react';
 
 const CUSTOM_TRACKS_STORAGE_KEY = 'capy-spotify-custom-tracks';
@@ -157,14 +157,19 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
 
-  // Add custom song form state
+  // Add custom song form state (URL + File upload)
   const [newTitle, setNewTitle] = useState('');
   const [newArtist, setNewArtist] = useState('');
   const [newAlbumId, setNewAlbumId] = useState(DEFAULT_ALBUMS[0].id);
   const [newCoverUrl, setNewCoverUrl] = useState('');
+  const [newCoverFileName, setNewCoverFileName] = useState('');
   const [newUrl, setNewUrl] = useState('');
+  const [newAudioFileName, setNewAudioFileName] = useState('');
+  const [uploadNotice, setUploadNotice] = useState('');
 
   const audioRef = useRef(null);
+  const audioFileInputRef = useRef(null);
+  const coverFileInputRef = useRef(null);
 
   const markImageBroken = (key) => {
     if (!key) return;
@@ -181,11 +186,18 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
   };
 
   useEffect(() => {
-    localStorage.setItem(CUSTOM_TRACKS_STORAGE_KEY, JSON.stringify(customTracks));
+    try {
+      const persistable = customTracks.filter(t => !t.sessionOnly);
+      localStorage.setItem(CUSTOM_TRACKS_STORAGE_KEY, JSON.stringify(persistable));
+    } catch {
+      setUploadNotice('Storage limit reached — large uploaded files will play in this session only.');
+    }
   }, [customTracks]);
 
   useEffect(() => {
-    localStorage.setItem(LIKED_TRACKS_STORAGE_KEY, JSON.stringify(likedIds));
+    try {
+      localStorage.setItem(LIKED_TRACKS_STORAGE_KEY, JSON.stringify(likedIds));
+    } catch {}
   }, [likedIds]);
 
   useEffect(() => {
@@ -307,25 +319,72 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
     );
   };
 
+  const handleAudioFileChange = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setNewAudioFileName(file.name);
+    setUploadNotice('');
+
+    if (!newTitle.trim()) {
+      const baseName = file.name.replace(/\.[^/.]+$/, '').replace(/[_-]+/g, ' ').trim();
+      if (baseName) setNewTitle(baseName);
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setNewUrl(reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleCoverFileChange = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setNewCoverFileName(file.name);
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setNewCoverUrl(reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
   const handleAddCustomTrack = (e) => {
     e.preventDefault();
     if (!newTitle.trim() || !newUrl.trim()) return;
+
     const albumObj = DEFAULT_ALBUMS.find(a => a.id === newAlbumId) || DEFAULT_ALBUMS[0];
+    const extMatch = newAudioFileName.match(/\.([a-z0-9]+)$/i);
+    const formatLabel = extMatch ? extMatch[1].toUpperCase() : 'AUDIO';
+    const isLargeDataUrl = newUrl.startsWith('data:') && newUrl.length > 2_500_000;
+
     const created = {
       id: `custom-${Date.now()}`,
       title: newTitle.trim(),
       artist: newArtist.trim() || 'Custom Artist',
       albumId: albumObj.id,
       albumTitle: albumObj.title,
-      duration: 'MP3',
+      duration: formatLabel,
       coverUrl: newCoverUrl.trim(),
-      url: newUrl.trim()
+      url: newUrl.trim(),
+      sessionOnly: isLargeDataUrl
     };
+
     setCustomTracks(prev => [created, ...prev]);
     setNewTitle('');
     setNewArtist('');
     setNewCoverUrl('');
+    setNewCoverFileName('');
     setNewUrl('');
+    setNewAudioFileName('');
+    setUploadNotice(isLargeDataUrl ? 'Added for this session (file was large so it was not saved to browser storage).' : '');
+    if (audioFileInputRef.current) audioFileInputRef.current.value = '';
+    if (coverFileInputRef.current) coverFileInputRef.current.value = '';
     setSelectedAlbumId(albumObj.id);
     setViewMode('album');
   };
@@ -502,10 +561,12 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
           {/* Main Scrollable Content */}
           <main className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6">
             {viewMode === 'add' ? (
-              <form onSubmit={handleAddCustomTrack} className="max-w-md space-y-4">
+              <form onSubmit={handleAddCustomTrack} className="max-w-lg space-y-4">
                 <div>
                   <h3 className="text-lg font-black">Add a Song to Your Library</h3>
-                  <p className="text-xs opacity-60">Paste a direct MP3/audio URL, optional song cover image, and pick an album.</p>
+                  <p className="text-xs opacity-60">
+                    Paste a direct URL or upload an audio file (.mp3, .mp4, .ogg, .wav, etc.) and cover image.
+                  </p>
                 </div>
 
                 <div>
@@ -556,36 +617,108 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
                   </select>
                 </div>
 
-                <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wider opacity-70 mb-1">
-                    Song Cover Image URL (Optional)
+                {/* Song / Album Cover Image: URL + File Upload */}
+                <div className="space-y-2">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider opacity-70">
+                    Song / Album Cover Image (URL or File Upload)
                   </label>
-                  <input
-                    type="url"
-                    value={newCoverUrl}
-                    onChange={(e) => setNewCoverUrl(e.target.value)}
-                    placeholder="https://example.com/song-cover.jpg"
-                    className={`w-full px-3 py-2 rounded-xl border text-xs outline-none ${
-                      isLightMode ? 'bg-white border-zinc-300' : 'bg-white/5 border-white/10'
-                    }`}
-                  />
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <input
+                      type="text"
+                      value={newCoverUrl}
+                      onChange={(e) => {
+                        setNewCoverUrl(e.target.value);
+                        if (!e.target.value.startsWith('data:')) setNewCoverFileName('');
+                      }}
+                      placeholder="https://example.com/song-cover.jpg"
+                      className={`flex-1 px-3 py-2 rounded-xl border text-xs outline-none ${
+                        isLightMode ? 'bg-white border-zinc-300' : 'bg-white/5 border-white/10'
+                      }`}
+                    />
+                    <input
+                      ref={coverFileInputRef}
+                      type="file"
+                      accept="image/*"
+                      onChange={handleCoverFileChange}
+                      className="hidden"
+                      aria-label="Upload song or album cover image"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => coverFileInputRef.current?.click()}
+                      className={`px-3.5 py-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 shrink-0 transition-colors ${
+                        isLightMode ? 'bg-white border-zinc-300 hover:bg-zinc-200' : 'bg-white/10 border-white/15 hover:bg-white/15'
+                      }`}
+                    >
+                      <Upload className="w-3.5 h-3.5" />
+                      Upload Image
+                    </button>
+                  </div>
+                  {(newCoverFileName || newCoverUrl) && (
+                    <div className="flex items-center gap-2.5 pt-1">
+                      <ArtworkBox
+                        imageUrl={newCoverUrl}
+                        alt="Selected cover preview"
+                        className="w-10 h-10 rounded-lg border border-white/15"
+                        brokenMap={brokenImages}
+                        onMarkBroken={markImageBroken}
+                        fallbackKey="preview-cover"
+                      />
+                      <span className="text-[11px] opacity-70 truncate">
+                        {newCoverFileName ? `Selected file: ${newCoverFileName}` : 'Using image URL'}
+                      </span>
+                    </div>
+                  )}
                 </div>
 
-                <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wider opacity-70 mb-1">
-                    Direct Audio URL (.mp3 / .ogg)
+                {/* Audio File: URL + File Upload */}
+                <div className="space-y-2">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider opacity-70">
+                    Audio File (URL or Upload MP3 / MP4 / OGG / Any Audio)
                   </label>
-                  <input
-                    type="url"
-                    required
-                    value={newUrl}
-                    onChange={(e) => setNewUrl(e.target.value)}
-                    placeholder="https://example.com/song.mp3"
-                    className={`w-full px-3 py-2 rounded-xl border text-xs outline-none ${
-                      isLightMode ? 'bg-white border-zinc-300' : 'bg-white/5 border-white/10'
-                    }`}
-                  />
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <input
+                      type="text"
+                      required
+                      value={newUrl}
+                      onChange={(e) => {
+                        setNewUrl(e.target.value);
+                        if (!e.target.value.startsWith('data:')) setNewAudioFileName('');
+                      }}
+                      placeholder="https://example.com/song.mp3 or uploaded file"
+                      className={`flex-1 px-3 py-2 rounded-xl border text-xs outline-none ${
+                        isLightMode ? 'bg-white border-zinc-300' : 'bg-white/5 border-white/10'
+                      }`}
+                    />
+                    <input
+                      ref={audioFileInputRef}
+                      type="file"
+                      accept="audio/*,video/mp4,.mp3,.mp4,.m4a,.ogg,.opus,.wav,.flac,.aac,.webm"
+                      onChange={handleAudioFileChange}
+                      className="hidden"
+                      aria-label="Upload audio file"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => audioFileInputRef.current?.click()}
+                      className={`px-3.5 py-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 shrink-0 transition-colors ${
+                        isLightMode ? 'bg-white border-zinc-300 hover:bg-zinc-200' : 'bg-white/10 border-white/15 hover:bg-white/15'
+                      }`}
+                    >
+                      <Upload className="w-3.5 h-3.5" />
+                      Upload Audio
+                    </button>
+                  </div>
+                  {newAudioFileName && (
+                    <p className="text-[11px] opacity-70 truncate">
+                      Selected audio file: {newAudioFileName}
+                    </p>
+                  )}
                 </div>
+
+                {uploadNotice && (
+                  <p className="text-[11px] text-amber-400">{uploadNotice}</p>
+                )}
 
                 <button
                   type="submit"
