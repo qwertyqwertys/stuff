@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { createClient } from '@supabase/supabase-js';
-import { Volume2, X, Upload, Trash2, Play, Pause, Loader2, Pencil, Check, Zap } from 'lucide-react';
+import { Volume2, X, Upload, Trash2, Play, Pause, Loader2, Pencil, Check, Zap, Square } from 'lucide-react';
 
 // Initialize Supabase client
 const supabaseUrl = 'https://nilgxfmcwljqhawdrsot.supabase.co';
@@ -11,6 +11,19 @@ const DISCLAIMER_STORAGE_KEY = 'hide_connie_disclaimer';
 const SOUNDBOARD_BOOST_STORAGE_KEY = 'capy-soundboard-boost';
 const SETTINGS_UPDATED_EVENT = 'capy-settings-updated';
 
+const TTS_LANGUAGES = [
+  { code: 'en', label: 'English (US)' },
+  { code: 'en-GB', label: 'English (UK)' },
+  { code: 'es', label: 'Spanish' },
+  { code: 'fr', label: 'French' },
+  { code: 'de', label: 'German' },
+  { code: 'it', label: 'Italian' },
+  { code: 'pt', label: 'Portuguese' },
+  { code: 'ja', label: 'Japanese' },
+  { code: 'ko', label: 'Korean' },
+  { code: 'ru', label: 'Russian' }
+];
+
 const readSoundboardBoost = () => {
   try {
     const saved = localStorage.getItem(SOUNDBOARD_BOOST_STORAGE_KEY);
@@ -20,6 +33,36 @@ const readSoundboardBoost = () => {
   }
 };
 
+function splitTextForTts(input, maxLen = 180) {
+  const clean = String(input || '').trim();
+  if (!clean) return [];
+  if (clean.length <= maxLen) return [clean];
+
+  const chunks = [];
+  let remaining = clean;
+
+  while (remaining.length > maxLen) {
+    let splitAt = remaining.lastIndexOf(' ', maxLen);
+    if (splitAt <= 20) splitAt = maxLen;
+    chunks.push(remaining.slice(0, splitAt).trim());
+    remaining = remaining.slice(splitAt).trim();
+  }
+  if (remaining) chunks.push(remaining);
+  return chunks;
+}
+
+function speakWithBrowserFallback(text, lang = 'en') {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+  try {
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = lang;
+    const voices = window.speechSynthesis.getVoices();
+    const matched = voices.find((v) => v.lang.toLowerCase().startsWith(lang.toLowerCase()));
+    if (matched) utterance.voice = matched;
+    window.speechSynthesis.speak(utterance);
+  } catch {}
+}
+
 export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
   const [sounds, setSounds] = useState([]);
   const [uploading, setUploading] = useState(false);
@@ -28,8 +71,14 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
   const [myUploads, setMyUploads] = useState([]);
   const [errorMsg, setErrorMsg] = useState(null);
   const [successMsg, setSuccessMsg] = useState(null);
-  const [activeTab, setActiveTab] = useState('library'); // 'library' or 'upload'
+  const [activeTab, setActiveTab] = useState('library'); // 'library' | 'tts' | 'upload'
   const [internalBoost, setInternalBoost] = useState(readSoundboardBoost);
+
+  // Google Translate TTS state
+  const [ttsText, setTtsText] = useState('');
+  const [ttsLang, setTtsLang] = useState('en');
+  const [isSpeakingTts, setIsSpeakingTts] = useState(false);
+  const ttsAudioRef = useRef(null);
 
   // Audio Playback & Pause/Unpause State
   const [currentSoundId, setCurrentSoundId] = useState(null);
@@ -44,6 +93,80 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
   // Editing state
   const [editingId, setEditingId] = useState(null);
   const [editedName, setEditedName] = useState('');
+
+  const stopTtsSpeech = useCallback(() => {
+    if (ttsAudioRef.current) {
+      try {
+        ttsAudioRef.current.pause();
+        ttsAudioRef.current.src = '';
+      } catch {}
+      ttsAudioRef.current = null;
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {}
+    }
+    setIsSpeakingTts(false);
+  }, []);
+
+  const playTtsMessage = useCallback(
+    (rawMessage, lang = 'en') => {
+      const clean = String(rawMessage || '').trim();
+      if (!clean) {
+        setErrorMsg('Type a message first to play it in voice.');
+        return;
+      }
+
+      setErrorMsg(null);
+      stopTtsSpeech();
+
+      if (audioRef.current) {
+        audioRef.current.pause();
+        setIsPlaying(false);
+      }
+
+      const chunks = splitTextForTts(clean, 180);
+      if (chunks.length === 0) return;
+
+      setIsSpeakingTts(true);
+      let index = 0;
+
+      const playNextChunk = () => {
+        if (index >= chunks.length) {
+          ttsAudioRef.current = null;
+          setIsSpeakingTts(false);
+          return;
+        }
+
+        const chunk = chunks[index];
+        index += 1;
+
+        const url = `https://translate.google.com/translate_tts?ie=UTF-8&tl=${encodeURIComponent(lang)}&client=tw-ob&q=${encodeURIComponent(chunk)}`;
+        const ttsAudio = new Audio(url);
+        ttsAudioRef.current = ttsAudio;
+
+        ttsAudio.onended = () => {
+          playNextChunk();
+        };
+
+        ttsAudio.onerror = () => {
+          ttsAudioRef.current = null;
+          speakWithBrowserFallback(clean, lang);
+          setIsSpeakingTts(false);
+        };
+
+        ttsAudio.play().catch(() => {
+          ttsAudioRef.current = null;
+          speakWithBrowserFallback(clean, lang);
+          setIsSpeakingTts(false);
+        });
+      };
+
+      playNextChunk();
+    },
+    [stopTtsSpeech]
+  );
 
   useEffect(() => {
     const syncBoost = () => setInternalBoost(readSoundboardBoost());
@@ -73,12 +196,13 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
 
     // Clean up audio on unmount
     return () => {
+      stopTtsSpeech();
       if (audioRef.current) {
         audioRef.current.pause();
         audioRef.current = null;
       }
     };
-  }, []);
+  }, [stopTtsSpeech]);
 
   const fetchSounds = async () => {
     try {
@@ -195,6 +319,8 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
 
   // Play, Pause, and Resume Toggle Logic
   const executeSoundToggle = (sound) => {
+    stopTtsSpeech();
+
     // If user clicked the currently loaded sound
     if (currentSoundId === sound.id && audioRef.current) {
       if (isPlaying) {
@@ -234,6 +360,7 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
   // Play sound in rapid staggered burst using selected multiplier (100x or 1000x)
   const executePlayBoost = useCallback(
     (sound) => {
+      stopTtsSpeech();
       const count = activeMultiplier === 100 ? 100 : 1000;
       const stepMs = count >= 1000 ? 5 : 15;
       for (let i = 0; i < count; i++) {
@@ -243,7 +370,7 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
         }, i * stepMs);
       }
     },
-    [activeMultiplier]
+    [activeMultiplier, stopTtsSpeech]
   );
 
   const handleSoundToggle = (sound) => {
@@ -316,7 +443,13 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
           <h2 className="text-lg font-black tracking-tight">Community Soundboard</h2>
         </div>
         {onClose && (
-          <button onClick={onClose} className="p-2 rounded-full hover:bg-white/10 transition-colors">
+          <button
+            onClick={() => {
+              stopTtsSpeech();
+              onClose();
+            }}
+            className="p-2 rounded-full hover:bg-white/10 transition-colors"
+          >
             <X className="w-5 h-5" />
           </button>
         )}
@@ -325,7 +458,10 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
       {/* Tabs */}
       <div className="flex gap-2 mb-4">
         <button
-          onClick={() => setActiveTab('library')}
+          onClick={() => {
+            stopTtsSpeech();
+            setActiveTab('library');
+          }}
           className={`flex-1 py-2 rounded-xl text-xs font-black uppercase tracking-wider border transition-all ${
             activeTab === 'library'
               ? 'bg-[var(--theme)] text-black border-[var(--theme)]'
@@ -335,7 +471,20 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
           Library ({sounds.length})
         </button>
         <button
-          onClick={() => setActiveTab('upload')}
+          onClick={() => setActiveTab('tts')}
+          className={`flex-1 py-2 rounded-xl text-xs font-black uppercase tracking-wider border transition-all ${
+            activeTab === 'tts'
+              ? 'bg-[var(--theme)] text-black border-[var(--theme)]'
+              : isLightMode ? 'bg-zinc-100 border-zinc-200 text-zinc-600' : 'bg-white/5 border-white/10 text-zinc-400'
+          }`}
+        >
+          Text-to-Speech
+        </button>
+        <button
+          onClick={() => {
+            stopTtsSpeech();
+            setActiveTab('upload');
+          }}
           className={`flex-1 py-2 rounded-xl text-xs font-black uppercase tracking-wider border transition-all ${
             activeTab === 'upload'
               ? 'bg-[var(--theme)] text-black border-[var(--theme)]'
@@ -360,7 +509,70 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
 
       {/* Main Content Body */}
       <div className="flex-1 overflow-y-auto pr-1">
-        {activeTab === 'upload' ? (
+        {activeTab === 'tts' ? (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-xs font-black uppercase tracking-wider opacity-70">
+                Type Message to Speak
+              </label>
+              <select
+                value={ttsLang}
+                onChange={(e) => setTtsLang(e.target.value)}
+                className={`px-2.5 py-1.5 rounded-xl border text-xs font-bold outline-none ${
+                  isLightMode
+                    ? 'bg-zinc-100 border-zinc-200 text-zinc-900'
+                    : 'bg-white/5 border-white/10 text-white'
+                }`}
+              >
+                {TTS_LANGUAGES.map((lang) => (
+                  <option key={lang.code} value={lang.code} className="bg-zinc-900 text-white">
+                    {lang.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <textarea
+              rows={3}
+              value={ttsText}
+              onChange={(e) => setTtsText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault();
+                  playTtsMessage(ttsText, ttsLang);
+                }
+              }}
+              placeholder="Type anything here and press Play Voice..."
+              className={`w-full p-3 rounded-xl border text-xs font-medium outline-none resize-none transition-all ${
+                isLightMode
+                  ? 'bg-zinc-100 border-zinc-200 focus:border-[var(--theme)] text-zinc-900'
+                  : 'bg-white/5 border-white/10 focus:border-[var(--theme)] text-white'
+              }`}
+            />
+
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => playTtsMessage(ttsText, ttsLang)}
+                className="flex-1 py-3 rounded-xl bg-[var(--theme)] text-black font-black text-xs uppercase tracking-wider shadow-lg flex items-center justify-center gap-2 transition-transform active:scale-95"
+              >
+                <Play className="w-4 h-4 fill-black" />
+                {isSpeakingTts ? 'Replay Voice' : 'Play Voice'}
+              </button>
+
+              {isSpeakingTts && (
+                <button
+                  type="button"
+                  onClick={stopTtsSpeech}
+                  className="px-4 py-3 rounded-xl bg-red-500/20 hover:bg-red-500/30 text-red-400 border border-red-500/30 font-black text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all"
+                >
+                  <Square className="w-3.5 h-3.5 fill-red-400" />
+                  Stop
+                </button>
+              )}
+            </div>
+          </div>
+        ) : activeTab === 'upload' ? (
           <form onSubmit={handleUpload} className="space-y-4">
             <div>
               <label className="block text-xs font-black uppercase tracking-wider mb-2 opacity-70">Sound Name</label>
