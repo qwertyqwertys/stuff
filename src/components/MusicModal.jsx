@@ -4,7 +4,7 @@ import {
   Volume2, VolumeX, Search, Disc3, ListMusic, Heart, Plus, Music, Upload, Pencil, Trash2
 } from 'lucide-react';
 
-const D1_API_BASE = 'https://sdguystgfuyisatfgdysafiasfatdsfastgfasif.duckdns.org';
+const D1_API_BASE = 'mathisreallythebestiwillusematheverydayfortherestofmylife.pages.dev';
 const ADMIN_TOKEN_STORAGE_KEY = 'capy-spotify-admin-token';
 const LEGACY_CUSTOM_TRACKS_KEY = 'capy-spotify-custom-tracks';
 const LEGACY_CUSTOM_ALBUMS_KEY = 'capy-spotify-custom-albums';
