@@ -6,6 +6,7 @@ import {
 
 const CUSTOM_TRACKS_STORAGE_KEY = 'capy-spotify-custom-tracks';
 const LIKED_TRACKS_STORAGE_KEY = 'capy-spotify-liked-tracks';
+const SINGLE_ALBUM_ID = 'single-not-in-album';
 const ACCENT_HEX = '#38BDF8';
 
 const DEFAULT_ALBUMS = [
@@ -206,8 +207,16 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
     }
     const audio = audioRef.current;
 
+    const syncPlayerState = () => {
+      setCurrentTime(audio.currentTime || 0);
+      setDuration(audio.duration || 0);
+      setIsPlaying(!audio.paused);
+    };
+
     const handleTimeUpdate = () => setCurrentTime(audio.currentTime || 0);
     const handleLoadedMetadata = () => setDuration(audio.duration || 0);
+    const handlePlay = () => setIsPlaying(true);
+    const handlePause = () => setIsPlaying(false);
     const handleEnded = () => {
       if (isRepeat) {
         audio.currentTime = 0;
@@ -217,13 +226,18 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
       }
     };
 
+    syncPlayerState();
     audio.addEventListener('timeupdate', handleTimeUpdate);
     audio.addEventListener('loadedmetadata', handleLoadedMetadata);
+    audio.addEventListener('play', handlePlay);
+    audio.addEventListener('pause', handlePause);
     audio.addEventListener('ended', handleEnded);
 
     return () => {
       audio.removeEventListener('timeupdate', handleTimeUpdate);
       audio.removeEventListener('loadedmetadata', handleLoadedMetadata);
+      audio.removeEventListener('play', handlePlay);
+      audio.removeEventListener('pause', handlePause);
       audio.removeEventListener('ended', handleEnded);
     };
   });
@@ -232,13 +246,6 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
     if (!audioRef.current) return;
     audioRef.current.volume = isMuted ? 0 : volume;
   }, [volume, isMuted]);
-
-  useEffect(() => {
-    if (!isOpen && audioRef.current) {
-      audioRef.current.pause();
-      setIsPlaying(false);
-    }
-  }, [isOpen]);
 
   const playTrack = (track) => {
     if (!track || !audioRef.current) return;
@@ -358,7 +365,11 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
     e.preventDefault();
     if (!newTitle.trim() || !newUrl.trim()) return;
 
-    const albumObj = DEFAULT_ALBUMS.find(a => a.id === newAlbumId) || DEFAULT_ALBUMS[0];
+    const isStandalone = newAlbumId === SINGLE_ALBUM_ID;
+    const albumObj = isStandalone
+      ? null
+      : (DEFAULT_ALBUMS.find(a => a.id === newAlbumId) || DEFAULT_ALBUMS[0]);
+
     const extMatch = newAudioFileName.match(/\.([a-z0-9]+)$/i);
     const formatLabel = extMatch ? extMatch[1].toUpperCase() : 'AUDIO';
     const isLargeDataUrl = newUrl.startsWith('data:') && newUrl.length > 2_500_000;
@@ -367,8 +378,8 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
       id: `custom-${Date.now()}`,
       title: newTitle.trim(),
       artist: newArtist.trim() || 'Custom Artist',
-      albumId: albumObj.id,
-      albumTitle: albumObj.title,
+      albumId: isStandalone ? SINGLE_ALBUM_ID : albumObj.id,
+      albumTitle: isStandalone ? 'Not in Album' : albumObj.title,
       duration: formatLabel,
       coverUrl: newCoverUrl.trim(),
       url: newUrl.trim(),
@@ -385,8 +396,13 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
     setUploadNotice(isLargeDataUrl ? 'Added for this session (file was large so it was not saved to browser storage).' : '');
     if (audioFileInputRef.current) audioFileInputRef.current.value = '';
     if (coverFileInputRef.current) coverFileInputRef.current.value = '';
-    setSelectedAlbumId(albumObj.id);
-    setViewMode('album');
+
+    if (isStandalone) {
+      setViewMode('home');
+    } else {
+      setSelectedAlbumId(albumObj.id);
+      setViewMode('album');
+    }
   };
 
   if (!isOpen) return null;
@@ -611,6 +627,7 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
                       isLightMode ? 'bg-white border-zinc-300' : 'bg-[#1e1e1e] border-white/10'
                     }`}
                   >
+                    <option value={SINGLE_ALBUM_ID}>Not in Album (Standalone Song)</option>
                     {DEFAULT_ALBUMS.map(album => (
                       <option key={album.id} value={album.id}>{album.title}</option>
                     ))}
@@ -725,7 +742,7 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
                   style={{ backgroundColor: ACCENT_HEX }}
                   className="px-5 py-2.5 rounded-full hover:opacity-90 text-white border border-white/15 font-black text-xs uppercase tracking-wider transition-opacity"
                 >
-                  Save to Album
+                  {newAlbumId === SINGLE_ALBUM_ID ? 'Add Standalone Song' : 'Save to Album'}
                 </button>
               </form>
             ) : (
