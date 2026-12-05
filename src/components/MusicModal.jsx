@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
   X, Play, Pause, SkipBack, SkipForward, Shuffle, Repeat,
-  Volume2, VolumeX, Search, Disc3, ListMusic, Heart, Plus, Music, Upload, Pencil
+  Volume2, VolumeX, Search, Disc3, ListMusic, Heart, Plus, Music, Upload, Pencil, Trash2
 } from 'lucide-react';
 
 const LEGACY_CUSTOM_TRACKS_KEY = 'capy-spotify-custom-tracks';
@@ -59,6 +59,17 @@ async function idbPut(storeName, value) {
     const tx = db.transaction(storeName, 'readwrite');
     const store = tx.objectStore(storeName);
     const req = store.put(value);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function idbDelete(storeName, key) {
+  const db = await openMusicDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(storeName, 'readwrite');
+    const store = tx.objectStore(storeName);
+    const req = store.delete(key);
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
   });
@@ -368,7 +379,7 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
         setObjectUrlMap(nextUrlMap);
         setCustomAlbums(storedAlbums);
         setCustomTracks(storedTracks);
-      } catch (err) {
+      } catch {
         if (active) {
           setUploadNotice('Could not open IndexedDB storage — uploaded files will stay in this session.');
         }
@@ -397,6 +408,43 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
     });
 
     return { refKey, objectUrl };
+  };
+
+  const cleanupUnusedBlobs = async (remainingAlbums, remainingTracks) => {
+    const referenced = new Set();
+    for (const a of remainingAlbums) {
+      if (a.coverRef) referenced.add(a.coverRef);
+    }
+    for (const t of remainingTracks) {
+      if (t.audioRef) referenced.add(t.audioRef);
+      if (t.coverRef) referenced.add(t.coverRef);
+    }
+
+    const unusedKeys = Object.keys(blobMap).filter(key => !referenced.has(key));
+    if (unusedKeys.length === 0) return;
+
+    for (const key of unusedKeys) {
+      const blobId = key.replace(/^idb-blob:/, '');
+      try {
+        await idbDelete(STORE_BLOBS, blobId);
+      } catch {}
+      const urlToRevoke = objectUrlMapRef.current[key];
+      if (urlToRevoke) {
+        try { URL.revokeObjectURL(urlToRevoke); } catch {}
+      }
+    }
+
+    setBlobMap(prev => {
+      const next = { ...prev };
+      for (const key of unusedKeys) delete next[key];
+      return next;
+    });
+    setObjectUrlMap(prev => {
+      const next = { ...prev };
+      for (const key of unusedKeys) delete next[key];
+      objectUrlMapRef.current = next;
+      return next;
+    });
   };
 
   const markImageBroken = (key) => {
@@ -536,6 +584,76 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
     setUploadNotice('');
     if (editAlbumCoverInputRef.current) editAlbumCoverInputRef.current.value = '';
     setViewMode('edit-album');
+  };
+
+  const handleDeleteTrack = async (trackId) => {
+    const remainingTracks = customTracks.filter(t => t.id !== trackId);
+    try {
+      await idbDelete(STORE_TRACKS, trackId);
+    } catch {}
+
+    setCustomTracks(remainingTracks);
+    setLikedIds(prev => prev.filter(id => id !== trackId));
+    clearBrokenKey(`track-${trackId}`);
+
+    if (editingTrackId === trackId) {
+      resetTrackForm();
+      setViewMode('home');
+    }
+
+    if (currentTrack?.id === trackId) {
+      const fallbackPool = [...DEFAULT_TRACKS, ...remainingTracks.map(hydrateTrack)];
+      const nextTrack = fallbackPool[0] || null;
+      setCurrentTrack(nextTrack);
+      setIsPlaying(false);
+      setCurrentTime(0);
+      setDuration(0);
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current.src = nextTrack ? nextTrack.url : '';
+      }
+    }
+
+    await cleanupUnusedBlobs(customAlbums, remainingTracks);
+  };
+
+  const handleDeleteAlbum = async (albumId) => {
+    const isCustomAlbum = customAlbums.some(a => a.id === albumId);
+    if (!isCustomAlbum) return;
+
+    const remainingAlbums = customAlbums.filter(a => a.id !== albumId);
+    const updatedTracks = customTracks.map(t =>
+      t.albumId === albumId
+        ? { ...t, albumId: SINGLE_ALBUM_ID, albumTitle: 'Not in Album' }
+        : t
+    );
+
+    try {
+      await idbDelete(STORE_ALBUMS, albumId);
+      for (const t of updatedTracks) {
+        if (t.albumId === SINGLE_ALBUM_ID) {
+          await idbPut(STORE_TRACKS, t);
+        }
+      }
+    } catch {}
+
+    setCustomAlbums(remainingAlbums);
+    setCustomTracks(updatedTracks);
+    clearBrokenKey(`album-${albumId}`);
+
+    if (currentTrack?.albumId === albumId) {
+      setCurrentTrack(prev => (prev ? { ...prev, albumId: SINGLE_ALBUM_ID, albumTitle: 'Not in Album' } : prev));
+    }
+
+    if (editingAlbumId === albumId) {
+      setEditingAlbumId(null);
+      setViewMode('home');
+    } else if (viewMode === 'album' && selectedAlbumId === albumId) {
+      setSelectedAlbumId(DEFAULT_ALBUMS[0].id);
+      setViewMode('home');
+    }
+
+    await cleanupUnusedBlobs(remainingAlbums, updatedTracks);
   };
 
   const playTrack = (track) => {
@@ -681,6 +799,7 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
 
     let targetAlbumId = SINGLE_ALBUM_ID;
     let targetAlbumTitle = 'Not in Album';
+    let nextAlbumsState = customAlbums;
 
     if (isCreatingAlbum) {
       const albumTitle = newAlbumName.trim() || `${newTitle.trim()} (Album)`;
@@ -695,7 +814,8 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
         coverGradient: 'from-sky-600 via-indigo-700 to-zinc-900'
       };
       await idbPut(STORE_ALBUMS, newAlbumRecord);
-      setCustomAlbums(prev => [newAlbumRecord, ...prev]);
+      nextAlbumsState = [newAlbumRecord, ...customAlbums];
+      setCustomAlbums(nextAlbumsState);
       targetAlbumId = createdAlbumId;
       targetAlbumTitle = albumTitle;
     } else if (!isStandalone) {
@@ -725,11 +845,10 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
     };
 
     await idbPut(STORE_TRACKS, trackRecord);
-    setCustomTracks(prev =>
-      editingTrackId
-        ? prev.map(t => (t.id === editingTrackId ? trackRecord : t))
-        : [trackRecord, ...prev]
-    );
+    const nextTracksState = editingTrackId
+      ? customTracks.map(t => (t.id === editingTrackId ? trackRecord : t))
+      : [trackRecord, ...customTracks];
+    setCustomTracks(nextTracksState);
     clearBrokenKey(`track-${trackId}`);
 
     const hydratedUpdated = hydrateTrack(trackRecord);
@@ -748,6 +867,7 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
 
     resetTrackForm();
     setUploadNotice('');
+    await cleanupUnusedBlobs(nextAlbumsState, nextTracksState);
 
     if (isStandalone) {
       setViewMode('home');
@@ -790,7 +910,8 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
     };
 
     await idbPut(STORE_ALBUMS, updatedAlbumRecord);
-    setCustomAlbums(prev => prev.map(a => (a.id === editingAlbumId ? updatedAlbumRecord : a)));
+    const nextAlbumsState = customAlbums.map(a => (a.id === editingAlbumId ? updatedAlbumRecord : a));
+    setCustomAlbums(nextAlbumsState);
 
     const updatedTracksForAlbum = customTracks.map(t =>
       t.albumId === editingAlbumId ? { ...t, albumTitle: updatedTitle } : t
@@ -815,6 +936,7 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
     setEditAlbumCoverBlob(null);
     setEditAlbumCoverFileName('');
     setUploadNotice('');
+    await cleanupUnusedBlobs(nextAlbumsState, updatedTracksForAlbum);
     setSelectedAlbumId(editingAlbumId);
     setViewMode('album');
   };
@@ -1378,18 +1500,26 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
                                 <div className="text-xs opacity-60 truncate">{album.artist}</div>
                               </div>
                               {isCustomAlbum && (
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    openEditAlbumView(album);
-                                  }}
-                                  className="px-2 py-1 rounded-lg text-[10px] font-bold border border-white/15 hover:bg-white/10 flex items-center gap-1 shrink-0"
-                                  aria-label={`Edit ${album.title} album`}
-                                >
-                                  <Pencil className="w-3 h-3" />
-                                  Edit
-                                </button>
+                                <div className="flex items-center gap-1 shrink-0" onClick={e => e.stopPropagation()}>
+                                  <button
+                                    type="button"
+                                    onClick={() => openEditAlbumView(album)}
+                                    className="px-2 py-1 rounded-lg text-[10px] font-bold border border-white/15 hover:bg-white/10 flex items-center gap-1"
+                                    aria-label={`Edit ${album.title} album`}
+                                  >
+                                    <Pencil className="w-3 h-3" />
+                                    Edit
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteAlbum(album.id)}
+                                    className="px-2 py-1 rounded-lg text-[10px] font-bold border border-red-400/30 text-red-400 hover:bg-red-500/15 flex items-center gap-1"
+                                    aria-label={`Delete ${album.title} album`}
+                                  >
+                                    <Trash2 className="w-3 h-3" />
+                                    Delete
+                                  </button>
+                                </div>
                               )}
                             </div>
                           </div>
@@ -1422,14 +1552,24 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
                     </div>
                     <div className="flex items-center gap-2.5 self-start sm:self-end shrink-0">
                       {isCustomAlbumSelected && (
-                        <button
-                          type="button"
-                          onClick={() => openEditAlbumView(selectedAlbum)}
-                          className="px-3 py-2 rounded-xl text-xs font-bold bg-black/45 hover:bg-black/65 border border-white/20 flex items-center gap-1.5"
-                        >
-                          <Pencil className="w-3.5 h-3.5" />
-                          Edit Album
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => openEditAlbumView(selectedAlbum)}
+                            className="px-3 py-2 rounded-xl text-xs font-bold bg-black/45 hover:bg-black/65 border border-white/20 flex items-center gap-1.5"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                            Edit Album
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteAlbum(selectedAlbum.id)}
+                            className="px-3 py-2 rounded-xl text-xs font-bold bg-red-950/70 hover:bg-red-900/80 text-red-200 border border-red-400/30 flex items-center gap-1.5"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            Delete Album
+                          </button>
+                        </>
                       )}
                       <button
                         type="button"
@@ -1500,17 +1640,28 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
                               </div>
                             </div>
 
-                            <div className="flex items-center gap-2 sm:gap-3 shrink-0" onClick={e => e.stopPropagation()}>
+                            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0" onClick={e => e.stopPropagation()}>
                               {isCustomTrack && (
-                                <button
-                                  type="button"
-                                  onClick={() => openEditTrackView(track)}
-                                  className="px-2 py-1 rounded-lg text-[10px] font-bold border border-white/15 hover:bg-white/10 flex items-center gap-1"
-                                  aria-label={`Edit ${track.title}`}
-                                >
-                                  <Pencil className="w-3 h-3" />
-                                  Edit
-                                </button>
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => openEditTrackView(track)}
+                                    className="px-2 py-1 rounded-lg text-[10px] font-bold border border-white/15 hover:bg-white/10 flex items-center gap-1"
+                                    aria-label={`Edit ${track.title}`}
+                                  >
+                                    <Pencil className="w-3 h-3" />
+                                    Edit
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteTrack(track.id)}
+                                    className="px-2 py-1 rounded-lg text-[10px] font-bold border border-red-400/30 text-red-400 hover:bg-red-500/15 flex items-center gap-1"
+                                    aria-label={`Delete ${track.title}`}
+                                  >
+                                    <Trash2 className="w-3 h-3" />
+                                    Delete
+                                  </button>
+                                </>
                               )}
                               <button
                                 type="button"
