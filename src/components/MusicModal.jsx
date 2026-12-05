@@ -136,6 +136,16 @@ const DEFAULT_ALBUMS = [
 const DEFAULT_TRACKS = [
   {
     id: 'track-1',
+    title: 'Hells Bells',
+    artist: 'AC/DC',
+    albumId: 'back-in-black',
+    albumTitle: 'Back in Black',
+    duration: '5:12',
+    coverUrl: '',
+    url: '/music/hells-bells.mp3'
+  },
+  {
+    id: 'track-2',
     title: 'Back in Black',
     artist: 'AC/DC',
     albumId: 'back-in-black',
