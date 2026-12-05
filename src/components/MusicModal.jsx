@@ -64,7 +64,7 @@ const DEFAULT_TRACKS = [
     albumTitle: 'Crazy Train',
     duration: '4:56',
     coverUrl: '',
-    url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-3.mp3'
+    url: '/music/crazy-train.mp3'
   },
   {
     id: 'track-4',
@@ -74,7 +74,7 @@ const DEFAULT_TRACKS = [
     albumTitle: 'Loser',
     duration: '3:55',
     coverUrl: '',
-    url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-4.mp3'
+    url: '/music/loser.mp3'
   }
 ];
 
