@@ -4,12 +4,78 @@ import {
   Volume2, VolumeX, Search, Disc3, ListMusic, Heart, Plus, Music, Upload, Pencil
 } from 'lucide-react';
 
-const CUSTOM_TRACKS_STORAGE_KEY = 'capy-spotify-custom-tracks';
-const CUSTOM_ALBUMS_STORAGE_KEY = 'capy-spotify-custom-albums';
+const LEGACY_CUSTOM_TRACKS_KEY = 'capy-spotify-custom-tracks';
+const LEGACY_CUSTOM_ALBUMS_KEY = 'capy-spotify-custom-albums';
 const LIKED_TRACKS_STORAGE_KEY = 'capy-spotify-liked-tracks';
 const SINGLE_ALBUM_ID = 'single-not-in-album';
 const CREATE_ALBUM_ID = '__create-new-album__';
 const ACCENT_HEX = '#38BDF8';
+
+const IDB_NAME = 'capy-spotify-db';
+const IDB_VERSION = 1;
+const STORE_ALBUMS = 'customAlbums';
+const STORE_TRACKS = 'customTracks';
+const STORE_BLOBS = 'mediaBlobs';
+
+function openMusicDb() {
+  return new Promise((resolve, reject) => {
+    if (typeof indexedDB === 'undefined') {
+      reject(new Error('IndexedDB is not supported in this browser.'));
+      return;
+    }
+
+    const request = indexedDB.open(IDB_NAME, IDB_VERSION);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(STORE_ALBUMS)) {
+        db.createObjectStore(STORE_ALBUMS, { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains(STORE_TRACKS)) {
+        db.createObjectStore(STORE_TRACKS, { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains(STORE_BLOBS)) {
+        db.createObjectStore(STORE_BLOBS, { keyPath: 'id' });
+      }
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+async function idbGetAll(storeName) {
+  const db = await openMusicDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(storeName, 'readonly');
+    const store = tx.objectStore(storeName);
+    const req = store.getAll();
+    req.onsuccess = () => resolve(Array.isArray(req.result) ? req.result : []);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function idbPut(storeName, value) {
+  const db = await openMusicDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(storeName, 'readwrite');
+    const store = tx.objectStore(storeName);
+    const req = store.put(value);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+function dataUrlToBlob(dataUrl) {
+  const parts = dataUrl.split(',');
+  if (parts.length < 2) return null;
+  const mimeMatch = parts[0].match(/data:([^;]+);base64/i);
+  const mime = mimeMatch ? mimeMatch[1] : 'application/octet-stream';
+  const binary = atob(parts[1]);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return new Blob([bytes], { type: mime });
+}
 
 const DEFAULT_ALBUMS = [
   {
@@ -125,23 +191,10 @@ function ArtworkBox({
 }
 
 export function MusicModal({ isOpen, onClose, isLightMode }) {
-  const [customAlbums, setCustomAlbums] = useState(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(CUSTOM_ALBUMS_STORAGE_KEY) || '[]');
-      return Array.isArray(saved) ? saved : [];
-    } catch {
-      return [];
-    }
-  });
-
-  const [customTracks, setCustomTracks] = useState(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(CUSTOM_TRACKS_STORAGE_KEY) || '[]');
-      return Array.isArray(saved) ? saved : [];
-    } catch {
-      return [];
-    }
-  });
+  const [customAlbums, setCustomAlbums] = useState([]);
+  const [customTracks, setCustomTracks] = useState([]);
+  const [blobMap, setBlobMap] = useState({});
+  const [objectUrlMap, setObjectUrlMap] = useState({});
 
   const [likedIds, setLikedIds] = useState(() => {
     try {
@@ -154,8 +207,29 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
 
   const [brokenImages, setBrokenImages] = useState({});
 
-  const allAlbums = [...DEFAULT_ALBUMS, ...customAlbums];
-  const allTracks = [...DEFAULT_TRACKS, ...customTracks];
+  const resolveMediaRef = (refOrUrl) => {
+    if (!refOrUrl) return '';
+    if (refOrUrl.startsWith('idb-blob:')) {
+      return objectUrlMap[refOrUrl] || '';
+    }
+    return refOrUrl;
+  };
+
+  const hydrateAlbum = (album) => ({
+    ...album,
+    coverUrl: resolveMediaRef(album.coverRef || album.coverUrl)
+  });
+
+  const hydrateTrack = (track) => ({
+    ...track,
+    coverUrl: resolveMediaRef(track.coverRef || track.coverUrl),
+    url: resolveMediaRef(track.audioRef || track.url)
+  });
+
+  const hydratedCustomAlbums = customAlbums.map(hydrateAlbum);
+  const hydratedCustomTracks = customTracks.map(hydrateTrack);
+  const allAlbums = [...DEFAULT_ALBUMS, ...hydratedCustomAlbums];
+  const allTracks = [...DEFAULT_TRACKS, ...hydratedCustomTracks];
 
   const [viewMode, setViewMode] = useState('home'); // 'home' | 'album' | 'liked' | 'add' | 'edit-track' | 'edit-album'
   const [selectedAlbumId, setSelectedAlbumId] = useState(DEFAULT_ALBUMS[0].id);
@@ -177,8 +251,10 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
   const [newAlbumId, setNewAlbumId] = useState(DEFAULT_ALBUMS[0].id);
   const [newAlbumName, setNewAlbumName] = useState('');
   const [newCoverUrl, setNewCoverUrl] = useState('');
+  const [newCoverBlob, setNewCoverBlob] = useState(null);
   const [newCoverFileName, setNewCoverFileName] = useState('');
   const [newUrl, setNewUrl] = useState('');
+  const [newAudioBlob, setNewAudioBlob] = useState(null);
   const [newAudioFileName, setNewAudioFileName] = useState('');
   const [uploadNotice, setUploadNotice] = useState('');
 
@@ -188,12 +264,140 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
   const [editAlbumArtist, setEditAlbumArtist] = useState('');
   const [editAlbumYear, setEditAlbumYear] = useState('');
   const [editAlbumCoverUrl, setEditAlbumCoverUrl] = useState('');
+  const [editAlbumCoverBlob, setEditAlbumCoverBlob] = useState(null);
   const [editAlbumCoverFileName, setEditAlbumCoverFileName] = useState('');
 
   const audioRef = useRef(null);
   const audioFileInputRef = useRef(null);
   const coverFileInputRef = useRef(null);
   const editAlbumCoverInputRef = useRef(null);
+  const objectUrlMapRef = useRef({});
+
+  // Load persisted data from IndexedDB (+ migrate any legacy localStorage items once)
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        let [storedAlbums, storedTracks, storedBlobs] = await Promise.all([
+          idbGetAll(STORE_ALBUMS),
+          idbGetAll(STORE_TRACKS),
+          idbGetAll(STORE_BLOBS)
+        ]);
+
+        if (storedAlbums.length === 0 && storedTracks.length === 0) {
+          try {
+            const legacyAlbums = JSON.parse(localStorage.getItem(LEGACY_CUSTOM_ALBUMS_KEY) || '[]');
+            const legacyTracks = JSON.parse(localStorage.getItem(LEGACY_CUSTOM_TRACKS_KEY) || '[]');
+
+            if (Array.isArray(legacyAlbums) && legacyAlbums.length > 0) {
+              for (const album of legacyAlbums) {
+                let coverRef = album.coverUrl || '';
+                if (typeof coverRef === 'string' && coverRef.startsWith('data:')) {
+                  const blob = dataUrlToBlob(coverRef);
+                  if (blob) {
+                    const blobId = `blob-album-cover-${album.id}-${Date.now()}`;
+                    await idbPut(STORE_BLOBS, { id: blobId, blob });
+                    coverRef = `idb-blob:${blobId}`;
+                  }
+                }
+                const cleanAlbum = { ...album, coverRef, coverUrl: coverRef.startsWith('idb-blob:') ? '' : coverRef };
+                await idbPut(STORE_ALBUMS, cleanAlbum);
+              }
+            }
+
+            if (Array.isArray(legacyTracks) && legacyTracks.length > 0) {
+              for (const track of legacyTracks) {
+                let audioRefVal = track.url || '';
+                let coverRefVal = track.coverUrl || '';
+                if (typeof audioRefVal === 'string' && audioRefVal.startsWith('data:')) {
+                  const blob = dataUrlToBlob(audioRefVal);
+                  if (blob) {
+                    const blobId = `blob-audio-${track.id}-${Date.now()}`;
+                    await idbPut(STORE_BLOBS, { id: blobId, blob });
+                    audioRefVal = `idb-blob:${blobId}`;
+                  }
+                }
+                if (typeof coverRefVal === 'string' && coverRefVal.startsWith('data:')) {
+                  const blob = dataUrlToBlob(coverRefVal);
+                  if (blob) {
+                    const blobId = `blob-cover-${track.id}-${Date.now()}`;
+                    await idbPut(STORE_BLOBS, { id: blobId, blob });
+                    coverRefVal = `idb-blob:${blobId}`;
+                  }
+                }
+                const cleanTrack = {
+                  ...track,
+                  audioRef: audioRefVal,
+                  coverRef: coverRefVal,
+                  url: audioRefVal.startsWith('idb-blob:') ? '' : audioRefVal,
+                  coverUrl: coverRefVal.startsWith('idb-blob:') ? '' : coverRefVal
+                };
+                await idbPut(STORE_TRACKS, cleanTrack);
+              }
+            }
+
+            localStorage.removeItem(LEGACY_CUSTOM_ALBUMS_KEY);
+            localStorage.removeItem(LEGACY_CUSTOM_TRACKS_KEY);
+
+            [storedAlbums, storedTracks, storedBlobs] = await Promise.all([
+              idbGetAll(STORE_ALBUMS),
+              idbGetAll(STORE_TRACKS),
+              idbGetAll(STORE_BLOBS)
+            ]);
+          } catch {}
+        }
+
+        if (!active) return;
+
+        const nextBlobMap = {};
+        const nextUrlMap = {};
+        for (const row of storedBlobs) {
+          if (row?.id && row?.blob) {
+            const key = `idb-blob:${row.id}`;
+            nextBlobMap[key] = row.blob;
+            nextUrlMap[key] = URL.createObjectURL(row.blob);
+          }
+        }
+
+        Object.values(objectUrlMapRef.current).forEach((u) => {
+          try { URL.revokeObjectURL(u); } catch {}
+        });
+        objectUrlMapRef.current = nextUrlMap;
+
+        setBlobMap(nextBlobMap);
+        setObjectUrlMap(nextUrlMap);
+        setCustomAlbums(storedAlbums);
+        setCustomTracks(storedTracks);
+      } catch (err) {
+        if (active) {
+          setUploadNotice('Could not open IndexedDB storage — uploaded files will stay in this session.');
+        }
+      }
+    })();
+
+    return () => {
+      active = false;
+      Object.values(objectUrlMapRef.current).forEach((u) => {
+        try { URL.revokeObjectURL(u); } catch {}
+      });
+    };
+  }, []);
+
+  const registerBlobMedia = async (blob, prefix) => {
+    const blobId = `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const refKey = `idb-blob:${blobId}`;
+    const objectUrl = URL.createObjectURL(blob);
+
+    await idbPut(STORE_BLOBS, { id: blobId, blob });
+    setBlobMap(prev => ({ ...prev, [refKey]: blob }));
+    setObjectUrlMap(prev => {
+      const next = { ...prev, [refKey]: objectUrl };
+      objectUrlMapRef.current = next;
+      return next;
+    });
+
+    return { refKey, objectUrl };
+  };
 
   const markImageBroken = (key) => {
     if (!key) return;
@@ -218,22 +422,6 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
     const artKey = track.coverUrl?.trim() ? `track-${track.id}` : `album-${album?.id || track.id}`;
     return { imageUrl, gradientClass, artKey };
   };
-
-  useEffect(() => {
-    try {
-      const persistableAlbums = customAlbums.filter(a => !a.sessionOnly);
-      localStorage.setItem(CUSTOM_ALBUMS_STORAGE_KEY, JSON.stringify(persistableAlbums));
-    } catch {}
-  }, [customAlbums]);
-
-  useEffect(() => {
-    try {
-      const persistable = customTracks.filter(t => !t.sessionOnly);
-      localStorage.setItem(CUSTOM_TRACKS_STORAGE_KEY, JSON.stringify(persistable));
-    } catch {
-      setUploadNotice('Storage limit reached — large uploaded files will play in this session only.');
-    }
-  }, [customTracks]);
 
   useEffect(() => {
     try {
@@ -293,8 +481,10 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
     setNewArtist('');
     setNewAlbumName('');
     setNewCoverUrl('');
+    setNewCoverBlob(null);
     setNewCoverFileName('');
     setNewUrl('');
+    setNewAudioBlob(null);
     setNewAudioFileName('');
     if (audioFileInputRef.current) audioFileInputRef.current.value = '';
     if (coverFileInputRef.current) coverFileInputRef.current.value = '';
@@ -308,15 +498,23 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
   };
 
   const openEditTrackView = (track) => {
+    const rawTrack = customTracks.find(t => t.id === track.id);
     setEditingTrackId(track.id);
     setNewTitle(track.title || '');
     setNewArtist(track.artist || '');
     setNewAlbumId(track.albumId || SINGLE_ALBUM_ID);
     setNewAlbumName('');
-    setNewCoverUrl(track.coverUrl || '');
-    setNewCoverFileName('');
-    setNewUrl(track.url || '');
-    setNewAudioFileName('');
+
+    const existingCoverRef = rawTrack?.coverRef || '';
+    setNewCoverBlob(existingCoverRef ? blobMap[existingCoverRef] || null : null);
+    setNewCoverUrl(existingCoverRef ? '' : (track.coverUrl || ''));
+    setNewCoverFileName(existingCoverRef ? 'Saved cover image' : '');
+
+    const existingAudioRef = rawTrack?.audioRef || '';
+    setNewAudioBlob(existingAudioRef ? blobMap[existingAudioRef] || null : null);
+    setNewUrl(existingAudioRef ? '' : (track.url || ''));
+    setNewAudioFileName(existingAudioRef ? 'Saved audio file' : '');
+
     setUploadNotice('');
     if (audioFileInputRef.current) audioFileInputRef.current.value = '';
     if (coverFileInputRef.current) coverFileInputRef.current.value = '';
@@ -324,12 +522,17 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
   };
 
   const openEditAlbumView = (album) => {
+    const rawAlbum = customAlbums.find(a => a.id === album.id);
     setEditingAlbumId(album.id);
     setEditAlbumTitle(album.title || '');
     setEditAlbumArtist(album.artist || '');
     setEditAlbumYear(album.year || String(new Date().getFullYear()));
-    setEditAlbumCoverUrl(album.coverUrl || '');
-    setEditAlbumCoverFileName('');
+
+    const existingCoverRef = rawAlbum?.coverRef || '';
+    setEditAlbumCoverBlob(existingCoverRef ? blobMap[existingCoverRef] || null : null);
+    setEditAlbumCoverUrl(existingCoverRef ? '' : (album.coverUrl || ''));
+    setEditAlbumCoverFileName(existingCoverRef ? 'Saved album cover' : '');
+
     setUploadNotice('');
     if (editAlbumCoverInputRef.current) editAlbumCoverInputRef.current.value = '';
     setViewMode('edit-album');
@@ -419,20 +622,14 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
     if (!file) return;
 
     setNewAudioFileName(file.name);
+    setNewAudioBlob(file);
+    setNewUrl('');
     setUploadNotice('');
 
     if (!newTitle.trim()) {
       const baseName = file.name.replace(/\.[^/.]+$/, '').replace(/[_-]+/g, ' ').trim();
       if (baseName) setNewTitle(baseName);
     }
-
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setNewUrl(reader.result);
-      }
-    };
-    reader.readAsDataURL(file);
   };
 
   const handleCoverFileChange = (e) => {
@@ -440,13 +637,8 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
     if (!file) return;
 
     setNewCoverFileName(file.name);
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setNewCoverUrl(reader.result);
-      }
-    };
-    reader.readAsDataURL(file);
+    setNewCoverBlob(file);
+    setNewCoverUrl('');
   };
 
   const handleEditAlbumCoverChange = (e) => {
@@ -454,25 +646,38 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
     if (!file) return;
 
     setEditAlbumCoverFileName(file.name);
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setEditAlbumCoverUrl(reader.result);
-      }
-    };
-    reader.readAsDataURL(file);
+    setEditAlbumCoverBlob(file);
+    setEditAlbumCoverUrl('');
   };
 
-  const handleSaveTrackForm = (e) => {
+  const handleSaveTrackForm = async (e) => {
     e.preventDefault();
-    if (!newTitle.trim() || !newUrl.trim()) return;
+    const hasAudioSource = Boolean(newAudioBlob || newUrl.trim());
+    if (!newTitle.trim() || !hasAudioSource) return;
 
     const isCreatingAlbum = newAlbumId === CREATE_ALBUM_ID;
     const isStandalone = newAlbumId === SINGLE_ALBUM_ID;
-    const trimmedCover = newCoverUrl.trim();
     const trimmedArtist = newArtist.trim() || 'Custom Artist';
-    const isLargeCover = trimmedCover.startsWith('data:') && trimmedCover.length > 1_500_000;
-    const isLargeAudio = newUrl.startsWith('data:') && newUrl.length > 2_500_000;
+
+    let finalCoverRef = '';
+    let finalCoverUrl = '';
+    if (newCoverBlob) {
+      const savedCover = await registerBlobMedia(newCoverBlob, 'cover');
+      finalCoverRef = savedCover.refKey;
+      finalCoverUrl = savedCover.objectUrl;
+    } else {
+      finalCoverUrl = newCoverUrl.trim();
+    }
+
+    let finalAudioRef = '';
+    let finalAudioUrl = '';
+    if (newAudioBlob) {
+      const savedAudio = await registerBlobMedia(newAudioBlob, 'audio');
+      finalAudioRef = savedAudio.refKey;
+      finalAudioUrl = savedAudio.objectUrl;
+    } else {
+      finalAudioUrl = newUrl.trim();
+    }
 
     let targetAlbumId = SINGLE_ALBUM_ID;
     let targetAlbumTitle = 'Not in Album';
@@ -480,16 +685,17 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
     if (isCreatingAlbum) {
       const albumTitle = newAlbumName.trim() || `${newTitle.trim()} (Album)`;
       const createdAlbumId = `custom-album-${Date.now()}`;
-      const newAlbumObj = {
+      const newAlbumRecord = {
         id: createdAlbumId,
         title: albumTitle,
         artist: trimmedArtist,
         year: String(new Date().getFullYear()),
-        coverUrl: trimmedCover,
-        coverGradient: 'from-sky-600 via-indigo-700 to-zinc-900',
-        sessionOnly: isLargeCover
+        coverRef: finalCoverRef,
+        coverUrl: finalCoverRef ? '' : finalCoverUrl,
+        coverGradient: 'from-sky-600 via-indigo-700 to-zinc-900'
       };
-      setCustomAlbums(prev => [newAlbumObj, ...prev]);
+      await idbPut(STORE_ALBUMS, newAlbumRecord);
+      setCustomAlbums(prev => [newAlbumRecord, ...prev]);
       targetAlbumId = createdAlbumId;
       targetAlbumTitle = albumTitle;
     } else if (!isStandalone) {
@@ -504,48 +710,44 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
       ? extMatch[1].toUpperCase()
       : (existingTrack?.duration || 'AUDIO');
 
-    const trackPayload = {
+    const trackId = editingTrackId || `custom-${Date.now()}`;
+    const trackRecord = {
+      id: trackId,
       title: newTitle.trim(),
       artist: trimmedArtist,
       albumId: targetAlbumId,
       albumTitle: targetAlbumTitle,
       duration: formatLabel,
-      coverUrl: trimmedCover,
-      url: newUrl.trim(),
-      sessionOnly: isLargeAudio || isLargeCover
+      audioRef: finalAudioRef,
+      coverRef: finalCoverRef,
+      coverUrl: finalCoverRef ? '' : finalCoverUrl,
+      url: finalAudioRef ? '' : finalAudioUrl
     };
 
-    if (editingTrackId) {
-      const updatedTrack = { ...existingTrack, ...trackPayload, id: editingTrackId };
-      setCustomTracks(prev => prev.map(t => (t.id === editingTrackId ? updatedTrack : t)));
-      clearBrokenKey(`track-${editingTrackId}`);
+    await idbPut(STORE_TRACKS, trackRecord);
+    setCustomTracks(prev =>
+      editingTrackId
+        ? prev.map(t => (t.id === editingTrackId ? trackRecord : t))
+        : [trackRecord, ...prev]
+    );
+    clearBrokenKey(`track-${trackId}`);
 
-      if (currentTrack?.id === editingTrackId) {
-        setCurrentTrack(updatedTrack);
-        if (audioRef.current && audioRef.current.src !== updatedTrack.url) {
-          const wasPlaying = !audioRef.current.paused;
-          const prevPos = audioRef.current.currentTime || 0;
-          audioRef.current.src = updatedTrack.url;
-          audioRef.current.currentTime = prevPos;
-          if (wasPlaying) {
-            audioRef.current.play().catch(() => {});
-          }
+    const hydratedUpdated = hydrateTrack(trackRecord);
+    if (currentTrack?.id === trackId) {
+      setCurrentTrack(hydratedUpdated);
+      if (audioRef.current && audioRef.current.src !== hydratedUpdated.url) {
+        const wasPlaying = !audioRef.current.paused;
+        const prevPos = audioRef.current.currentTime || 0;
+        audioRef.current.src = hydratedUpdated.url;
+        audioRef.current.currentTime = prevPos;
+        if (wasPlaying) {
+          audioRef.current.play().catch(() => {});
         }
       }
-    } else {
-      const created = {
-        id: `custom-${Date.now()}`,
-        ...trackPayload
-      };
-      setCustomTracks(prev => [created, ...prev]);
     }
 
     resetTrackForm();
-    setUploadNotice(
-      (isLargeAudio || isLargeCover)
-        ? 'Saved for this session (file was large so it was not saved to browser storage).'
-        : ''
-    );
+    setUploadNotice('');
 
     if (isStandalone) {
       setViewMode('home');
@@ -555,7 +757,7 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
     }
   };
 
-  const handleSaveAlbumEdit = (e) => {
+  const handleSaveAlbumEdit = async (e) => {
     e.preventDefault();
     if (!editingAlbumId) return;
 
@@ -565,27 +767,40 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
     const updatedTitle = editAlbumTitle.trim() || existingAlbum.title;
     const updatedArtist = editAlbumArtist.trim() || existingAlbum.artist;
     const updatedYear = editAlbumYear.trim() || existingAlbum.year;
-    const updatedCoverUrl = editAlbumCoverUrl.trim();
-    const isLargeCover = updatedCoverUrl.startsWith('data:') && updatedCoverUrl.length > 1_500_000;
 
-    setCustomAlbums(prev =>
-      prev.map(a =>
-        a.id === editingAlbumId
-          ? {
-              ...a,
-              title: updatedTitle,
-              artist: updatedArtist,
-              year: updatedYear,
-              coverUrl: updatedCoverUrl,
-              sessionOnly: Boolean(a.sessionOnly || isLargeCover)
-            }
-          : a
-      )
-    );
+    let finalCoverRef = existingAlbum.coverRef || '';
+    let finalCoverUrl = existingAlbum.coverUrl || '';
 
-    setCustomTracks(prev =>
-      prev.map(t => (t.albumId === editingAlbumId ? { ...t, albumTitle: updatedTitle } : t))
+    if (editAlbumCoverBlob) {
+      const savedCover = await registerBlobMedia(editAlbumCoverBlob, 'album-cover');
+      finalCoverRef = savedCover.refKey;
+      finalCoverUrl = '';
+    } else {
+      finalCoverRef = '';
+      finalCoverUrl = editAlbumCoverUrl.trim();
+    }
+
+    const updatedAlbumRecord = {
+      ...existingAlbum,
+      title: updatedTitle,
+      artist: updatedArtist,
+      year: updatedYear,
+      coverRef: finalCoverRef,
+      coverUrl: finalCoverUrl
+    };
+
+    await idbPut(STORE_ALBUMS, updatedAlbumRecord);
+    setCustomAlbums(prev => prev.map(a => (a.id === editingAlbumId ? updatedAlbumRecord : a)));
+
+    const updatedTracksForAlbum = customTracks.map(t =>
+      t.albumId === editingAlbumId ? { ...t, albumTitle: updatedTitle } : t
     );
+    for (const t of updatedTracksForAlbum) {
+      if (t.albumId === editingAlbumId) {
+        await idbPut(STORE_TRACKS, t);
+      }
+    }
+    setCustomTracks(updatedTracksForAlbum);
 
     if (currentTrack?.albumId === editingAlbumId) {
       setCurrentTrack(prev => (prev ? { ...prev, albumTitle: updatedTitle } : prev));
@@ -597,12 +812,9 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
     setEditAlbumArtist('');
     setEditAlbumYear('');
     setEditAlbumCoverUrl('');
+    setEditAlbumCoverBlob(null);
     setEditAlbumCoverFileName('');
-    setUploadNotice(
-      isLargeCover
-        ? 'Album cover updated for this session (image was large so it was not saved to browser storage).'
-        : ''
-    );
+    setUploadNotice('');
     setSelectedAlbumId(editingAlbumId);
     setViewMode('album');
   };
@@ -613,6 +825,13 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
   const likedTracks = allTracks.filter(t => likedIds.includes(t.id));
   const currentArtwork = getTrackArtwork(currentTrack);
   const isCustomAlbumSelected = customAlbums.some(a => a.id === selectedAlbum.id);
+
+  const previewNewCoverSrc = newCoverBlob
+    ? URL.createObjectURL(newCoverBlob)
+    : newCoverUrl;
+  const previewEditAlbumCoverSrc = editAlbumCoverBlob
+    ? URL.createObjectURL(editAlbumCoverBlob)
+    : editAlbumCoverUrl;
 
   const visibleTracks = (
     viewMode === 'liked'
@@ -851,7 +1070,8 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
                       value={editAlbumCoverUrl}
                       onChange={(e) => {
                         setEditAlbumCoverUrl(e.target.value);
-                        if (!e.target.value.startsWith('data:')) setEditAlbumCoverFileName('');
+                        setEditAlbumCoverBlob(null);
+                        setEditAlbumCoverFileName('');
                       }}
                       placeholder="https://example.com/album-cover.jpg"
                       className={`flex-1 px-3 py-2 rounded-xl border text-xs outline-none ${
@@ -877,10 +1097,10 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
                       Upload Image
                     </button>
                   </div>
-                  {(editAlbumCoverFileName || editAlbumCoverUrl) && (
+                  {(editAlbumCoverFileName || previewEditAlbumCoverSrc) && (
                     <div className="flex items-center gap-2.5 pt-1">
                       <ArtworkBox
-                        imageUrl={editAlbumCoverUrl}
+                        imageUrl={previewEditAlbumCoverSrc}
                         alt="Updated album cover preview"
                         className="w-10 h-10 rounded-lg border border-white/15"
                         brokenMap={brokenImages}
@@ -1011,7 +1231,8 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
                       value={newCoverUrl}
                       onChange={(e) => {
                         setNewCoverUrl(e.target.value);
-                        if (!e.target.value.startsWith('data:')) setNewCoverFileName('');
+                        setNewCoverBlob(null);
+                        setNewCoverFileName('');
                       }}
                       placeholder="https://example.com/song-cover.jpg"
                       className={`flex-1 px-3 py-2 rounded-xl border text-xs outline-none ${
@@ -1037,10 +1258,10 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
                       Upload Image
                     </button>
                   </div>
-                  {(newCoverFileName || newCoverUrl) && (
+                  {(newCoverFileName || previewNewCoverSrc) && (
                     <div className="flex items-center gap-2.5 pt-1">
                       <ArtworkBox
-                        imageUrl={newCoverUrl}
+                        imageUrl={previewNewCoverSrc}
                         alt="Selected cover preview"
                         className="w-10 h-10 rounded-lg border border-white/15"
                         brokenMap={brokenImages}
@@ -1062,11 +1283,12 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
                   <div className="flex flex-col sm:flex-row gap-2">
                     <input
                       type="text"
-                      required
+                      required={!newAudioBlob}
                       value={newUrl}
                       onChange={(e) => {
                         setNewUrl(e.target.value);
-                        if (!e.target.value.startsWith('data:')) setNewAudioFileName('');
+                        setNewAudioBlob(null);
+                        setNewAudioFileName('');
                       }}
                       placeholder="https://example.com/song.mp3 or uploaded file"
                       className={`flex-1 px-3 py-2 rounded-xl border text-xs outline-none ${
