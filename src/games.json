@@ -1694,6 +1694,13 @@
     "url": "/stores/games-html/five-nights-at-freddy's.html",
     "thumbnail": "https://external-content.duckduckgo.com/iu/?u=https%3A%2F%2Fassets1.ignimgs.com%2F2020%2F02%2F04%2Ffive-nights-at-freddys-1---button-2020-1580781479002.jpg&f=1&nofb=1&ipt=c60480d98407b68629fb60f90817de0105733821456a93f99e3419fd0fcbbda2&ipo=images",
     "category": "Horror"
+  },
+  {
+    "id": "808-royale",
+    "title": "808 Royale",
+    "url": "/stores/games-html/808-royale.html",
+    "thumbnail": "/assets/808royale.jpg",
+    "category": "Action"
   }
 ]
     
