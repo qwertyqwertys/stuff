@@ -13,8 +13,9 @@ const SINGLE_ALBUM_ID = 'single-not-in-album';
 const CREATE_ALBUM_ID = '__create-new-album__';
 const ACCENT_HEX = '#38BDF8';
 
-// Keep D1 base64 payloads reasonably sized so SQLite/D1 requests stay fast and reliable
-const MAX_D1_DATA_URL_CHARS = 2_500_000; // ~1.8 MB raw file after ~33% base64 expansion
+// Allow up to 15 MB for D1 request payloads
+const MAX_D1_REQUEST_MB = 15;
+const MAX_D1_DATA_URL_CHARS = MAX_D1_REQUEST_MB * 1024 * 1024; // 15 MB
 
 const IDB_NAME = 'capy-spotify-db';
 const IDB_VERSION = 1;
@@ -502,7 +503,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
       if (dataUrl.length > MAX_D1_DATA_URL_CHARS) {
         return {
           value: trimmedFallback,
-          skippedReason: `${label} is too large to sync to D1 directly (kept locally in browser).`
+          skippedReason: `${label} exceeds the ${MAX_D1_REQUEST_MB} MB D1 request limit (kept locally in browser).`
         };
       }
       return { value: dataUrl, skippedReason: '' };
@@ -1580,7 +1581,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
                       {editingTrackId ? 'Update Custom Song' : 'Add a Song to Your Library'}
                     </h3>
                     <p className="text-xs opacity-60">
-                      Paste a direct URL or upload a file (small files sync to D1; larger files stay local).
+                      Paste a direct URL or upload a file (D1 sync supports requests up to {MAX_D1_REQUEST_MB} MB).
                     </p>
                   </div>
                   {editingTrackId && (
