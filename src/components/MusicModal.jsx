@@ -1777,7 +1777,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
 
                 {viewMode === 'home' && (
                   <section>
-                    <h3 className="text-base font-black mb-3">Featured Albums</h3>
+                    <h3 className="text-base font-black mb-3">Featured Albums & Songs</h3>
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                       {allAlbums.map(album => {
                         const isCustomAlbum =
