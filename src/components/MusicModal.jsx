@@ -5,8 +5,10 @@ import {
 } from 'lucide-react';
 
 const CUSTOM_TRACKS_STORAGE_KEY = 'capy-spotify-custom-tracks';
+const CUSTOM_ALBUMS_STORAGE_KEY = 'capy-spotify-custom-albums';
 const LIKED_TRACKS_STORAGE_KEY = 'capy-spotify-liked-tracks';
 const SINGLE_ALBUM_ID = 'single-not-in-album';
+const CREATE_ALBUM_ID = '__create-new-album__';
 const ACCENT_HEX = '#38BDF8';
 
 const DEFAULT_ALBUMS = [
@@ -123,6 +125,15 @@ function ArtworkBox({
 }
 
 export function MusicModal({ isOpen, onClose, isLightMode }) {
+  const [customAlbums, setCustomAlbums] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(CUSTOM_ALBUMS_STORAGE_KEY) || '[]');
+      return Array.isArray(saved) ? saved : [];
+    } catch {
+      return [];
+    }
+  });
+
   const [customTracks, setCustomTracks] = useState(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(CUSTOM_TRACKS_STORAGE_KEY) || '[]');
@@ -143,6 +154,7 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
 
   const [brokenImages, setBrokenImages] = useState({});
 
+  const allAlbums = [...DEFAULT_ALBUMS, ...customAlbums];
   const allTracks = [...DEFAULT_TRACKS, ...customTracks];
 
   const [viewMode, setViewMode] = useState('home'); // 'home' | 'album' | 'liked' | 'add'
@@ -158,10 +170,11 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
 
-  // Add custom song form state (URL + File upload)
+  // Add custom song form state (URL + File upload + New Album option)
   const [newTitle, setNewTitle] = useState('');
   const [newArtist, setNewArtist] = useState('');
   const [newAlbumId, setNewAlbumId] = useState(DEFAULT_ALBUMS[0].id);
+  const [newAlbumName, setNewAlbumName] = useState('');
   const [newCoverUrl, setNewCoverUrl] = useState('');
   const [newCoverFileName, setNewCoverFileName] = useState('');
   const [newUrl, setNewUrl] = useState('');
@@ -179,12 +192,19 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
 
   const getTrackArtwork = (track) => {
     if (!track) return { imageUrl: '', gradientClass: 'from-[#0D1117] via-slate-800 to-zinc-900', artKey: '' };
-    const album = DEFAULT_ALBUMS.find(a => a.id === track.albumId);
+    const album = allAlbums.find(a => a.id === track.albumId);
     const imageUrl = (track.coverUrl && track.coverUrl.trim()) || (album?.coverUrl && album.coverUrl.trim()) || '';
     const gradientClass = album?.coverGradient || 'from-[#0D1117] via-slate-800 to-zinc-900';
     const artKey = track.coverUrl?.trim() ? `track-${track.id}` : `album-${album?.id || track.id}`;
     return { imageUrl, gradientClass, artKey };
   };
+
+  useEffect(() => {
+    try {
+      const persistableAlbums = customAlbums.filter(a => !a.sessionOnly);
+      localStorage.setItem(CUSTOM_ALBUMS_STORAGE_KEY, JSON.stringify(persistableAlbums));
+    } catch {}
+  }, [customAlbums]);
 
   useEffect(() => {
     try {
@@ -365,49 +385,81 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
     e.preventDefault();
     if (!newTitle.trim() || !newUrl.trim()) return;
 
+    const isCreatingAlbum = newAlbumId === CREATE_ALBUM_ID;
     const isStandalone = newAlbumId === SINGLE_ALBUM_ID;
-    const albumObj = isStandalone
-      ? null
-      : (DEFAULT_ALBUMS.find(a => a.id === newAlbumId) || DEFAULT_ALBUMS[0]);
+
+    let targetAlbumId = SINGLE_ALBUM_ID;
+    let targetAlbumTitle = 'Not in Album';
+    const trimmedCover = newCoverUrl.trim();
+    const trimmedArtist = newArtist.trim() || 'Custom Artist';
+    const isLargeCover = trimmedCover.startsWith('data:') && trimmedCover.length > 1_500_000;
+
+    if (isCreatingAlbum) {
+      const albumTitle = newAlbumName.trim() || `${newTitle.trim()} (Album)`;
+      const createdAlbumId = `custom-album-${Date.now()}`;
+      const newAlbumObj = {
+        id: createdAlbumId,
+        title: albumTitle,
+        artist: trimmedArtist,
+        year: String(new Date().getFullYear()),
+        coverUrl: trimmedCover,
+        coverGradient: 'from-sky-600 via-indigo-700 to-zinc-900',
+        sessionOnly: isLargeCover
+      };
+      setCustomAlbums(prev => [newAlbumObj, ...prev]);
+      targetAlbumId = createdAlbumId;
+      targetAlbumTitle = albumTitle;
+    } else if (!isStandalone) {
+      const albumObj = allAlbums.find(a => a.id === newAlbumId) || allAlbums[0];
+      targetAlbumId = albumObj.id;
+      targetAlbumTitle = albumObj.title;
+    }
 
     const extMatch = newAudioFileName.match(/\.([a-z0-9]+)$/i);
     const formatLabel = extMatch ? extMatch[1].toUpperCase() : 'AUDIO';
-    const isLargeDataUrl = newUrl.startsWith('data:') && newUrl.length > 2_500_000;
+    const isLargeAudio = newUrl.startsWith('data:') && newUrl.length > 2_500_000;
 
     const created = {
       id: `custom-${Date.now()}`,
       title: newTitle.trim(),
-      artist: newArtist.trim() || 'Custom Artist',
-      albumId: isStandalone ? SINGLE_ALBUM_ID : albumObj.id,
-      albumTitle: isStandalone ? 'Not in Album' : albumObj.title,
+      artist: trimmedArtist,
+      albumId: targetAlbumId,
+      albumTitle: targetAlbumTitle,
       duration: formatLabel,
-      coverUrl: newCoverUrl.trim(),
+      coverUrl: trimmedCover,
       url: newUrl.trim(),
-      sessionOnly: isLargeDataUrl
+      sessionOnly: isLargeAudio || isLargeCover
     };
 
     setCustomTracks(prev => [created, ...prev]);
     setNewTitle('');
     setNewArtist('');
+    setNewAlbumName('');
     setNewCoverUrl('');
     setNewCoverFileName('');
     setNewUrl('');
     setNewAudioFileName('');
-    setUploadNotice(isLargeDataUrl ? 'Added for this session (file was large so it was not saved to browser storage).' : '');
+    setUploadNotice(
+      (isLargeAudio || isLargeCover)
+        ? 'Added for this session (file was large so it was not saved to browser storage).'
+        : ''
+    );
     if (audioFileInputRef.current) audioFileInputRef.current.value = '';
     if (coverFileInputRef.current) coverFileInputRef.current.value = '';
 
     if (isStandalone) {
+      setNewAlbumId(allAlbums[0]?.id || SINGLE_ALBUM_ID);
       setViewMode('home');
     } else {
-      setSelectedAlbumId(albumObj.id);
+      setSelectedAlbumId(targetAlbumId);
+      setNewAlbumId(targetAlbumId);
       setViewMode('album');
     }
   };
 
   if (!isOpen) return null;
 
-  const selectedAlbum = DEFAULT_ALBUMS.find(a => a.id === selectedAlbumId) || DEFAULT_ALBUMS[0];
+  const selectedAlbum = allAlbums.find(a => a.id === selectedAlbumId) || allAlbums[0];
   const likedTracks = allTracks.filter(t => likedIds.includes(t.id));
   const currentArtwork = getTrackArtwork(currentTrack);
 
@@ -543,7 +595,7 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
                 Albums
               </div>
               <div className="space-y-1">
-                {DEFAULT_ALBUMS.map(album => (
+                {allAlbums.map(album => (
                   <button
                     key={album.id}
                     type="button"
@@ -616,7 +668,7 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
                   />
                 </div>
 
-                <div>
+                <div className="space-y-2">
                   <label className="block text-[11px] font-bold uppercase tracking-wider opacity-70 mb-1">
                     Album
                   </label>
@@ -627,17 +679,41 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
                       isLightMode ? 'bg-white border-zinc-300' : 'bg-[#1e1e1e] border-white/10'
                     }`}
                   >
+                    <option value={CREATE_ALBUM_ID}>+ Create New Album</option>
                     <option value={SINGLE_ALBUM_ID}>Not in Album (Standalone Song)</option>
-                    {DEFAULT_ALBUMS.map(album => (
+                    {allAlbums.map(album => (
                       <option key={album.id} value={album.id}>{album.title}</option>
                     ))}
                   </select>
+
+                  {newAlbumId === CREATE_ALBUM_ID && (
+                    <div className="pt-1">
+                      <label className="block text-[11px] font-bold uppercase tracking-wider opacity-70 mb-1">
+                        New Album Name
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={newAlbumName}
+                        onChange={(e) => setNewAlbumName(e.target.value)}
+                        placeholder="e.g. Late Night Sessions"
+                        className={`w-full px-3 py-2 rounded-xl border text-xs outline-none ${
+                          isLightMode ? 'bg-white border-zinc-300' : 'bg-white/5 border-white/10'
+                        }`}
+                      />
+                      <p className="text-[11px] opacity-60 mt-1">
+                        The cover image you pick below will also be used as this new album&apos;s cover.
+                      </p>
+                    </div>
+                  )}
                 </div>
 
                 {/* Song / Album Cover Image: URL + File Upload */}
                 <div className="space-y-2">
                   <label className="block text-[11px] font-bold uppercase tracking-wider opacity-70">
-                    Song / Album Cover Image (URL or File Upload)
+                    {newAlbumId === CREATE_ALBUM_ID
+                      ? 'Album & Song Cover Image (URL or File Upload)'
+                      : 'Song / Album Cover Image (URL or File Upload)'}
                   </label>
                   <div className="flex flex-col sm:flex-row gap-2">
                     <input
@@ -742,7 +818,11 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
                   style={{ backgroundColor: ACCENT_HEX }}
                   className="px-5 py-2.5 rounded-full hover:opacity-90 text-white border border-white/15 font-black text-xs uppercase tracking-wider transition-opacity"
                 >
-                  {newAlbumId === SINGLE_ALBUM_ID ? 'Add Standalone Song' : 'Save to Album'}
+                  {newAlbumId === CREATE_ALBUM_ID
+                    ? 'Create Album & Save Song'
+                    : newAlbumId === SINGLE_ALBUM_ID
+                      ? 'Add Standalone Song'
+                      : 'Save to Album'}
                 </button>
               </form>
             ) : (
@@ -751,7 +831,7 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
                   <section>
                     <h3 className="text-base font-black mb-3">Featured Albums</h3>
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                      {DEFAULT_ALBUMS.map(album => (
+                      {allAlbums.map(album => (
                         <button
                           key={album.id}
                           type="button"
