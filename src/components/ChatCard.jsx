@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { Send, RefreshCcw, Pencil, Trash2, Check, X, Headphones, CornerDownRight, Image as ImageIcon, Loader2 } from 'lucide-react'; 
+import { Send, RefreshCcw, Pencil, Trash2, Check, X, Headphones, CornerDownRight, Image as ImageIcon, Loader2, ArrowDown } from 'lucide-react'; 
 import { ChatPrivacyModal } from './ChatPrivacyModal';
 import { FriendViewModal } from './FriendViewModal';
 import { ProfileAvatar } from './SettingsModal';
@@ -10,6 +10,7 @@ const IS_CHAT_MAINTENANCE = false;
 const API_BASE_URL = 'https://capybara-science-backend.ljkl.workers.dev/api/messages';
 const API_TYPING_URL = 'https://capybara-science-backend.ljkl.workers.dev/api/typing';
 const LOCAL_CACHE_KEY = 'capy-chat-messages-cache';
+const MAX_DATA_URL_LENGTH = 900_000;
 
 function formatTimestamp(value) {
   if (!value) return '';
@@ -40,13 +41,88 @@ function formatTimestamp(value) {
 function isImageUrl(url) {
   if (!url || typeof url !== 'string') return false;
   const trimmed = url.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith('data:image/')) return true;
+  if (!/^https?:\/\//i.test(trimmed)) return false;
+
   return (
-    /\.(jpeg|jpg|gif|png|webp|svg)(\?.*)?$/i.test(trimmed) ||
+    /\.(jpeg|jpg|gif|png|webp|svg|avif)(\?.*)?$/i.test(trimmed) ||
+    /\/(image|images|gif|gifs|media|photo|photos)\b/i.test(trimmed) ||
     trimmed.includes('supabase.co/storage/v1/object/public/') ||
     trimmed.includes('i.imgur.com/') ||
+    trimmed.includes('media.giphy.com/') ||
+    trimmed.includes('i.giphy.com/') ||
+    trimmed.includes('media.tenor.com/') ||
+    trimmed.includes('c.tenor.com/') ||
     trimmed.includes('media.discordapp.net/') ||
     trimmed.includes('cdn.discordapp.com/')
   );
+}
+
+function getMessageImage(msg) {
+  if (!msg || typeof msg !== 'object') return null;
+  const candidates = [
+    msg.image_url,
+    msg.gif_url,
+    msg.media_url,
+    msg.image,
+    msg.attachment_url,
+    isImageUrl(msg.content) ? msg.content : null
+  ];
+
+  for (const candidate of candidates) {
+    if (typeof candidate === 'string' && candidate.trim()) {
+      return candidate.trim();
+    }
+  }
+  return null;
+}
+
+function compressImageToDataUrl(file, maxDimension = 960, quality = 0.78) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const rawDataUrl = String(reader.result || '');
+      if (file.type === 'image/gif' || rawDataUrl.length <= MAX_DATA_URL_LENGTH) {
+        resolve(rawDataUrl);
+        return;
+      }
+
+      const img = new Image();
+      img.onload = () => {
+        let { width, height } = img;
+        if (width > maxDimension || height > maxDimension) {
+          if (width > height) {
+            height = Math.round((height * maxDimension) / width);
+            width = maxDimension;
+          } else {
+            width = Math.round((width * maxDimension) / height);
+            height = maxDimension;
+          }
+        }
+
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, width);
+        canvas.height = Math.max(1, height);
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(rawDataUrl);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        try {
+          const compressed = canvas.toDataURL('image/jpeg', quality);
+          resolve(compressed.length < rawDataUrl.length ? compressed : rawDataUrl);
+        } catch {
+          resolve(rawDataUrl);
+        }
+      };
+      img.onerror = () => resolve(rawDataUrl);
+      img.src = rawDataUrl;
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
 }
 
 const getPersistentId = () => {
@@ -117,7 +193,8 @@ export function ChatCard({
   const [messages, setMessages] = useState(() => {
     try {
       const cached = localStorage.getItem(LOCAL_CACHE_KEY);
-      return cached ? JSON.parse(cached) : [];
+      const parsed = cached ? JSON.parse(cached) : [];
+      return Array.isArray(parsed) ? parsed : [];
     } catch (e) {
       return [];
     }
@@ -135,9 +212,11 @@ export function ChatCard({
   const [uploadingImage, setUploadingImage] = useState(false);
   const [pendingImageUrl, setPendingImageUrl] = useState('');
   const [lightboxImage, setLightboxImage] = useState(null);
+  const [failedImages, setFailedImages] = useState({});
   const [profileVersion, setProfileVersion] = useState(0);
 
   const [isAtBottom, setIsAtBottom] = useState(true);
+  const [hasNewMessagesBelow, setHasNewMessagesBelow] = useState(false);
 
   const fileInputRef = useRef(null);
   const messagesEndRef = useRef(null);
@@ -145,7 +224,14 @@ export function ChatCard({
   const typingTimeoutRef = useRef(null);
   const lastTypingPingRef = useRef(0);
   const isPollingRef = useRef(false);
+  const prevMessageCountRef = useRef(messages.length);
   const myId = getPersistentId();
+
+  const scrollToBottom = useCallback((behavior = 'smooth') => {
+    messagesEndRef.current?.scrollIntoView({ behavior });
+    setHasNewMessagesBelow(false);
+    setIsAtBottom(true);
+  }, []);
 
   const handleScroll = () => {
     const container = chatContainerRef.current;
@@ -153,6 +239,9 @@ export function ChatCard({
     const threshold = 80;
     const isBottom = container.scrollHeight - container.scrollTop - container.clientHeight <= threshold;
     setIsAtBottom(isBottom);
+    if (isBottom) {
+      setHasNewMessagesBelow(false);
+    }
   };
 
   useEffect(() => {
@@ -259,16 +348,28 @@ export function ChatCard({
 
   const fetchMessages = useCallback(async () => {
     try {
-      const res = await fetch(API_BASE_URL, { cache: 'no-store' });
-      const contentType = res.headers.get("content-type");
-      if (res.ok && contentType && contentType.includes("application/json")) {
-        const data = await res.json();
+      const res = await fetch(`${API_BASE_URL}?_t=${Date.now()}`, { cache: 'no-store' });
+      const contentType = res.headers.get("content-type") || "";
+      if (res.ok && contentType.includes("application/json")) {
+        const rawData = await res.json();
+        const data = Array.isArray(rawData)
+          ? rawData
+          : Array.isArray(rawData?.messages)
+            ? rawData.messages
+            : [];
+
         setMessages(prev => {
-          if (JSON.stringify(prev) === JSON.stringify(data)) return prev;
+          const safePrev = Array.isArray(prev) ? prev : [];
+          const pendingTemps = safePrev.filter(
+            m => typeof m?.id === 'string' && m.id.startsWith('temp_')
+          );
+          const merged = pendingTemps.length > 0 ? [...data, ...pendingTemps] : data;
+
+          if (JSON.stringify(safePrev) === JSON.stringify(merged)) return safePrev;
           try {
             localStorage.setItem(LOCAL_CACHE_KEY, JSON.stringify(data));
           } catch (e) {}
-          return data;
+          return merged;
         });
 
         const profilesMap = {};
@@ -291,9 +392,9 @@ export function ChatCard({
 
   const fetchTypingStatus = useCallback(async () => {
     try {
-      const typingRes = await fetch(API_TYPING_URL, { cache: 'no-store' });
-      const contentType = typingRes.headers.get("content-type");
-      if (typingRes.ok && contentType && contentType.includes("application/json")) {
+      const typingRes = await fetch(`${API_TYPING_URL}?_t=${Date.now()}`, { cache: 'no-store' });
+      const contentType = typingRes.headers.get("content-type") || "";
+      if (typingRes.ok && contentType.includes("application/json")) {
         const typingList = await typingRes.json();
         const activeTyping = {};
         if (Array.isArray(typingList)) {
@@ -355,8 +456,14 @@ export function ChatCard({
   }, [pollData]);
 
   useEffect(() => {
+    const countIncreased = messages.length > prevMessageCountRef.current;
+    prevMessageCountRef.current = messages.length;
+
     if (isAtBottom) {
       messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+      setHasNewMessagesBelow(false);
+    } else if (countIncreased) {
+      setHasNewMessagesBelow(true);
     }
   }, [messages, typingUsers, pendingImageUrl, isAtBottom]);
 
@@ -403,23 +510,31 @@ export function ChatCard({
     if (!file) return;
 
     if (!file.type.startsWith('image/')) {
-      alert('Please select a valid image file.');
+      alert('Please select a valid image or GIF file.');
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
+
+    if (file.size > 12 * 1024 * 1024) {
+      alert('Image/GIF is too large (max 12MB). Try a smaller file or paste an image/GIF link.');
+      if (fileInputRef.current) fileInputRef.current.value = '';
       return;
     }
 
     setUploadingImage(true);
 
     try {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setPendingImageUrl(reader.result);
-        setUploadingImage(false);
-      };
-      reader.readAsDataURL(file);
+      const processedUrl = await compressImageToDataUrl(file);
+      if (processedUrl.length > 2_500_000) {
+        alert('That GIF/image is too large to sync across devices. Try a smaller GIF or paste a direct image/GIF URL.');
+      } else {
+        setPendingImageUrl(processedUrl);
+      }
     } catch (err) {
       console.error('Image upload failed:', err);
-      setUploadingImage(false);
+      alert('Could not read that image/GIF file.');
     } finally {
+      setUploadingImage(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
     }
   };
@@ -451,7 +566,7 @@ export function ChatCard({
     
     const currentReply = replyingTo ? {
       username: replyingTo.username || replyingTo.name || 'User',
-      content: replyingTo.content || replyingTo.text || replyingTo.message || (replyingTo.image_url ? '[Image Attachment]' : ''),
+      content: replyingTo.content || replyingTo.text || replyingTo.message || (getMessageImage(replyingTo) ? '[Image/GIF Attachment]' : ''),
       user_id: replyingTo.user_id,
       avatar_url: replyingTo.avatar_url || replyingTo.pfp || (liveProfiles[replyingTo.user_id]?.avatar_url) || ''
     } : null;
@@ -488,6 +603,7 @@ export function ChatCard({
       return next;
     });
     setIsAtBottom(true);
+    setHasNewMessagesBelow(false);
 
     try {
       const res = await fetch(API_BASE_URL, {
@@ -506,9 +622,16 @@ export function ChatCard({
       });
 
       if (res.ok) {
-        const savedMessage = await res.json();
-        setMessages(prev => prev.map(m => m.id === tempId ? savedMessage : m));
-        pollData();
+        const savedMessage = await res.json().catch(() => null);
+        if (savedMessage && typeof savedMessage === 'object') {
+          const normalizedSaved = {
+            ...tempMessage,
+            ...savedMessage,
+            image_url: savedMessage.image_url || attachedImage
+          };
+          setMessages(prev => prev.map(m => m.id === tempId ? normalizedSaved : m));
+        }
+        await fetchMessages();
       } else {
         const errData = await res.json().catch(() => ({}));
         alert(`Server Error (${res.status}): ${errData.error || 'Failed to save message'}`);
@@ -663,7 +786,7 @@ export function ChatCard({
           </button>
         </form>
       ) : (
-        <div className="flex flex-col h-full gap-3 overflow-hidden">
+        <div className="flex flex-col h-full gap-3 overflow-hidden relative">
           <div 
             ref={chatContainerRef}
             onScroll={handleScroll}
@@ -695,7 +818,9 @@ export function ChatCard({
                   ? username
                   : (resolvedProfile.username || m.username);
 
-                const hasInlineImage = m.image_url || (isImageUrl(m.content) ? m.content : null);
+                const rawInlineImage = getMessageImage(m);
+                const msgKey = m.id ?? `${i}-${m.created_at ?? ''}`;
+                const hasInlineImage = rawInlineImage && !failedImages[msgKey] ? rawInlineImage : null;
 
                 const replyObj = m.reply_to || (m.reply_to_username ? {
                   username: m.reply_to_username,
@@ -704,7 +829,7 @@ export function ChatCard({
                 } : null);
 
                 return (
-                  <div key={m.id || i} className="group/msg flex flex-col text-left relative pt-3 pb-1">
+                  <div key={msgKey} className="group/msg flex flex-col text-left relative pt-3 pb-1">
                     <div className="flex items-start gap-2 relative">
                       {replyObj && (
                         <svg className="absolute -left-5 -top-3 w-4 h-5 text-zinc-500 overflow-visible pointer-events-none z-10" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 16 16">
@@ -804,7 +929,7 @@ export function ChatCard({
                           </div>
                         ) : (
                           <div className="space-y-1.5">
-                            {m.content && !isImageUrl(m.content) && (
+                            {m.content && (!hasInlineImage || m.content.trim() !== hasInlineImage) && (
                               <p className={`mt-0.5 text-xs break-words leading-relaxed ${isLightMode ? 'text-black' : 'text-zinc-100'}`}>
                                 {m.content}
                                 {m.is_edited && (
@@ -819,7 +944,9 @@ export function ChatCard({
                               <div className="mt-1.5 max-w-[220px] rounded-xl overflow-hidden border border-white/10 bg-black/40 group/img relative">
                                 <img 
                                   src={hasInlineImage} 
-                                  alt="Chat attachment" 
+                                  alt="Chat attachment"
+                                  loading="eager"
+                                  onError={() => setFailedImages(prev => ({ ...prev, [msgKey]: true }))}
                                   className="w-full h-auto object-cover max-h-48 rounded-xl hover:scale-105 transition-transform cursor-pointer"
                                   onClick={() => setLightboxImage(hasInlineImage)}
                                 />
@@ -835,6 +962,16 @@ export function ChatCard({
             )}
             <div ref={messagesEndRef} />
           </div>
+
+          {hasNewMessagesBelow && (
+            <button
+              type="button"
+              onClick={() => scrollToBottom('smooth')}
+              className="self-center flex items-center gap-1 px-3 py-1 rounded-full bg-[var(--theme)] text-black text-[10px] font-black uppercase shadow-lg hover:opacity-90 transition-opacity"
+            >
+              <ArrowDown className="w-3 h-3" /> New Messages
+            </button>
+          )}
 
           {Object.keys(typingUsers).length > 0 && (
             <div className="text-[10px] text-[var(--theme)] italic px-1 animate-pulse">
