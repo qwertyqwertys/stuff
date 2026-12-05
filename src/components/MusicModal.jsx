@@ -13,6 +13,9 @@ const SINGLE_ALBUM_ID = 'single-not-in-album';
 const CREATE_ALBUM_ID = '__create-new-album__';
 const ACCENT_HEX = '#38BDF8';
 
+// Keep D1 base64 payloads reasonably sized so SQLite/D1 requests stay fast and reliable
+const MAX_D1_DATA_URL_CHARS = 1_400_000; // ~1 MB raw file after ~33% base64 expansion
+
 const IDB_NAME = 'capy-spotify-db';
 const IDB_VERSION = 1;
 const STORE_ALBUMS = 'customAlbums';
@@ -88,6 +91,19 @@ function dataUrlToBlob(dataUrl) {
     bytes[i] = binary.charCodeAt(i);
   }
   return new Blob([bytes], { type: mime });
+}
+
+function blobToDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    if (!blob || typeof FileReader === 'undefined') {
+      reject(new Error('FileReader is not available.'));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+    reader.onerror = () => reject(reader.error || new Error('Failed to read file as data URL.'));
+    reader.readAsDataURL(blob);
+  });
 }
 
 const DEFAULT_ALBUMS = [
@@ -357,6 +373,29 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
       throw new Error(body.error || `Request failed (${res.status})`);
     }
     return body;
+  };
+
+  const toD1CompatibleMediaValue = async (blob, fallbackUrl = '', label = 'file') => {
+    const trimmedFallback = (fallbackUrl || '').trim();
+    if (!blob) {
+      return { value: trimmedFallback, skippedReason: '' };
+    }
+
+    try {
+      const dataUrl = await blobToDataUrl(blob);
+      if (!dataUrl) {
+        return { value: trimmedFallback, skippedReason: `Could not encode ${label} for D1.` };
+      }
+      if (dataUrl.length > MAX_D1_DATA_URL_CHARS) {
+        return {
+          value: trimmedFallback,
+          skippedReason: `${label} is too large to sync to D1 directly (kept locally in browser).`
+        };
+      }
+      return { value: dataUrl, skippedReason: '' };
+    } catch {
+      return { value: trimmedFallback, skippedReason: `Could not read ${label} for D1.` };
+    }
   };
 
   useEffect(() => {
@@ -897,6 +936,19 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
       finalAudioUrl = newUrl.trim();
     }
 
+    const coverForD1 = await toD1CompatibleMediaValue(
+      newCoverBlob,
+      finalCoverRef ? '' : finalCoverUrl,
+      'Cover image'
+    );
+    const audioForD1 = await toD1CompatibleMediaValue(
+      newAudioBlob,
+      finalAudioRef ? '' : finalAudioUrl,
+      'Audio file'
+    );
+
+    const d1Notices = [coverForD1.skippedReason, audioForD1.skippedReason].filter(Boolean);
+
     let targetAlbumId = SINGLE_ALBUM_ID;
     let targetAlbumTitle = 'Not in Album';
     let nextAlbumsState = customAlbums;
@@ -920,16 +972,14 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
       targetAlbumId = createdAlbumId;
       targetAlbumTitle = albumTitle;
 
-      if (!finalCoverRef) {
-        createdAlbumForD1 = {
-          id: createdAlbumId,
-          title: albumTitle,
-          artist: trimmedArtist,
-          year: String(new Date().getFullYear()),
-          coverUrl: finalCoverUrl,
-          coverGradient: 'from-sky-600 via-indigo-700 to-zinc-900'
-        };
-      }
+      createdAlbumForD1 = {
+        id: createdAlbumId,
+        title: albumTitle,
+        artist: trimmedArtist,
+        year: String(new Date().getFullYear()),
+        coverUrl: coverForD1.value,
+        coverGradient: 'from-sky-600 via-indigo-700 to-zinc-900'
+      };
     } else if (!isStandalone) {
       const albumObj = allAlbums.find(a => a.id === newAlbumId) || allAlbums[0];
       targetAlbumId = albumObj.id;
@@ -963,17 +1013,16 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
     setCustomTracks(nextTracksState);
     clearBrokenKey(`track-${trackId}`);
 
-    let d1Error = '';
     if (createdAlbumForD1) {
       try {
         const albumRes = await mutateD1('/api/music/albums', 'PUT', createdAlbumForD1);
         applyLibraryPayload(albumRes);
       } catch (err) {
-        d1Error = err.message || 'Could not sync album to D1.';
+        d1Notices.push(err.message || 'Could not sync album to D1.');
       }
     }
 
-    if (!finalAudioRef && !finalCoverRef) {
+    if (audioForD1.value) {
       try {
         const trackRes = await mutateD1('/api/music/tracks', 'PUT', {
           id: trackId,
@@ -982,12 +1031,12 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
           albumId: targetAlbumId,
           albumTitle: targetAlbumTitle,
           duration: formatLabel,
-          coverUrl: finalCoverUrl,
-          url: finalAudioUrl
+          coverUrl: coverForD1.value,
+          url: audioForD1.value
         });
         applyLibraryPayload(trackRes);
       } catch (err) {
-        d1Error = err.message || 'Could not sync song to D1.';
+        d1Notices.push(err.message || 'Could not sync song to D1.');
       }
     }
 
@@ -1006,7 +1055,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
     }
 
     resetTrackForm();
-    setUploadNotice(d1Error);
+    setUploadNotice(d1Notices.join(' '));
     await cleanupUnusedBlobs(nextAlbumsState, nextTracksState);
 
     if (isStandalone) {
@@ -1040,6 +1089,13 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
       finalCoverUrl = editAlbumCoverUrl.trim();
     }
 
+    const coverForD1 = await toD1CompatibleMediaValue(
+      editAlbumCoverBlob,
+      finalCoverRef ? '' : finalCoverUrl,
+      'Album cover image'
+    );
+    const d1Notices = coverForD1.skippedReason ? [coverForD1.skippedReason] : [];
+
     const updatedAlbumRecord = {
       ...existingAlbum,
       title: updatedTitle,
@@ -1068,21 +1124,18 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
     }
     setCustomTracks(updatedTracksForAlbum);
 
-    let d1Error = '';
-    if (!finalCoverRef) {
-      try {
-        const albumRes = await mutateD1('/api/music/albums', 'PUT', {
-          id: editingAlbumId,
-          title: updatedTitle,
-          artist: updatedArtist,
-          year: updatedYear,
-          coverUrl: finalCoverUrl,
-          coverGradient: existingAlbum.coverGradient || 'from-sky-600 via-indigo-700 to-zinc-900'
-        });
-        applyLibraryPayload(albumRes);
-      } catch (err) {
-        d1Error = err.message || 'Could not sync album to D1.';
-      }
+    try {
+      const albumRes = await mutateD1('/api/music/albums', 'PUT', {
+        id: editingAlbumId,
+        title: updatedTitle,
+        artist: updatedArtist,
+        year: updatedYear,
+        coverUrl: coverForD1.value,
+        coverGradient: existingAlbum.coverGradient || 'from-sky-600 via-indigo-700 to-zinc-900'
+      });
+      applyLibraryPayload(albumRes);
+    } catch (err) {
+      d1Notices.push(err.message || 'Could not sync album to D1.');
     }
 
     if (currentTrack?.albumId === editingAlbumId) {
@@ -1097,7 +1150,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
     setEditAlbumCoverUrl('');
     setEditAlbumCoverBlob(null);
     setEditAlbumCoverFileName('');
-    setUploadNotice(d1Error);
+    setUploadNotice(d1Notices.join(' '));
     await cleanupUnusedBlobs(nextAlbumsState, updatedTracksForAlbum);
     setSelectedAlbumId(editingAlbumId);
     setViewMode('album');
@@ -1419,7 +1472,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
                       {editingTrackId ? 'Update Custom Song' : 'Add a Song to Your Library'}
                     </h3>
                     <p className="text-xs opacity-60">
-                      Paste a direct URL (synced to D1) or upload an audio file (.mp3, .mp4, .ogg, .wav, etc.) and cover image.
+                      Paste a direct URL or upload a file (small files sync to D1; larger files stay local).
                     </p>
                   </div>
                   {editingTrackId && (
