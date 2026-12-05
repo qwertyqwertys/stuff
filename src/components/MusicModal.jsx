@@ -146,6 +146,16 @@ const DEFAULT_TRACKS = [
   },
   {
     id: 'track-2',
+    title: 'Shoot to Thrill',
+    artist: 'AC/DC',
+    albumId: 'back-in-black',
+    albumTitle: 'Back in Black',
+    duration: '5:18',
+    coverUrl: '',
+    url: '/music/shoot-to-thrill.mp3'
+  },
+  {
+    id: 'track-3',
     title: 'Back in Black',
     artist: 'AC/DC',
     albumId: 'back-in-black',
@@ -155,7 +165,7 @@ const DEFAULT_TRACKS = [
     url: '/music/back-in-black.mp3'
   },
   {
-    id: 'track-2',
+    id: 'track-4',
     title: "You Shook Me All Night Long",
     artist: 'AC/DC',
     albumId: 'back-in-black',
@@ -165,7 +175,7 @@ const DEFAULT_TRACKS = [
     url: '/music/you-shook-me-all-night-long.mp4'
   },
   {
-    id: 'track-3',
+    id: 'track-5',
     title: 'Crazy Train',
     artist: 'Ozzy Osbourne',
     albumId: 'crazy-train',
@@ -175,7 +185,7 @@ const DEFAULT_TRACKS = [
     url: '/music/crazy-train.mp3'
   },
   {
-    id: 'track-4',
+    id: 'track-6',
     title: 'Loser',
     artist: 'Beck',
     albumId: 'loser',
