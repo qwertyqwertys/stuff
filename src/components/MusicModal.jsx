@@ -125,6 +125,15 @@ function blobToDataUrl(blob) {
   });
 }
 
+function shuffleArray(items) {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
 const DEFAULT_ALBUMS = [
   {
     id: 'back-in-black',
@@ -264,7 +273,7 @@ const DEFAULT_TRACKS = [
     id: 'track-12',
     title: 'Loser',
     artist: 'Beck',
-    albumId: SINGLE_ALBUM_ID,
+    albumId: 'loser',
     albumTitle: 'Song',
     duration: '3:55',
     coverUrl: 'https://external-content.duckduckgo.com/iu/?u=https%3A%2F%2Fupload.wikimedia.org%2Fwikipedia%2Fen%2Fe%2Feb%2FBeck_Loser.jpg&f=1&nofb=1&ipt=8cb0186e2f2e5bde88e6f2c16ba527076b914339fca347d71d23a30e2150d147&ipo=images',
@@ -435,6 +444,8 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
   const [currentTrack, setCurrentTrack] = useState(DEFAULT_TRACKS[0]);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isShuffle, setIsShuffle] = useState(false);
+  const [albumShuffleQueue, setAlbumShuffleQueue] = useState([]);
+  const [albumShuffleIndex, setAlbumShuffleIndex] = useState(-1);
   const [isRepeat, setIsRepeat] = useState(false);
   const [volume, setVolume] = useState(0.8);
   const [isMuted, setIsMuted] = useState(false);
@@ -469,6 +480,24 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
   const coverFileInputRef = useRef(null);
   const editAlbumCoverInputRef = useRef(null);
   const objectUrlMapRef = useRef({});
+
+  const stopPlayback = (resetPos = true) => {
+    if (audioRef.current) {
+      audioRef.current.pause();
+      if (resetPos) {
+        audioRef.current.currentTime = 0;
+      }
+    }
+    setIsPlaying(false);
+    if (resetPos) {
+      setCurrentTime(0);
+    }
+  };
+
+  const clearAlbumShuffleSession = () => {
+    setAlbumShuffleQueue([]);
+    setAlbumShuffleIndex(-1);
+  };
 
   const getAuthToken = () => {
     if (adminToken && adminToken.trim()) return adminToken.trim();
@@ -938,6 +967,11 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
       setViewMode('home');
     }
 
+    if (albumShuffleQueue.some(t => t.id === trackId)) {
+      clearAlbumShuffleSession();
+      setIsShuffle(false);
+    }
+
     if (currentTrack?.id === trackId) {
       const fallbackPool = allTracks.filter(t => t.id !== trackId);
       const nextTrack = fallbackPool[0] || null;
@@ -996,6 +1030,11 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
       }
     }
 
+    if (albumShuffleQueue.some(t => t.albumId === albumId)) {
+      clearAlbumShuffleSession();
+      setIsShuffle(false);
+    }
+
     if (currentTrack?.albumId === albumId) {
       setCurrentTrack(prev => (prev ? { ...prev, albumId: SINGLE_ALBUM_ID, albumTitle: 'Song' } : prev));
     }
@@ -1026,6 +1065,14 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
       return;
     }
 
+    if (albumShuffleQueue.length > 0 && !albumShuffleQueue.some(t => t.id === track.id)) {
+      clearAlbumShuffleSession();
+      setIsShuffle(false);
+    } else if (albumShuffleQueue.length > 0) {
+      const idxInQueue = albumShuffleQueue.findIndex(t => t.id === track.id);
+      if (idxInQueue >= 0) setAlbumShuffleIndex(idxInQueue);
+    }
+
     setCurrentTrack(track);
     audio.src = track.url;
     audio.currentTime = 0;
@@ -1045,7 +1092,52 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
     }
   };
 
+  const handleToggleShuffle = () => {
+    if (isShuffle) {
+      setIsShuffle(false);
+      clearAlbumShuffleSession();
+      return;
+    }
+
+    if (viewMode === 'album') {
+      const albumTracks = allTracks.filter(t => t.albumId === selectedAlbum.id);
+      if (albumTracks.length === 0) return;
+      const shuffled = shuffleArray(albumTracks);
+      const firstTrack = shuffled[0];
+      setIsShuffle(true);
+      setAlbumShuffleQueue(shuffled);
+      setAlbumShuffleIndex(0);
+      setCurrentTrack(firstTrack);
+      if (audioRef.current) {
+        audioRef.current.src = firstTrack.url;
+        audioRef.current.currentTime = 0;
+        audioRef.current.play().then(() => setIsPlaying(true)).catch(() => setIsPlaying(false));
+      }
+      return;
+    }
+
+    clearAlbumShuffleSession();
+    setIsShuffle(true);
+  };
+
   const handleNextTrack = () => {
+    if (albumShuffleQueue.length > 0) {
+      const nextIdx = albumShuffleIndex + 1;
+      if (nextIdx >= albumShuffleQueue.length) {
+        stopPlayback(true);
+        return;
+      }
+      const next = albumShuffleQueue[nextIdx];
+      setAlbumShuffleIndex(nextIdx);
+      setCurrentTrack(next);
+      if (audioRef.current) {
+        audioRef.current.src = next.url;
+        audioRef.current.currentTime = 0;
+        audioRef.current.play().then(() => setIsPlaying(true)).catch(() => {});
+      }
+      return;
+    }
+
     if (allTracks.length === 0) return;
     if (isShuffle) {
       const randomIdx = Math.floor(Math.random() * allTracks.length);
@@ -1069,6 +1161,27 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
   };
 
   const handlePrevTrack = () => {
+    if (albumShuffleQueue.length > 0) {
+      if (audioRef.current && audioRef.current.currentTime > 3) {
+        audioRef.current.currentTime = 0;
+        return;
+      }
+      if (albumShuffleIndex > 0) {
+        const prevIdx = albumShuffleIndex - 1;
+        const prev = albumShuffleQueue[prevIdx];
+        setAlbumShuffleIndex(prevIdx);
+        setCurrentTrack(prev);
+        if (audioRef.current) {
+          audioRef.current.src = prev.url;
+          audioRef.current.currentTime = 0;
+          audioRef.current.play().then(() => setIsPlaying(true)).catch(() => {});
+        }
+      } else if (audioRef.current) {
+        audioRef.current.currentTime = 0;
+      }
+      return;
+    }
+
     if (allTracks.length === 0) return;
     if (audioRef.current && audioRef.current.currentTime > 3) {
       audioRef.current.currentTime = 0;
@@ -1265,6 +1378,11 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
     }
 
     const hydratedUpdated = hydrateTrack(trackRecord);
+    if (albumShuffleQueue.some(t => t.id === trackId)) {
+      setAlbumShuffleQueue(prev =>
+        prev.map(t => (t.id === trackId ? hydratedUpdated : t))
+      );
+    }
     if (currentTrack?.id === trackId) {
       setCurrentTrack(hydratedUpdated);
       if (audioRef.current && audioRef.current.src !== hydratedUpdated.url) {
@@ -2194,7 +2312,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
             <div className="flex items-center gap-3">
               <button
                 type="button"
-                onClick={() => setIsShuffle(s => !s)}
+                onClick={handleToggleShuffle}
                 style={isShuffle ? { color: ACCENT_HEX } : undefined}
                 className={`p-1.5 rounded-full ${isShuffle ? 'font-bold' : 'opacity-60 hover:opacity-100'}`}
                 aria-label="Toggle shuffle"
