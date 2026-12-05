@@ -225,6 +225,16 @@ const DEFAULT_TRACKS = [
     url: '/music/shake-a-leg.mp3'
   },
   {
+  id: 'track-7',
+    title: "Rock and Roll Ain't Noise Pollution",
+    artist: 'AC/DC',
+    albumId: 'back-in-black',
+    albumTitle: 'Back in Black',
+    duration: '4:15',
+    coverUrl: '',
+    url: '/music/rock-and-roll-aint-noise-pollution.mp3'
+  },
+  {
     id: 'track-7',
     title: 'Crazy Train',
     artist: 'Ozzy Osbourne',
