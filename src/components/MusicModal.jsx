@@ -14,7 +14,7 @@ const CREATE_ALBUM_ID = '__create-new-album__';
 const ACCENT_HEX = '#38BDF8';
 
 // Keep D1 base64 payloads reasonably sized so SQLite/D1 requests stay fast and reliable
-const MAX_D1_DATA_URL_CHARS = 1_400_000; // ~1 MB raw file after ~33% base64 expansion
+const MAX_D1_DATA_URL_CHARS = 2_500_000; // ~1.8 MB raw file after ~33% base64 expansion
 
 const IDB_NAME = 'capy-spotify-db';
 const IDB_VERSION = 1;
@@ -113,7 +113,6 @@ const DEFAULT_ALBUMS = [
     artist: 'AC/DC',
     year: '1980',
     coverUrl: 'https://external-content.duckduckgo.com/iu/?u=https%3A%2F%2Fupload.wikimedia.org%2Fwikipedia%2Fcommons%2F9%2F92%2FACDC_Back_in_Black.png&f=1&nofb=1&ipt=a3387b1026ff2015988b5c98ec700909bf911f87e7cec217735f66e20800dfd1&ipo=images',
-    coverGradient: 'from-[#0D1117] via-slate-800 to-zinc-900',
   },
   {
     id: 'crazy-train',
@@ -121,7 +120,6 @@ const DEFAULT_ALBUMS = [
     artist: 'Ozzy Osbourne',
     year: '1980',
     coverUrl: 'https://external-content.duckduckgo.com/iu/?u=https%3A%2F%2Fupload.wikimedia.org%2Fwikipedia%2Fvi%2F2%2F23%2FBlizzard_of_ozz.jpg&f=1&nofb=1&ipt=aa93542524fa34843be4af3502f4028b8e1f732754c9341f9652ae76a226ff41&ipo=images',
-    coverGradient: 'from-violet-600 via-fuchsia-600 to-zinc-900',
   },
   {
     id: 'loser',
@@ -129,7 +127,6 @@ const DEFAULT_ALBUMS = [
     artist: 'Beck',
     year: '1993',
     coverUrl: 'https://external-content.duckduckgo.com/iu/?u=https%3A%2F%2Fupload.wikimedia.org%2Fwikipedia%2Fen%2Fe%2Feb%2FBeck_Loser.jpg&f=1&nofb=1&ipt=8cb0186e2f2e5bde88e6f2c16ba527076b914339fca347d71d23a30e2150d147&ipo=images',
-    coverGradient: 'from-amber-500 via-orange-600 to-zinc-900',
   }
 ];
 
@@ -185,7 +182,7 @@ const DEFAULT_TRACKS = [
     url: '/music/let-me-put-my-love-into-you.mp3'
   },
   {
-    id: 'track-3',
+    id: 'track-6',
     title: 'Back in Black',
     artist: 'AC/DC',
     albumId: 'back-in-black',
@@ -195,8 +192,8 @@ const DEFAULT_TRACKS = [
     url: '/music/back-in-black.mp3'
   },
   {
-    id: 'track-4',
-    title: "You Shook Me All Night Long",
+    id: 'track-7',
+    title: 'You Shook Me All Night Long',
     artist: 'AC/DC',
     albumId: 'back-in-black',
     albumTitle: 'Back in Black',
@@ -205,8 +202,8 @@ const DEFAULT_TRACKS = [
     url: '/music/you-shook-me-all-night-long.mp4'
   },
   {
-    id: 'track-5',
-    title: "Have a Drink on Me",
+    id: 'track-8',
+    title: 'Have a Drink on Me',
     artist: 'AC/DC',
     albumId: 'back-in-black',
     albumTitle: 'Back in Black',
@@ -215,8 +212,8 @@ const DEFAULT_TRACKS = [
     url: '/music/have-a-drink-on-me.mp3'
   },
   {
-    id: 'track-6',
-    title: "Shake a Leg",
+    id: 'track-9',
+    title: 'Shake a Leg',
     artist: 'AC/DC',
     albumId: 'back-in-black',
     albumTitle: 'Back in Black',
@@ -225,7 +222,7 @@ const DEFAULT_TRACKS = [
     url: '/music/shake-a-leg.mp3'
   },
   {
-  id: 'track-7',
+    id: 'track-10',
     title: "Rock and Roll Ain't Noise Pollution",
     artist: 'AC/DC',
     albumId: 'back-in-black',
@@ -235,7 +232,7 @@ const DEFAULT_TRACKS = [
     url: '/music/rock-and-roll-aint-noise-pollution.mp3'
   },
   {
-    id: 'track-7',
+    id: 'track-11',
     title: 'Crazy Train',
     artist: 'Ozzy Osbourne',
     albumId: 'crazy-train',
@@ -245,7 +242,7 @@ const DEFAULT_TRACKS = [
     url: '/music/crazy-train.mp3'
   },
   {
-    id: 'track-8',
+    id: 'track-12',
     title: 'Loser',
     artist: 'Beck',
     albumId: 'loser',
@@ -265,7 +262,6 @@ function formatSeconds(sec) {
 
 function ArtworkBox({
   imageUrl,
-  gradientClass = 'from-[#0D1117] via-slate-800 to-zinc-900',
   alt = 'Artwork',
   badgeText = '',
   className = 'w-10 h-10 rounded-lg',
@@ -285,7 +281,7 @@ function ArtworkBox({
           className="w-full h-full object-cover"
         />
       ) : (
-        <div className={`w-full h-full bg-gradient-to-br ${gradientClass} flex items-center justify-center`}>
+        <div className="w-full h-full bg-zinc-800 flex items-center justify-center">
           <Music className="w-4 h-4 text-white/80" />
         </div>
       )}
@@ -663,12 +659,11 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
   };
 
   const getTrackArtwork = (track) => {
-    if (!track) return { imageUrl: '', gradientClass: 'from-[#0D1117] via-slate-800 to-zinc-900', artKey: '' };
+    if (!track) return { imageUrl: '', artKey: '' };
     const album = allAlbums.find(a => a.id === track.albumId);
     const imageUrl = (track.coverUrl && track.coverUrl.trim()) || (album?.coverUrl && album.coverUrl.trim()) || '';
-    const gradientClass = album?.coverGradient || 'from-[#0D1117] via-slate-800 to-zinc-900';
     const artKey = track.coverUrl?.trim() ? `track-${track.id}` : `album-${album?.id || track.id}`;
-    return { imageUrl, gradientClass, artKey };
+    return { imageUrl, artKey };
   };
 
   useEffect(() => {
@@ -1044,7 +1039,6 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
         year: String(new Date().getFullYear()),
         coverRef: finalCoverRef,
         coverUrl: finalCoverRef ? '' : finalCoverUrl,
-        coverGradient: 'from-sky-600 via-indigo-700 to-zinc-900'
       };
       await idbPut(STORE_ALBUMS, newAlbumRecord);
       nextAlbumsState = [newAlbumRecord, ...customAlbums];
@@ -1058,7 +1052,6 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
         artist: trimmedArtist,
         year: String(new Date().getFullYear()),
         coverUrl: coverForD1.value,
-        coverGradient: 'from-sky-600 via-indigo-700 to-zinc-900'
       };
     } else if (!isStandalone) {
       const albumObj = allAlbums.find(a => a.id === newAlbumId) || allAlbums[0];
@@ -1211,7 +1204,6 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
         artist: updatedArtist,
         year: updatedYear,
         coverUrl: coverForD1.value,
-        coverGradient: existingAlbum.coverGradient || 'from-sky-600 via-indigo-700 to-zinc-900'
       });
       applyLibraryPayload(albumRes);
     } catch (err) {
@@ -1400,7 +1392,6 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
                   >
                     <ArtworkBox
                       imageUrl={album.coverUrl}
-                      gradientClass={album.coverGradient}
                       alt={album.title}
                       className="w-6 h-6 rounded"
                       brokenMap={brokenImages}
@@ -1787,7 +1778,6 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
                           >
                             <ArtworkBox
                               imageUrl={album.coverUrl}
-                              gradientClass={album.coverGradient}
                               alt={`${album.title} cover`}
                               badgeText={album.year}
                               className="w-full aspect-square rounded-xl mb-3 shadow-inner"
@@ -1831,11 +1821,12 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
                 )}
 
                 {viewMode === 'album' && (
-                  <div className={`p-4 sm:p-5 rounded-2xl bg-gradient-to-r ${selectedAlbum.coverGradient} text-white flex flex-col sm:flex-row sm:items-end justify-between gap-4`}>
+                  <div className={`p-4 sm:p-5 rounded-2xl border flex flex-col sm:flex-row sm:items-end justify-between gap-4 ${
+                    isLightMode ? 'bg-white border-zinc-200 text-zinc-900' : 'bg-[#181818] border-white/10 text-white'
+                  }`}>
                     <div className="flex items-end gap-4">
                       <ArtworkBox
                         imageUrl={selectedAlbum.coverUrl}
-                        gradientClass={selectedAlbum.coverGradient}
                         alt={`${selectedAlbum.title} cover`}
                         className="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl shadow-xl border border-white/20"
                         brokenMap={brokenImages}
@@ -1927,7 +1918,6 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
                               </span>
                               <ArtworkBox
                                 imageUrl={trackArt.imageUrl}
-                                gradientClass={trackArt.gradientClass}
                                 alt={`${track.title} artwork`}
                                 className="w-10 h-10 rounded-lg"
                                 brokenMap={brokenImages}
@@ -1996,7 +1986,6 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
           <div className="flex items-center gap-3 w-full sm:w-1/3 min-w-0">
             <ArtworkBox
               imageUrl={currentArtwork.imageUrl}
-              gradientClass={currentArtwork.gradientClass}
               alt={currentTrack?.title || 'Now playing'}
               className="w-10 h-10 rounded-lg"
               brokenMap={brokenImages}
