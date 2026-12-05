@@ -175,6 +175,16 @@ const DEFAULT_TRACKS = [
     url: '/music/givin-the-dog-a-bone.mp3'
   },
   {
+    id: 'track-5',
+    title: 'Let Me Put My Love Into You',
+    artist: 'AC/DC',
+    albumId: 'back-in-black',
+    albumTitle: 'Back in Black',
+    duration: '4:16',
+    coverUrl: '',
+    url: '/music/let-me-put-my-love-into-you.mp3'
+  },
+  {
     id: 'track-3',
     title: 'Back in Black',
     artist: 'AC/DC',
