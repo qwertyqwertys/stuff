@@ -4,6 +4,8 @@ import {
   Volume2, VolumeX, Search, Disc3, ListMusic, Heart, Plus, Music, Upload, Pencil, Trash2
 } from 'lucide-react';
 
+const D1_API_BASE = 'https://sdguystgfuyisatfgdysafiasfatdsfastgfasif.duckdns.org';
+const ADMIN_TOKEN_STORAGE_KEY = 'capy-spotify-admin-token';
 const LEGACY_CUSTOM_TRACKS_KEY = 'capy-spotify-custom-tracks';
 const LEGACY_CUSTOM_ALBUMS_KEY = 'capy-spotify-custom-albums';
 const LIKED_TRACKS_STORAGE_KEY = 'capy-spotify-liked-tracks';
@@ -201,9 +203,11 @@ function ArtworkBox({
   );
 }
 
-export function MusicModal({ isOpen, onClose, isLightMode }) {
+export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
   const [customAlbums, setCustomAlbums] = useState([]);
   const [customTracks, setCustomTracks] = useState([]);
+  const [sharedAlbums, setSharedAlbums] = useState([]);
+  const [sharedTracks, setSharedTracks] = useState([]);
   const [blobMap, setBlobMap] = useState({});
   const [objectUrlMap, setObjectUrlMap] = useState({});
 
@@ -239,8 +243,27 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
 
   const hydratedCustomAlbums = customAlbums.map(hydrateAlbum);
   const hydratedCustomTracks = customTracks.map(hydrateTrack);
-  const allAlbums = [...DEFAULT_ALBUMS, ...hydratedCustomAlbums];
-  const allTracks = [...DEFAULT_TRACKS, ...hydratedCustomTracks];
+
+  const mergedRemoteAlbums = (() => {
+    const map = new Map();
+    for (const a of sharedAlbums) map.set(a.id, a);
+    for (const a of hydratedCustomAlbums) {
+      if (!map.has(a.id)) map.set(a.id, a);
+    }
+    return Array.from(map.values());
+  })();
+
+  const mergedRemoteTracks = (() => {
+    const map = new Map();
+    for (const t of sharedTracks) map.set(t.id, t);
+    for (const t of hydratedCustomTracks) {
+      if (!map.has(t.id)) map.set(t.id, t);
+    }
+    return Array.from(map.values());
+  })();
+
+  const allAlbums = [...DEFAULT_ALBUMS, ...mergedRemoteAlbums];
+  const allTracks = [...DEFAULT_TRACKS, ...mergedRemoteTracks];
 
   const [viewMode, setViewMode] = useState('home'); // 'home' | 'album' | 'liked' | 'add' | 'edit-track' | 'edit-album'
   const [selectedAlbumId, setSelectedAlbumId] = useState(DEFAULT_ALBUMS[0].id);
@@ -283,6 +306,64 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
   const coverFileInputRef = useRef(null);
   const editAlbumCoverInputRef = useRef(null);
   const objectUrlMapRef = useRef({});
+
+  const getAuthToken = () => {
+    if (adminToken && adminToken.trim()) return adminToken.trim();
+    try {
+      return (localStorage.getItem(ADMIN_TOKEN_STORAGE_KEY) || '').trim();
+    } catch {
+      return '';
+    }
+  };
+
+  const apiUrl = (path) => {
+    const base = D1_API_BASE.replace(/\/+$/, '');
+    return base ? `${base}${path}` : path;
+  };
+
+  const applyLibraryPayload = (data) => {
+    if (Array.isArray(data?.albums)) {
+      setSharedAlbums(data.albums);
+    }
+    if (Array.isArray(data?.tracks)) {
+      setSharedTracks(data.tracks);
+    }
+  };
+
+  const fetchSharedLibrary = async () => {
+    try {
+      const res = await fetch(apiUrl('/api/music'), { cache: 'no-store' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      applyLibraryPayload(data);
+    } catch {
+      // Keep local/default tracks available if D1 endpoint isn't configured yet
+    }
+  };
+
+  const mutateD1 = async (path, method, payload) => {
+    const token = getAuthToken();
+    const headers = { 'Content-Type': 'application/json' };
+    if (token) headers.Authorization = `Bearer ${token}`;
+
+    const res = await fetch(apiUrl(path), {
+      method,
+      headers,
+      body: payload !== undefined ? JSON.stringify(payload) : undefined,
+    });
+
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(body.error || `Request failed (${res.status})`);
+    }
+    return body;
+  };
+
+  useEffect(() => {
+    if (isOpen) {
+      fetchSharedLibrary();
+    }
+  }, [isOpen]);
 
   // Load persisted data from IndexedDB (+ migrate any legacy localStorage items once)
   useEffect(() => {
@@ -596,6 +677,15 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
     setLikedIds(prev => prev.filter(id => id !== trackId));
     clearBrokenKey(`track-${trackId}`);
 
+    if (sharedTracks.some(t => t.id === trackId)) {
+      try {
+        const res = await mutateD1(`/api/music/tracks/${encodeURIComponent(trackId)}`, 'DELETE');
+        applyLibraryPayload(res);
+      } catch (err) {
+        setUploadNotice(err.message || 'Could not delete song from D1.');
+      }
+    }
+
     if (editingTrackId === trackId) {
       resetTrackForm();
       setViewMode('home');
@@ -619,7 +709,8 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
 
   const handleDeleteAlbum = async (albumId) => {
     const isCustomAlbum = customAlbums.some(a => a.id === albumId);
-    if (!isCustomAlbum) return;
+    const isSharedAlbum = sharedAlbums.some(a => a.id === albumId);
+    if (!isCustomAlbum && !isSharedAlbum) return;
 
     const remainingAlbums = customAlbums.filter(a => a.id !== albumId);
     const updatedTracks = customTracks.map(t =>
@@ -640,6 +731,15 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
     setCustomAlbums(remainingAlbums);
     setCustomTracks(updatedTracks);
     clearBrokenKey(`album-${albumId}`);
+
+    if (isSharedAlbum) {
+      try {
+        const res = await mutateD1(`/api/music/albums/${encodeURIComponent(albumId)}`, 'DELETE');
+        applyLibraryPayload(res);
+      } catch (err) {
+        setUploadNotice(err.message || 'Could not delete album from D1.');
+      }
+    }
 
     if (currentTrack?.albumId === albumId) {
       setCurrentTrack(prev => (prev ? { ...prev, albumId: SINGLE_ALBUM_ID, albumTitle: 'Not in Album' } : prev));
@@ -800,6 +900,7 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
     let targetAlbumId = SINGLE_ALBUM_ID;
     let targetAlbumTitle = 'Not in Album';
     let nextAlbumsState = customAlbums;
+    let createdAlbumForD1 = null;
 
     if (isCreatingAlbum) {
       const albumTitle = newAlbumName.trim() || `${newTitle.trim()} (Album)`;
@@ -818,6 +919,17 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
       setCustomAlbums(nextAlbumsState);
       targetAlbumId = createdAlbumId;
       targetAlbumTitle = albumTitle;
+
+      if (!finalCoverRef) {
+        createdAlbumForD1 = {
+          id: createdAlbumId,
+          title: albumTitle,
+          artist: trimmedArtist,
+          year: String(new Date().getFullYear()),
+          coverUrl: finalCoverUrl,
+          coverGradient: 'from-sky-600 via-indigo-700 to-zinc-900'
+        };
+      }
     } else if (!isStandalone) {
       const albumObj = allAlbums.find(a => a.id === newAlbumId) || allAlbums[0];
       targetAlbumId = albumObj.id;
@@ -851,6 +963,34 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
     setCustomTracks(nextTracksState);
     clearBrokenKey(`track-${trackId}`);
 
+    let d1Error = '';
+    if (createdAlbumForD1) {
+      try {
+        const albumRes = await mutateD1('/api/music/albums', 'PUT', createdAlbumForD1);
+        applyLibraryPayload(albumRes);
+      } catch (err) {
+        d1Error = err.message || 'Could not sync album to D1.';
+      }
+    }
+
+    if (!finalAudioRef && !finalCoverRef) {
+      try {
+        const trackRes = await mutateD1('/api/music/tracks', 'PUT', {
+          id: trackId,
+          title: newTitle.trim(),
+          artist: trimmedArtist,
+          albumId: targetAlbumId,
+          albumTitle: targetAlbumTitle,
+          duration: formatLabel,
+          coverUrl: finalCoverUrl,
+          url: finalAudioUrl
+        });
+        applyLibraryPayload(trackRes);
+      } catch (err) {
+        d1Error = err.message || 'Could not sync song to D1.';
+      }
+    }
+
     const hydratedUpdated = hydrateTrack(trackRecord);
     if (currentTrack?.id === trackId) {
       setCurrentTrack(hydratedUpdated);
@@ -866,7 +1006,7 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
     }
 
     resetTrackForm();
-    setUploadNotice('');
+    setUploadNotice(d1Error);
     await cleanupUnusedBlobs(nextAlbumsState, nextTracksState);
 
     if (isStandalone) {
@@ -881,7 +1021,7 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
     e.preventDefault();
     if (!editingAlbumId) return;
 
-    const existingAlbum = customAlbums.find(a => a.id === editingAlbumId);
+    const existingAlbum = customAlbums.find(a => a.id === editingAlbumId) || sharedAlbums.find(a => a.id === editingAlbumId);
     if (!existingAlbum) return;
 
     const updatedTitle = editAlbumTitle.trim() || existingAlbum.title;
@@ -909,9 +1049,14 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
       coverUrl: finalCoverUrl
     };
 
-    await idbPut(STORE_ALBUMS, updatedAlbumRecord);
-    const nextAlbumsState = customAlbums.map(a => (a.id === editingAlbumId ? updatedAlbumRecord : a));
-    setCustomAlbums(nextAlbumsState);
+    const nextAlbumsState = customAlbums.some(a => a.id === editingAlbumId)
+      ? customAlbums.map(a => (a.id === editingAlbumId ? updatedAlbumRecord : a))
+      : customAlbums;
+
+    if (customAlbums.some(a => a.id === editingAlbumId)) {
+      await idbPut(STORE_ALBUMS, updatedAlbumRecord);
+      setCustomAlbums(nextAlbumsState);
+    }
 
     const updatedTracksForAlbum = customTracks.map(t =>
       t.albumId === editingAlbumId ? { ...t, albumTitle: updatedTitle } : t
@@ -922,6 +1067,23 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
       }
     }
     setCustomTracks(updatedTracksForAlbum);
+
+    let d1Error = '';
+    if (!finalCoverRef) {
+      try {
+        const albumRes = await mutateD1('/api/music/albums', 'PUT', {
+          id: editingAlbumId,
+          title: updatedTitle,
+          artist: updatedArtist,
+          year: updatedYear,
+          coverUrl: finalCoverUrl,
+          coverGradient: existingAlbum.coverGradient || 'from-sky-600 via-indigo-700 to-zinc-900'
+        });
+        applyLibraryPayload(albumRes);
+      } catch (err) {
+        d1Error = err.message || 'Could not sync album to D1.';
+      }
+    }
 
     if (currentTrack?.albumId === editingAlbumId) {
       setCurrentTrack(prev => (prev ? { ...prev, albumTitle: updatedTitle } : prev));
@@ -935,7 +1097,7 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
     setEditAlbumCoverUrl('');
     setEditAlbumCoverBlob(null);
     setEditAlbumCoverFileName('');
-    setUploadNotice('');
+    setUploadNotice(d1Error);
     await cleanupUnusedBlobs(nextAlbumsState, updatedTracksForAlbum);
     setSelectedAlbumId(editingAlbumId);
     setViewMode('album');
@@ -946,7 +1108,8 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
   const selectedAlbum = allAlbums.find(a => a.id === selectedAlbumId) || allAlbums[0];
   const likedTracks = allTracks.filter(t => likedIds.includes(t.id));
   const currentArtwork = getTrackArtwork(currentTrack);
-  const isCustomAlbumSelected = customAlbums.some(a => a.id === selectedAlbum.id);
+  const isCustomAlbumSelected =
+    customAlbums.some(a => a.id === selectedAlbum.id) || sharedAlbums.some(a => a.id === selectedAlbum.id);
 
   const previewNewCoverSrc = newCoverBlob
     ? URL.createObjectURL(newCoverBlob)
@@ -1126,7 +1289,7 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
                   <div>
                     <h3 className="text-lg font-black">Update Custom Album</h3>
                     <p className="text-xs opacity-60">
-                      Edit your uploaded album&apos;s name, artist, year, or cover image.
+                      Edit your custom album&apos;s name, artist, year, or cover image.
                     </p>
                   </div>
                   <button
@@ -1236,6 +1399,10 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
                   )}
                 </div>
 
+                {uploadNotice && (
+                  <p className="text-[11px] text-amber-400">{uploadNotice}</p>
+                )}
+
                 <button
                   type="submit"
                   style={{ backgroundColor: ACCENT_HEX }}
@@ -1252,7 +1419,7 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
                       {editingTrackId ? 'Update Custom Song' : 'Add a Song to Your Library'}
                     </h3>
                     <p className="text-xs opacity-60">
-                      Paste a direct URL or upload an audio file (.mp3, .mp4, .ogg, .wav, etc.) and cover image.
+                      Paste a direct URL (synced to D1) or upload an audio file (.mp3, .mp4, .ogg, .wav, etc.) and cover image.
                     </p>
                   </div>
                   {editingTrackId && (
@@ -1472,7 +1639,8 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
                     <h3 className="text-base font-black mb-3">Featured Albums</h3>
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                       {allAlbums.map(album => {
-                        const isCustomAlbum = customAlbums.some(a => a.id === album.id);
+                        const isCustomAlbum =
+                          customAlbums.some(a => a.id === album.id) || sharedAlbums.some(a => a.id === album.id);
                         return (
                           <div
                             key={album.id}
@@ -1608,7 +1776,8 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
                       visibleTracks.map((track, idx) => {
                         const isCurrent = currentTrack?.id === track.id;
                         const isLiked = likedIds.includes(track.id);
-                        const isCustomTrack = customTracks.some(t => t.id === track.id);
+                        const isCustomTrack =
+                          customTracks.some(t => t.id === track.id) || sharedTracks.some(t => t.id === track.id);
                         const trackArt = getTrackArtwork(track);
                         return (
                           <div
