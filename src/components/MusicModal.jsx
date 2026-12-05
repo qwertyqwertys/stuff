@@ -260,7 +260,7 @@ const DEFAULT_TRACKS = [
     id: 'track-12',
     title: 'Loser',
     artist: 'Beck',
-    albumId: SINGLE_ALBUM_ID,
+    albumId: 'loser',
     albumTitle: 'Song',
     duration: '3:55',
     coverUrl: 'https://external-content.duckduckgo.com/iu/?u=https%3A%2F%2Fupload.wikimedia.org%2Fwikipedia%2Fen%2Fe%2Feb%2FBeck_Loser.jpg&f=1&nofb=1&ipt=8cb0186e2f2e5bde88e6f2c16ba527076b914339fca347d71d23a30e2150d147&ipo=images',
