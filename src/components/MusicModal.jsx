@@ -123,13 +123,6 @@ const DEFAULT_ALBUMS = [
     coverUrl: 'https://external-content.duckduckgo.com/iu/?u=https%3A%2F%2Fupload.wikimedia.org%2Fwikipedia%2Fvi%2F2%2F23%2FBlizzard_of_ozz.jpg&f=1&nofb=1&ipt=aa93542524fa34843be4af3502f4028b8e1f732754c9341f9652ae76a226ff41&ipo=images',
   },
   {
-    id: 'loser',
-    title: 'Loser',
-    artist: 'Beck',
-    year: '1993',
-    coverUrl: 'https://external-content.duckduckgo.com/iu/?u=https%3A%2F%2Fupload.wikimedia.org%2Fwikipedia%2Fen%2Fe%2Feb%2FBeck_Loser.jpg&f=1&nofb=1&ipt=8cb0186e2f2e5bde88e6f2c16ba527076b914339fca347d71d23a30e2150d147&ipo=images',
-  },
-  {
     id: 'dookie',
     title: 'Dookie',
     artist: 'Green Day',
