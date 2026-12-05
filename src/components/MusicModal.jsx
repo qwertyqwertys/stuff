@@ -44,7 +44,7 @@ const DEFAULT_TRACKS = [
     albumTitle: 'Back in Black',
     duration: '4:15',
     coverUrl: '',
-    url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3'
+    url: '/music/back-in-black.mp3'
   },
   {
     id: 'track-2',
@@ -54,7 +54,7 @@ const DEFAULT_TRACKS = [
     albumTitle: 'Back in Black',
     duration: '3:30',
     coverUrl: '',
-    url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-2.mp3'
+    url: '/music/you-shook-me-all-night-long.mp4'
   },
   {
     id: 'track-3',
