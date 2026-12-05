@@ -375,16 +375,14 @@ async function decodeBlobDurationSeconds(blob) {
 }
 
 function readAudioDurationLabel(source, fallbackLabel = '0:00', timeoutMs = 6000) {
-  return new Promise(async (resolve) => {
-    if (source instanceof Blob) {
-      const decodedSec = await decodeBlobDurationSeconds(source);
-      if (decodedSec !== null) {
-        resolve(formatSeconds(decodedSec));
+  return new Promise((resolve) => {
+    if (typeof Audio === 'undefined' || !source) {
+      if (source instanceof Blob) {
+        decodeBlobDurationSeconds(source)
+          .then((decodedSec) => resolve(decodedSec !== null ? formatSeconds(decodedSec) : fallbackLabel))
+          .catch(() => resolve(fallbackLabel));
         return;
       }
-    }
-
-    if (typeof Audio === 'undefined' || !source) {
       resolve(fallbackLabel);
       return;
     }
@@ -394,12 +392,11 @@ function readAudioDurationLabel(source, fallbackLabel = '0:00', timeoutMs = 6000
     const audio = new Audio();
     audio.preload = 'metadata';
 
-    const finish = (value) => {
-      if (settled) return;
-      settled = true;
+    const cleanup = () => {
       clearTimeout(timer);
       audio.removeEventListener('loadedmetadata', onLoaded);
       audio.removeEventListener('durationchange', onLoaded);
+      audio.removeEventListener('canplaythrough', onLoaded);
       audio.removeEventListener('error', onError);
       try {
         audio.src = '';
@@ -409,7 +406,24 @@ function readAudioDurationLabel(source, fallbackLabel = '0:00', timeoutMs = 6000
           URL.revokeObjectURL(objectUrl);
         } catch {}
       }
+    };
+
+    const finish = (value) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
       resolve(value);
+    };
+
+    const fallbackToDecode = async () => {
+      if (source instanceof Blob) {
+        const decodedSec = await decodeBlobDurationSeconds(source);
+        if (decodedSec !== null) {
+          finish(formatSeconds(decodedSec));
+          return;
+        }
+      }
+      finish(fallbackLabel);
     };
 
     const onLoaded = () => {
@@ -419,19 +433,20 @@ function readAudioDurationLabel(source, fallbackLabel = '0:00', timeoutMs = 6000
     };
 
     const onError = () => {
-      finish(fallbackLabel);
+      fallbackToDecode();
     };
 
     const timer = setTimeout(() => {
       if (Number.isFinite(audio.duration) && audio.duration > 0) {
         finish(formatSeconds(audio.duration));
       } else {
-        finish(fallbackLabel);
+        fallbackToDecode();
       }
     }, timeoutMs);
 
     audio.addEventListener('loadedmetadata', onLoaded);
     audio.addEventListener('durationchange', onLoaded);
+    audio.addEventListener('canplaythrough', onLoaded);
     audio.addEventListener('error', onError);
 
     if (source instanceof Blob) {
@@ -959,7 +974,29 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
     };
 
     const handleTimeUpdate = () => setCurrentTime(audio.currentTime || 0);
-    const handleLoadedMetadata = () => setDuration(audio.duration || 0);
+    const handleLoadedMetadata = () => {
+      const dur = audio.duration || 0;
+      setDuration(dur);
+      if (Number.isFinite(dur) && dur > 0 && currentTrack?.id) {
+        const formatted = formatSeconds(dur);
+        if (currentTrack.duration !== formatted) {
+          setCurrentTrack(prev => (prev ? { ...prev, duration: formatted } : prev));
+          setCustomTracks(prev => {
+            let changed = false;
+            const next = prev.map(t => {
+              if (t.id === currentTrack.id && t.duration !== formatted) {
+                changed = true;
+                const updated = { ...t, duration: formatted };
+                idbPut(STORE_TRACKS, updated).catch(() => {});
+                return updated;
+              }
+              return t;
+            });
+            return changed ? next : prev;
+          });
+        }
+      }
+    };
     const handlePlay = () => {
       setUploadNotice('');
       setIsPlaying(true);
