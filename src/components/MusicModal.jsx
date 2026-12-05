@@ -464,7 +464,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
 
   const hasAdminAccess = Boolean(getAuthToken());
 
-  // Tracks check track ownership; albums check album ownership (moving a song into an album does not grant album edit rights)
+  // Tracks check track ownership; albums check album ownership (moving a song into an existing album does not grant album edit rights, while creating a new album sets the creator as owner)
   const canManageItem = (item, kind = 'auto') => {
     if (!item) return false;
     const isDefaultTrack = DEFAULT_TRACKS.some(t => t.id === item.id);
@@ -1143,6 +1143,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
     let nextAlbumsState = customAlbums;
     let createdAlbumForD1 = null;
 
+    // Creating a new album (whether adding or editing a song) assigns ownerId to the current user
     if (isCreatingAlbum) {
       const albumTitle = newAlbumName.trim() || `${newTitle.trim()} (Album)`;
       const createdAlbumId = `custom-album-${Date.now()}`;
