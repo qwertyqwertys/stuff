@@ -41,6 +41,33 @@ function readOwnerId(item) {
   return (item?.ownerId || item?.owner_id || '').trim();
 }
 
+function inspectSpotifyUrl(rawUrl) {
+  const trimmed = (rawUrl || '').trim();
+  if (!trimmed) return { isSpotify: false, kind: '', id: '' };
+
+  const uriMatch = trimmed.match(/^spotify:(track|album|playlist|episode):([A-Za-z0-9]+)$/i);
+  if (uriMatch) {
+    return { isSpotify: true, kind: uriMatch[1].toLowerCase(), id: uriMatch[2] };
+  }
+
+  try {
+    const parsed = new URL(trimmed);
+    const host = parsed.hostname.toLowerCase();
+    if (host === 'open.spotify.com' || host.endsWith('.spotify.com')) {
+      const parts = parsed.pathname.split('/').filter(Boolean);
+      const filtered = parts[0] && /^intl-[a-z]{2}$/i.test(parts[0]) ? parts.slice(1) : parts;
+      if (filtered.length >= 2 && ['track', 'album', 'playlist', 'episode'].includes(filtered[0].toLowerCase())) {
+        return { isSpotify: true, kind: filtered[0].toLowerCase(), id: filtered[1] };
+      }
+      return { isSpotify: true, kind: 'link', id: '' };
+    }
+  } catch {
+    // Not a valid URL
+  }
+
+  return { isSpotify: false, kind: '', id: '' };
+}
+
 function openMusicDb() {
   return new Promise((resolve, reject) => {
     if (typeof indexedDB === 'undefined') {
@@ -481,6 +508,9 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
   const editAlbumCoverInputRef = useRef(null);
   const objectUrlMapRef = useRef({});
 
+  const spotifyUrlInfo = inspectSpotifyUrl(newUrl);
+  const isSpotifyAudioUrl = !newAudioBlob && spotifyUrlInfo.isSpotify;
+
   const stopPlayback = (resetPos = true) => {
     if (audioRef.current) {
       audioRef.current.pause();
@@ -824,8 +854,21 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
 
     const handleTimeUpdate = () => setCurrentTime(audio.currentTime || 0);
     const handleLoadedMetadata = () => setDuration(audio.duration || 0);
-    const handlePlay = () => setIsPlaying(true);
+    const handlePlay = () => {
+      setUploadNotice('');
+      setIsPlaying(true);
+    };
     const handlePause = () => setIsPlaying(false);
+    const handleError = () => {
+      setIsPlaying(false);
+      if (!audio.src) return;
+      const srcInfo = inspectSpotifyUrl(audio.src);
+      if (srcInfo.isSpotify) {
+        setUploadNotice('Spotify links cannot be played directly as audio. Upload an audio file or use a direct .mp3/.mp4 URL.');
+      } else {
+        setUploadNotice('Could not play this audio source. Check that the URL is a direct audio file or upload a file.');
+      }
+    };
     const handleEnded = () => {
       if (isRepeat) {
         audio.currentTime = 0;
@@ -840,6 +883,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
     audio.addEventListener('loadedmetadata', handleLoadedMetadata);
     audio.addEventListener('play', handlePlay);
     audio.addEventListener('pause', handlePause);
+    audio.addEventListener('error', handleError);
     audio.addEventListener('ended', handleEnded);
 
     return () => {
@@ -847,6 +891,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
       audio.removeEventListener('loadedmetadata', handleLoadedMetadata);
       audio.removeEventListener('play', handlePlay);
       audio.removeEventListener('pause', handlePause);
+      audio.removeEventListener('error', handleError);
       audio.removeEventListener('ended', handleEnded);
     };
   });
@@ -1054,13 +1099,22 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
     if (!track || !audioRef.current) return;
     const audio = audioRef.current;
 
+    if (inspectSpotifyUrl(track.url).isSpotify) {
+      setCurrentTrack(track);
+      stopPlayback(true);
+      setUploadNotice('Spotify URLs cannot be played directly in the audio player. Edit the song to upload an audio file or paste a direct audio URL.');
+      return;
+    }
+
     if (currentTrack?.id === track.id) {
       if (isPlaying) {
         audio.pause();
         setIsPlaying(false);
       } else {
-        audio.play().catch(() => {});
-        setIsPlaying(true);
+        audio.play().then(() => setIsPlaying(true)).catch(() => {
+          setIsPlaying(false);
+          setUploadNotice('Could not play this audio source.');
+        });
       }
       return;
     }
@@ -1076,11 +1130,19 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
     setCurrentTrack(track);
     audio.src = track.url;
     audio.currentTime = 0;
-    audio.play().then(() => setIsPlaying(true)).catch(() => setIsPlaying(false));
+    audio.play().then(() => setIsPlaying(true)).catch(() => {
+      setIsPlaying(false);
+      setUploadNotice('Could not play this audio source.');
+    });
   };
 
   const togglePlayPause = () => {
     if (!audioRef.current) return;
+    if (currentTrack && inspectSpotifyUrl(currentTrack.url).isSpotify) {
+      stopPlayback(true);
+      setUploadNotice('Spotify URLs cannot be played directly in the audio player. Upload an audio file or use a direct audio URL.');
+      return;
+    }
     if (!audioRef.current.src && currentTrack) {
       audioRef.current.src = currentTrack.url;
     }
@@ -1088,7 +1150,10 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
       audioRef.current.pause();
       setIsPlaying(false);
     } else {
-      audioRef.current.play().then(() => setIsPlaying(true)).catch(() => setIsPlaying(false));
+      audioRef.current.play().then(() => setIsPlaying(true)).catch(() => {
+        setIsPlaying(false);
+        setUploadNotice('Could not play this audio source.');
+      });
     }
   };
 
@@ -1108,6 +1173,11 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
       setAlbumShuffleQueue(shuffled);
       setAlbumShuffleIndex(0);
       setCurrentTrack(firstTrack);
+      if (inspectSpotifyUrl(firstTrack.url).isSpotify) {
+        stopPlayback(true);
+        setUploadNotice('Spotify URLs cannot be played directly in the audio player.');
+        return;
+      }
       if (audioRef.current) {
         audioRef.current.src = firstTrack.url;
         audioRef.current.currentTime = 0;
@@ -1130,6 +1200,11 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
       const next = albumShuffleQueue[nextIdx];
       setAlbumShuffleIndex(nextIdx);
       setCurrentTrack(next);
+      if (inspectSpotifyUrl(next.url).isSpotify) {
+        stopPlayback(true);
+        setUploadNotice('Spotify URLs cannot be played directly in the audio player.');
+        return;
+      }
       if (audioRef.current) {
         audioRef.current.src = next.url;
         audioRef.current.currentTime = 0;
@@ -1143,6 +1218,11 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
       const randomIdx = Math.floor(Math.random() * allTracks.length);
       const next = allTracks[randomIdx];
       setCurrentTrack(next);
+      if (inspectSpotifyUrl(next.url).isSpotify) {
+        stopPlayback(true);
+        setUploadNotice('Spotify URLs cannot be played directly in the audio player.');
+        return;
+      }
       if (audioRef.current) {
         audioRef.current.src = next.url;
         audioRef.current.play().then(() => setIsPlaying(true)).catch(() => {});
@@ -1154,6 +1234,11 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
     const nextIdx = currentIdx >= 0 ? (currentIdx + 1) % allTracks.length : 0;
     const next = allTracks[nextIdx];
     setCurrentTrack(next);
+    if (inspectSpotifyUrl(next.url).isSpotify) {
+      stopPlayback(true);
+      setUploadNotice('Spotify URLs cannot be played directly in the audio player.');
+      return;
+    }
     if (audioRef.current) {
       audioRef.current.src = next.url;
       audioRef.current.play().then(() => setIsPlaying(true)).catch(() => {});
@@ -1171,6 +1256,11 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
         const prev = albumShuffleQueue[prevIdx];
         setAlbumShuffleIndex(prevIdx);
         setCurrentTrack(prev);
+        if (inspectSpotifyUrl(prev.url).isSpotify) {
+          stopPlayback(true);
+          setUploadNotice('Spotify URLs cannot be played directly in the audio player.');
+          return;
+        }
         if (audioRef.current) {
           audioRef.current.src = prev.url;
           audioRef.current.currentTime = 0;
@@ -1191,6 +1281,11 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
     const prevIdx = currentIdx > 0 ? currentIdx - 1 : allTracks.length - 1;
     const prev = allTracks[prevIdx];
     setCurrentTrack(prev);
+    if (inspectSpotifyUrl(prev.url).isSpotify) {
+      stopPlayback(true);
+      setUploadNotice('Spotify URLs cannot be played directly in the audio player.');
+      return;
+    }
     if (audioRef.current) {
       audioRef.current.src = prev.url;
       audioRef.current.play().then(() => setIsPlaying(true)).catch(() => {});
@@ -1218,6 +1313,23 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
     }
   };
 
+  const handleAudioUrlInputChange = (val) => {
+    setNewUrl(val);
+    setNewAudioBlob(null);
+    setNewAudioFileName('');
+    setUploadNotice('');
+
+    const info = inspectSpotifyUrl(val);
+    if (info.isSpotify) {
+      setUploadNotice(
+        'Spotify links are page links, not direct audio streams—upload an audio file (MP3/MP4/OGG/WAV) or paste a direct audio file URL instead.'
+      );
+      if (!newTitle.trim() && info.kind === 'track' && info.id) {
+        setNewTitle(`Spotify Track (${info.id})`);
+      }
+    }
+  };
+
   const handleCoverFileChange = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -1238,8 +1350,16 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
 
   const handleSaveTrackForm = async (e) => {
     e.preventDefault();
-    const hasAudioSource = Boolean(newAudioBlob || newUrl.trim());
+    const trimmedUrl = newUrl.trim();
+    const hasAudioSource = Boolean(newAudioBlob || trimmedUrl);
     if (!newTitle.trim() || !hasAudioSource) return;
+
+    if (!newAudioBlob && inspectSpotifyUrl(trimmedUrl).isSpotify) {
+      setUploadNotice(
+        'Spotify URLs do not contain playable audio files. Click "Upload Audio" to pick a file from your device or enter a direct audio file URL.'
+      );
+      return;
+    }
 
     const isCreatingAlbum = newAlbumId === CREATE_ALBUM_ID;
     const isStandalone = newAlbumId === SINGLE_ALBUM_ID;
@@ -1262,7 +1382,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
       finalAudioRef = savedAudio.refKey;
       finalAudioUrl = savedAudio.objectUrl;
     } else {
-      finalAudioUrl = newUrl.trim();
+      finalAudioUrl = trimmedUrl;
     }
 
     const coverForD1 = await toD1CompatibleMediaValue(
@@ -1855,7 +1975,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
                       {editingTrackId ? 'Update Custom Song' : 'Add a Song to Your Library'}
                     </h3>
                     <p className="text-xs opacity-60">
-                      Paste a direct URL or upload a file (D1 sync supports requests up to {MAX_D1_REQUEST_MB} MB).
+                      Upload an audio file or paste a direct audio URL (Spotify links cannot stream audio directly; D1 sync supports requests up to {MAX_D1_REQUEST_MB} MB).
                     </p>
                   </div>
                   {editingTrackId && (
@@ -2003,21 +2123,19 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
                 {/* Audio File: URL + File Upload */}
                 <div className="space-y-2">
                   <label className="block text-[11px] font-bold uppercase tracking-wider opacity-70">
-                    Audio File (URL or Upload MP3 / MP4 / OGG / Any Audio)
+                    Audio File (Direct Audio URL or Upload MP3 / MP4 / OGG / WAV)
                   </label>
                   <div className="flex flex-col sm:flex-row gap-2">
                     <input
                       type="text"
                       required={!newAudioBlob}
                       value={newUrl}
-                      onChange={(e) => {
-                        setNewUrl(e.target.value);
-                        setNewAudioBlob(null);
-                        setNewAudioFileName('');
-                      }}
-                      placeholder="https://example.com/song.mp3 or uploaded file"
+                      onChange={(e) => handleAudioUrlInputChange(e.target.value)}
+                      placeholder="https://example.com/song.mp3 or click Upload Audio"
                       className={`flex-1 px-3 py-2 rounded-xl border text-xs outline-none ${
-                        isLightMode ? 'bg-white border-zinc-300' : 'bg-white/5 border-white/10'
+                        isSpotifyAudioUrl
+                          ? 'bg-amber-500/10 border-amber-400/60'
+                          : isLightMode ? 'bg-white border-zinc-300' : 'bg-white/5 border-white/10'
                       }`}
                     />
                     <input
@@ -2039,6 +2157,11 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
                       Upload Audio
                     </button>
                   </div>
+                  {isSpotifyAudioUrl && (
+                    <p className="text-[11px] text-amber-400">
+                      Spotify links open a web page, not an audio stream. Upload a local audio file or paste a direct audio URL ending in .mp3, .mp4, .m4a, .ogg, or .wav.
+                    </p>
+                  )}
                   {newAudioFileName && (
                     <p className="text-[11px] opacity-70 truncate">
                       Selected audio file: {newAudioFileName}
