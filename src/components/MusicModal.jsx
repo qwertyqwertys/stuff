@@ -562,10 +562,13 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
     }
 
     const localTrack = customTracks.find(t => t.id === item.id);
-    if (localTrack) return true;
+    if (localTrack) {
+      const localOwnerId = readOwnerId(localTrack) || readOwnerId(item);
+      return !localOwnerId || localOwnerId === ownerId;
+    }
 
     const trackOwnerId = readOwnerId(item);
-    return !trackOwnerId || trackOwnerId === ownerId;
+    return Boolean(trackOwnerId && trackOwnerId === ownerId);
   };
 
   const apiUrl = (path) => {
@@ -601,10 +604,15 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
     };
     if (token) headers.Authorization = `Bearer ${token}`;
 
+    const bodyPayload =
+      payload && typeof payload === 'object' && !Array.isArray(payload)
+        ? { ownerId, ...payload }
+        : payload;
+
     const res = await fetch(apiUrl(path), {
       method,
       headers,
-      body: payload !== undefined ? JSON.stringify(payload) : undefined,
+      body: bodyPayload !== undefined ? JSON.stringify(bodyPayload) : undefined,
     });
 
     const body = await res.json().catch(() => ({}));
@@ -981,6 +989,20 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
       return;
     }
 
+    const isSharedTrack = sharedTracks.some(t => t.id === trackId);
+    let syncedPayload = null;
+
+    if (isSharedTrack) {
+      try {
+        syncedPayload = await mutateD1(`/api/music/tracks/${encodeURIComponent(trackId)}`, 'DELETE', {
+          ownerId: readOwnerId(targetTrack) || ownerId
+        });
+      } catch (err) {
+        setUploadNotice(err.message || 'Could not delete song from D1.');
+        return;
+      }
+    }
+
     const remainingTracks = customTracks.filter(t => t.id !== trackId);
     try {
       await idbDelete(STORE_TRACKS, trackId);
@@ -992,20 +1014,13 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
       return next;
     });
     setCustomTracks(remainingTracks);
-    setSharedTracks(prev => prev.filter(t => t.id !== trackId));
+    if (syncedPayload) {
+      applyLibraryPayload(syncedPayload);
+    } else {
+      setSharedTracks(prev => prev.filter(t => t.id !== trackId));
+    }
     setLikedIds(prev => prev.filter(id => id !== trackId));
     clearBrokenKey(`track-${trackId}`);
-
-    if (sharedTracks.some(t => t.id === trackId)) {
-      try {
-        const res = await mutateD1(`/api/music/tracks/${encodeURIComponent(trackId)}`, 'DELETE', {
-          ownerId: readOwnerId(targetTrack) || ownerId
-        });
-        applyLibraryPayload(res);
-      } catch (err) {
-        setUploadNotice(err.message || 'Could not delete song from D1.');
-      }
-    }
 
     if (editingTrackId === trackId) {
       resetTrackForm();
@@ -1044,6 +1059,18 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
     const isSharedAlbum = sharedAlbums.some(a => a.id === albumId);
     if (!isCustomAlbum && !isSharedAlbum) return;
 
+    let syncedPayload = null;
+    if (isSharedAlbum) {
+      try {
+        syncedPayload = await mutateD1(`/api/music/albums/${encodeURIComponent(albumId)}`, 'DELETE', {
+          ownerId: readOwnerId(targetAlbum) || ownerId
+        });
+      } catch (err) {
+        setUploadNotice(err.message || 'Could not delete album from D1.');
+        return;
+      }
+    }
+
     const remainingAlbums = customAlbums.filter(a => a.id !== albumId);
     const updatedTracks = customTracks.map(t =>
       t.albumId === albumId
@@ -1062,18 +1089,10 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
 
     setCustomAlbums(remainingAlbums);
     setCustomTracks(updatedTracks);
-    clearBrokenKey(`album-${albumId}`);
-
-    if (isSharedAlbum) {
-      try {
-        const res = await mutateD1(`/api/music/albums/${encodeURIComponent(albumId)}`, 'DELETE', {
-          ownerId: readOwnerId(targetAlbum) || ownerId
-        });
-        applyLibraryPayload(res);
-      } catch (err) {
-        setUploadNotice(err.message || 'Could not delete album from D1.');
-      }
+    if (syncedPayload) {
+      applyLibraryPayload(syncedPayload);
     }
+    clearBrokenKey(`album-${albumId}`);
 
     if (albumShuffleQueue.some(t => t.albumId === albumId)) {
       clearAlbumShuffleSession();
@@ -1400,24 +1419,11 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
 
     let targetAlbumId = SINGLE_ALBUM_ID;
     let targetAlbumTitle = 'Song';
-    let nextAlbumsState = customAlbums;
     let createdAlbumForD1 = null;
 
     if (isCreatingAlbum) {
       const albumTitle = newAlbumName.trim() || `${newTitle.trim()} (Album)`;
       const createdAlbumId = `custom-album-${Date.now()}`;
-      const newAlbumRecord = {
-        id: createdAlbumId,
-        ownerId,
-        title: albumTitle,
-        artist: trimmedArtist,
-        year: String(new Date().getFullYear()),
-        coverRef: finalCoverRef,
-        coverUrl: finalCoverRef ? '' : finalCoverUrl,
-      };
-      await idbPut(STORE_ALBUMS, newAlbumRecord);
-      nextAlbumsState = [newAlbumRecord, ...customAlbums];
-      setCustomAlbums(nextAlbumsState);
       targetAlbumId = createdAlbumId;
       targetAlbumTitle = albumTitle;
 
@@ -1442,9 +1448,55 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
       : (existingTrack?.duration || 'AUDIO');
 
     const trackId = editingTrackId || `custom-${Date.now()}`;
+    const recordOwnerId = readOwnerId(existingTrack) || ownerId;
+
+    if (createdAlbumForD1) {
+      try {
+        const albumRes = await mutateD1('/api/music/albums', 'PUT', createdAlbumForD1);
+        applyLibraryPayload(albumRes);
+      } catch (err) {
+        d1Notices.push(err.message || 'Could not sync album to D1.');
+      }
+    }
+
+    if (audioForD1.value) {
+      try {
+        const trackRes = await mutateD1('/api/music/tracks', 'PUT', {
+          id: trackId,
+          ownerId: recordOwnerId,
+          title: newTitle.trim(),
+          artist: trimmedArtist,
+          albumId: targetAlbumId,
+          albumTitle: targetAlbumTitle,
+          duration: formatLabel,
+          coverUrl: coverForD1.value,
+          url: audioForD1.value
+        });
+        applyLibraryPayload(trackRes);
+      } catch (err) {
+        d1Notices.push(err.message || 'Could not sync song to D1.');
+      }
+    }
+
+    let nextAlbumsState = customAlbums;
+    if (isCreatingAlbum) {
+      const newAlbumRecord = {
+        id: targetAlbumId,
+        ownerId,
+        title: targetAlbumTitle,
+        artist: trimmedArtist,
+        year: String(new Date().getFullYear()),
+        coverRef: finalCoverRef,
+        coverUrl: finalCoverRef ? '' : finalCoverUrl,
+      };
+      await idbPut(STORE_ALBUMS, newAlbumRecord);
+      nextAlbumsState = [newAlbumRecord, ...customAlbums];
+      setCustomAlbums(nextAlbumsState);
+    }
+
     const trackRecord = {
       id: trackId,
-      ownerId: readOwnerId(existingTrack) || ownerId,
+      ownerId: recordOwnerId,
       title: newTitle.trim(),
       artist: trimmedArtist,
       albumId: targetAlbumId,
@@ -1468,34 +1520,6 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
       : [trackRecord, ...customTracks];
     setCustomTracks(nextTracksState);
     clearBrokenKey(`track-${trackId}`);
-
-    if (createdAlbumForD1) {
-      try {
-        const albumRes = await mutateD1('/api/music/albums', 'PUT', createdAlbumForD1);
-        applyLibraryPayload(albumRes);
-      } catch (err) {
-        d1Notices.push(err.message || 'Could not sync album to D1.');
-      }
-    }
-
-    if (audioForD1.value) {
-      try {
-        const trackRes = await mutateD1('/api/music/tracks', 'PUT', {
-          id: trackId,
-          ownerId: trackRecord.ownerId,
-          title: newTitle.trim(),
-          artist: trimmedArtist,
-          albumId: targetAlbumId,
-          albumTitle: targetAlbumTitle,
-          duration: formatLabel,
-          coverUrl: coverForD1.value,
-          url: audioForD1.value
-        });
-        applyLibraryPayload(trackRes);
-      } catch (err) {
-        d1Notices.push(err.message || 'Could not sync song to D1.');
-      }
-    }
 
     const hydratedUpdated = hydrateTrack(trackRecord);
     if (albumShuffleQueue.some(t => t.id === trackId)) {
@@ -1561,9 +1585,25 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
     );
     const d1Notices = coverForD1.skippedReason ? [coverForD1.skippedReason] : [];
 
+    const recordOwnerId = readOwnerId(existingAlbum) || ownerId;
+
+    try {
+      const albumRes = await mutateD1('/api/music/albums', 'PUT', {
+        id: editingAlbumId,
+        ownerId: recordOwnerId,
+        title: updatedTitle,
+        artist: updatedArtist,
+        year: updatedYear,
+        coverUrl: coverForD1.value,
+      });
+      applyLibraryPayload(albumRes);
+    } catch (err) {
+      d1Notices.push(err.message || 'Could not sync album to D1.');
+    }
+
     const updatedAlbumRecord = {
       ...existingAlbum,
-      ownerId: readOwnerId(existingAlbum) || ownerId,
+      ownerId: recordOwnerId,
       title: updatedTitle,
       artist: updatedArtist,
       year: updatedYear,
@@ -1589,20 +1629,6 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
       }
     }
     setCustomTracks(updatedTracksForAlbum);
-
-    try {
-      const albumRes = await mutateD1('/api/music/albums', 'PUT', {
-        id: editingAlbumId,
-        ownerId: updatedAlbumRecord.ownerId,
-        title: updatedTitle,
-        artist: updatedArtist,
-        year: updatedYear,
-        coverUrl: coverForD1.value,
-      });
-      applyLibraryPayload(albumRes);
-    } catch (err) {
-      d1Notices.push(err.message || 'Could not sync album to D1.');
-    }
 
     if (currentTrack?.albumId === editingAlbumId) {
       setCurrentTrack(prev => (prev ? { ...prev, albumTitle: updatedTitle } : prev));
