@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
   X, Play, Pause, SkipBack, SkipForward, Shuffle, Repeat,
-  Volume2, VolumeX, Search, Disc3, ListMusic, Heart, Plus, Music, Upload
+  Volume2, VolumeX, Search, Disc3, ListMusic, Heart, Plus, Music, Upload, Pencil
 } from 'lucide-react';
 
 const CUSTOM_TRACKS_STORAGE_KEY = 'capy-spotify-custom-tracks';
@@ -157,7 +157,7 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
   const allAlbums = [...DEFAULT_ALBUMS, ...customAlbums];
   const allTracks = [...DEFAULT_TRACKS, ...customTracks];
 
-  const [viewMode, setViewMode] = useState('home'); // 'home' | 'album' | 'liked' | 'add'
+  const [viewMode, setViewMode] = useState('home'); // 'home' | 'album' | 'liked' | 'add' | 'edit-track' | 'edit-album'
   const [selectedAlbumId, setSelectedAlbumId] = useState(DEFAULT_ALBUMS[0].id);
   const [filterQuery, setFilterQuery] = useState('');
 
@@ -170,7 +170,8 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
 
-  // Add custom song form state (URL + File upload + New Album option)
+  // Add / Edit song form state (URL + File upload + New Album option)
+  const [editingTrackId, setEditingTrackId] = useState(null);
   const [newTitle, setNewTitle] = useState('');
   const [newArtist, setNewArtist] = useState('');
   const [newAlbumId, setNewAlbumId] = useState(DEFAULT_ALBUMS[0].id);
@@ -181,13 +182,32 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
   const [newAudioFileName, setNewAudioFileName] = useState('');
   const [uploadNotice, setUploadNotice] = useState('');
 
+  // Edit custom album form state
+  const [editingAlbumId, setEditingAlbumId] = useState(null);
+  const [editAlbumTitle, setEditAlbumTitle] = useState('');
+  const [editAlbumArtist, setEditAlbumArtist] = useState('');
+  const [editAlbumYear, setEditAlbumYear] = useState('');
+  const [editAlbumCoverUrl, setEditAlbumCoverUrl] = useState('');
+  const [editAlbumCoverFileName, setEditAlbumCoverFileName] = useState('');
+
   const audioRef = useRef(null);
   const audioFileInputRef = useRef(null);
   const coverFileInputRef = useRef(null);
+  const editAlbumCoverInputRef = useRef(null);
 
   const markImageBroken = (key) => {
     if (!key) return;
     setBrokenImages(prev => (prev[key] ? prev : { ...prev, [key]: true }));
+  };
+
+  const clearBrokenKey = (key) => {
+    if (!key) return;
+    setBrokenImages(prev => {
+      if (!prev[key]) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
   };
 
   const getTrackArtwork = (track) => {
@@ -266,6 +286,54 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
     if (!audioRef.current) return;
     audioRef.current.volume = isMuted ? 0 : volume;
   }, [volume, isMuted]);
+
+  const resetTrackForm = () => {
+    setEditingTrackId(null);
+    setNewTitle('');
+    setNewArtist('');
+    setNewAlbumName('');
+    setNewCoverUrl('');
+    setNewCoverFileName('');
+    setNewUrl('');
+    setNewAudioFileName('');
+    if (audioFileInputRef.current) audioFileInputRef.current.value = '';
+    if (coverFileInputRef.current) coverFileInputRef.current.value = '';
+  };
+
+  const openAddTrackView = () => {
+    resetTrackForm();
+    setNewAlbumId(allAlbums[0]?.id || SINGLE_ALBUM_ID);
+    setUploadNotice('');
+    setViewMode('add');
+  };
+
+  const openEditTrackView = (track) => {
+    setEditingTrackId(track.id);
+    setNewTitle(track.title || '');
+    setNewArtist(track.artist || '');
+    setNewAlbumId(track.albumId || SINGLE_ALBUM_ID);
+    setNewAlbumName('');
+    setNewCoverUrl(track.coverUrl || '');
+    setNewCoverFileName('');
+    setNewUrl(track.url || '');
+    setNewAudioFileName('');
+    setUploadNotice('');
+    if (audioFileInputRef.current) audioFileInputRef.current.value = '';
+    if (coverFileInputRef.current) coverFileInputRef.current.value = '';
+    setViewMode('edit-track');
+  };
+
+  const openEditAlbumView = (album) => {
+    setEditingAlbumId(album.id);
+    setEditAlbumTitle(album.title || '');
+    setEditAlbumArtist(album.artist || '');
+    setEditAlbumYear(album.year || String(new Date().getFullYear()));
+    setEditAlbumCoverUrl(album.coverUrl || '');
+    setEditAlbumCoverFileName('');
+    setUploadNotice('');
+    if (editAlbumCoverInputRef.current) editAlbumCoverInputRef.current.value = '';
+    setViewMode('edit-album');
+  };
 
   const playTrack = (track) => {
     if (!track || !audioRef.current) return;
@@ -381,18 +449,33 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
     reader.readAsDataURL(file);
   };
 
-  const handleAddCustomTrack = (e) => {
+  const handleEditAlbumCoverChange = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setEditAlbumCoverFileName(file.name);
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setEditAlbumCoverUrl(reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleSaveTrackForm = (e) => {
     e.preventDefault();
     if (!newTitle.trim() || !newUrl.trim()) return;
 
     const isCreatingAlbum = newAlbumId === CREATE_ALBUM_ID;
     const isStandalone = newAlbumId === SINGLE_ALBUM_ID;
-
-    let targetAlbumId = SINGLE_ALBUM_ID;
-    let targetAlbumTitle = 'Not in Album';
     const trimmedCover = newCoverUrl.trim();
     const trimmedArtist = newArtist.trim() || 'Custom Artist';
     const isLargeCover = trimmedCover.startsWith('data:') && trimmedCover.length > 1_500_000;
+    const isLargeAudio = newUrl.startsWith('data:') && newUrl.length > 2_500_000;
+
+    let targetAlbumId = SINGLE_ALBUM_ID;
+    let targetAlbumTitle = 'Not in Album';
 
     if (isCreatingAlbum) {
       const albumTitle = newAlbumName.trim() || `${newTitle.trim()} (Album)`;
@@ -416,11 +499,12 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
     }
 
     const extMatch = newAudioFileName.match(/\.([a-z0-9]+)$/i);
-    const formatLabel = extMatch ? extMatch[1].toUpperCase() : 'AUDIO';
-    const isLargeAudio = newUrl.startsWith('data:') && newUrl.length > 2_500_000;
+    const existingTrack = editingTrackId ? customTracks.find(t => t.id === editingTrackId) : null;
+    const formatLabel = extMatch
+      ? extMatch[1].toUpperCase()
+      : (existingTrack?.duration || 'AUDIO');
 
-    const created = {
-      id: `custom-${Date.now()}`,
+    const trackPayload = {
       title: newTitle.trim(),
       artist: trimmedArtist,
       albumId: targetAlbumId,
@@ -431,30 +515,96 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
       sessionOnly: isLargeAudio || isLargeCover
     };
 
-    setCustomTracks(prev => [created, ...prev]);
-    setNewTitle('');
-    setNewArtist('');
-    setNewAlbumName('');
-    setNewCoverUrl('');
-    setNewCoverFileName('');
-    setNewUrl('');
-    setNewAudioFileName('');
+    if (editingTrackId) {
+      const updatedTrack = { ...existingTrack, ...trackPayload, id: editingTrackId };
+      setCustomTracks(prev => prev.map(t => (t.id === editingTrackId ? updatedTrack : t)));
+      clearBrokenKey(`track-${editingTrackId}`);
+
+      if (currentTrack?.id === editingTrackId) {
+        setCurrentTrack(updatedTrack);
+        if (audioRef.current && audioRef.current.src !== updatedTrack.url) {
+          const wasPlaying = !audioRef.current.paused;
+          const prevPos = audioRef.current.currentTime || 0;
+          audioRef.current.src = updatedTrack.url;
+          audioRef.current.currentTime = prevPos;
+          if (wasPlaying) {
+            audioRef.current.play().catch(() => {});
+          }
+        }
+      }
+    } else {
+      const created = {
+        id: `custom-${Date.now()}`,
+        ...trackPayload
+      };
+      setCustomTracks(prev => [created, ...prev]);
+    }
+
+    resetTrackForm();
     setUploadNotice(
       (isLargeAudio || isLargeCover)
-        ? 'Added for this session (file was large so it was not saved to browser storage).'
+        ? 'Saved for this session (file was large so it was not saved to browser storage).'
         : ''
     );
-    if (audioFileInputRef.current) audioFileInputRef.current.value = '';
-    if (coverFileInputRef.current) coverFileInputRef.current.value = '';
 
     if (isStandalone) {
-      setNewAlbumId(allAlbums[0]?.id || SINGLE_ALBUM_ID);
       setViewMode('home');
     } else {
       setSelectedAlbumId(targetAlbumId);
-      setNewAlbumId(targetAlbumId);
       setViewMode('album');
     }
+  };
+
+  const handleSaveAlbumEdit = (e) => {
+    e.preventDefault();
+    if (!editingAlbumId) return;
+
+    const existingAlbum = customAlbums.find(a => a.id === editingAlbumId);
+    if (!existingAlbum) return;
+
+    const updatedTitle = editAlbumTitle.trim() || existingAlbum.title;
+    const updatedArtist = editAlbumArtist.trim() || existingAlbum.artist;
+    const updatedYear = editAlbumYear.trim() || existingAlbum.year;
+    const updatedCoverUrl = editAlbumCoverUrl.trim();
+    const isLargeCover = updatedCoverUrl.startsWith('data:') && updatedCoverUrl.length > 1_500_000;
+
+    setCustomAlbums(prev =>
+      prev.map(a =>
+        a.id === editingAlbumId
+          ? {
+              ...a,
+              title: updatedTitle,
+              artist: updatedArtist,
+              year: updatedYear,
+              coverUrl: updatedCoverUrl,
+              sessionOnly: Boolean(a.sessionOnly || isLargeCover)
+            }
+          : a
+      )
+    );
+
+    setCustomTracks(prev =>
+      prev.map(t => (t.albumId === editingAlbumId ? { ...t, albumTitle: updatedTitle } : t))
+    );
+
+    if (currentTrack?.albumId === editingAlbumId) {
+      setCurrentTrack(prev => (prev ? { ...prev, albumTitle: updatedTitle } : prev));
+    }
+
+    clearBrokenKey(`album-${editingAlbumId}`);
+    setEditingAlbumId(null);
+    setEditAlbumTitle('');
+    setEditAlbumArtist('');
+    setEditAlbumYear('');
+    setEditAlbumCoverUrl('');
+    setEditAlbumCoverFileName('');
+    setUploadNotice(
+      isLargeCover
+        ? 'Album cover updated for this session (image was large so it was not saved to browser storage).'
+        : ''
+    );
+    setSelectedAlbumId(editingAlbumId);
+    setViewMode('album');
   };
 
   if (!isOpen) return null;
@@ -462,6 +612,7 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
   const selectedAlbum = allAlbums.find(a => a.id === selectedAlbumId) || allAlbums[0];
   const likedTracks = allTracks.filter(t => likedIds.includes(t.id));
   const currentArtwork = getTrackArtwork(currentTrack);
+  const isCustomAlbumSelected = customAlbums.some(a => a.id === selectedAlbum.id);
 
   const visibleTracks = (
     viewMode === 'liked'
@@ -577,7 +728,7 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
 
             <button
               type="button"
-              onClick={() => setViewMode('add')}
+              onClick={openAddTrackView}
               style={viewMode === 'add' ? { backgroundColor: ACCENT_HEX } : undefined}
               className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold transition-colors ${
                 viewMode === 'add'
@@ -628,13 +779,152 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
 
           {/* Main Scrollable Content */}
           <main className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6">
-            {viewMode === 'add' ? (
-              <form onSubmit={handleAddCustomTrack} className="max-w-lg space-y-4">
+            {viewMode === 'edit-album' ? (
+              <form onSubmit={handleSaveAlbumEdit} className="max-w-lg space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-lg font-black">Update Custom Album</h3>
+                    <p className="text-xs opacity-60">
+                      Edit your uploaded album&apos;s name, artist, year, or cover image.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('album')}
+                    className="px-3 py-1.5 rounded-lg text-xs font-bold border border-white/15 hover:bg-white/10"
+                  >
+                    Cancel
+                  </button>
+                </div>
+
                 <div>
-                  <h3 className="text-lg font-black">Add a Song to Your Library</h3>
-                  <p className="text-xs opacity-60">
-                    Paste a direct URL or upload an audio file (.mp3, .mp4, .ogg, .wav, etc.) and cover image.
-                  </p>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider opacity-70 mb-1">
+                    Album Name
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={editAlbumTitle}
+                    onChange={(e) => setEditAlbumTitle(e.target.value)}
+                    className={`w-full px-3 py-2 rounded-xl border text-xs outline-none ${
+                      isLightMode ? 'bg-white border-zinc-300' : 'bg-white/5 border-white/10'
+                    }`}
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase tracking-wider opacity-70 mb-1">
+                      Artist
+                    </label>
+                    <input
+                      type="text"
+                      value={editAlbumArtist}
+                      onChange={(e) => setEditAlbumArtist(e.target.value)}
+                      className={`w-full px-3 py-2 rounded-xl border text-xs outline-none ${
+                        isLightMode ? 'bg-white border-zinc-300' : 'bg-white/5 border-white/10'
+                      }`}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase tracking-wider opacity-70 mb-1">
+                      Year
+                    </label>
+                    <input
+                      type="text"
+                      value={editAlbumYear}
+                      onChange={(e) => setEditAlbumYear(e.target.value)}
+                      className={`w-full px-3 py-2 rounded-xl border text-xs outline-none ${
+                        isLightMode ? 'bg-white border-zinc-300' : 'bg-white/5 border-white/10'
+                      }`}
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider opacity-70">
+                    Album Cover Image (URL or File Upload)
+                  </label>
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <input
+                      type="text"
+                      value={editAlbumCoverUrl}
+                      onChange={(e) => {
+                        setEditAlbumCoverUrl(e.target.value);
+                        if (!e.target.value.startsWith('data:')) setEditAlbumCoverFileName('');
+                      }}
+                      placeholder="https://example.com/album-cover.jpg"
+                      className={`flex-1 px-3 py-2 rounded-xl border text-xs outline-none ${
+                        isLightMode ? 'bg-white border-zinc-300' : 'bg-white/5 border-white/10'
+                      }`}
+                    />
+                    <input
+                      ref={editAlbumCoverInputRef}
+                      type="file"
+                      accept="image/*"
+                      onChange={handleEditAlbumCoverChange}
+                      className="hidden"
+                      aria-label="Upload new album cover image"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => editAlbumCoverInputRef.current?.click()}
+                      className={`px-3.5 py-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 shrink-0 transition-colors ${
+                        isLightMode ? 'bg-white border-zinc-300 hover:bg-zinc-200' : 'bg-white/10 border-white/15 hover:bg-white/15'
+                      }`}
+                    >
+                      <Upload className="w-3.5 h-3.5" />
+                      Upload Image
+                    </button>
+                  </div>
+                  {(editAlbumCoverFileName || editAlbumCoverUrl) && (
+                    <div className="flex items-center gap-2.5 pt-1">
+                      <ArtworkBox
+                        imageUrl={editAlbumCoverUrl}
+                        alt="Updated album cover preview"
+                        className="w-10 h-10 rounded-lg border border-white/15"
+                        brokenMap={brokenImages}
+                        onMarkBroken={markImageBroken}
+                        fallbackKey="edit-album-preview"
+                      />
+                      <span className="text-[11px] opacity-70 truncate">
+                        {editAlbumCoverFileName ? `Selected file: ${editAlbumCoverFileName}` : 'Using image URL'}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                <button
+                  type="submit"
+                  style={{ backgroundColor: ACCENT_HEX }}
+                  className="px-5 py-2.5 rounded-full hover:opacity-90 text-white border border-white/15 font-black text-xs uppercase tracking-wider transition-opacity"
+                >
+                  Save Album Changes
+                </button>
+              </form>
+            ) : (viewMode === 'add' || viewMode === 'edit-track') ? (
+              <form onSubmit={handleSaveTrackForm} className="max-w-lg space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-lg font-black">
+                      {editingTrackId ? 'Update Custom Song' : 'Add a Song to Your Library'}
+                    </h3>
+                    <p className="text-xs opacity-60">
+                      Paste a direct URL or upload an audio file (.mp3, .mp4, .ogg, .wav, etc.) and cover image.
+                    </p>
+                  </div>
+                  {editingTrackId && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        resetTrackForm();
+                        setViewMode('home');
+                      }}
+                      className="px-3 py-1.5 rounded-lg text-xs font-bold border border-white/15 hover:bg-white/10"
+                    >
+                      Cancel
+                    </button>
+                  )}
                 </div>
 
                 <div>
@@ -818,45 +1108,71 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
                   style={{ backgroundColor: ACCENT_HEX }}
                   className="px-5 py-2.5 rounded-full hover:opacity-90 text-white border border-white/15 font-black text-xs uppercase tracking-wider transition-opacity"
                 >
-                  {newAlbumId === CREATE_ALBUM_ID
-                    ? 'Create Album & Save Song'
-                    : newAlbumId === SINGLE_ALBUM_ID
-                      ? 'Add Standalone Song'
-                      : 'Save to Album'}
+                  {editingTrackId
+                    ? 'Save Song Changes'
+                    : newAlbumId === CREATE_ALBUM_ID
+                      ? 'Create Album & Save Song'
+                      : newAlbumId === SINGLE_ALBUM_ID
+                        ? 'Add Standalone Song'
+                        : 'Save to Album'}
                 </button>
               </form>
             ) : (
               <>
+                {uploadNotice && (
+                  <p className="text-[11px] text-amber-400">{uploadNotice}</p>
+                )}
+
                 {viewMode === 'home' && (
                   <section>
                     <h3 className="text-base font-black mb-3">Featured Albums</h3>
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                      {allAlbums.map(album => (
-                        <button
-                          key={album.id}
-                          type="button"
-                          onClick={() => {
-                            setSelectedAlbumId(album.id);
-                            setViewMode('album');
-                          }}
-                          className={`group text-left p-3.5 rounded-2xl border transition-all hover:scale-[1.01] ${
-                            isLightMode ? 'bg-white border-zinc-200 hover:shadow-md' : 'bg-[#181818] border-white/10 hover:bg-[#222222]'
-                          }`}
-                        >
-                          <ArtworkBox
-                            imageUrl={album.coverUrl}
-                            gradientClass={album.coverGradient}
-                            alt={`${album.title} cover`}
-                            badgeText={album.year}
-                            className="w-full aspect-square rounded-xl mb-3 shadow-inner"
-                            brokenMap={brokenImages}
-                            onMarkBroken={markImageBroken}
-                            fallbackKey={`album-${album.id}`}
-                          />
-                          <div className="font-bold text-sm truncate">{album.title}</div>
-                          <div className="text-xs opacity-60 truncate">{album.artist}</div>
-                        </button>
-                      ))}
+                      {allAlbums.map(album => {
+                        const isCustomAlbum = customAlbums.some(a => a.id === album.id);
+                        return (
+                          <div
+                            key={album.id}
+                            onClick={() => {
+                              setSelectedAlbumId(album.id);
+                              setViewMode('album');
+                            }}
+                            className={`group text-left p-3.5 rounded-2xl border transition-all hover:scale-[1.01] cursor-pointer ${
+                              isLightMode ? 'bg-white border-zinc-200 hover:shadow-md' : 'bg-[#181818] border-white/10 hover:bg-[#222222]'
+                            }`}
+                          >
+                            <ArtworkBox
+                              imageUrl={album.coverUrl}
+                              gradientClass={album.coverGradient}
+                              alt={`${album.title} cover`}
+                              badgeText={album.year}
+                              className="w-full aspect-square rounded-xl mb-3 shadow-inner"
+                              brokenMap={brokenImages}
+                              onMarkBroken={markImageBroken}
+                              fallbackKey={`album-${album.id}`}
+                            />
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <div className="font-bold text-sm truncate">{album.title}</div>
+                                <div className="text-xs opacity-60 truncate">{album.artist}</div>
+                              </div>
+                              {isCustomAlbum && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    openEditAlbumView(album);
+                                  }}
+                                  className="px-2 py-1 rounded-lg text-[10px] font-bold border border-white/15 hover:bg-white/10 flex items-center gap-1 shrink-0"
+                                  aria-label={`Edit ${album.title} album`}
+                                >
+                                  <Pencil className="w-3 h-3" />
+                                  Edit
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
                   </section>
                 )}
@@ -876,22 +1192,36 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
                       <div>
                         <span className="text-[10px] font-black uppercase tracking-widest opacity-80">Album</span>
                         <h3 className="text-2xl font-black tracking-tight">{selectedAlbum.title}</h3>
-                        <p className="text-xs opacity-90 mt-1">{selectedAlbum.description}</p>
+                        {selectedAlbum.description && (
+                          <p className="text-xs opacity-90 mt-1">{selectedAlbum.description}</p>
+                        )}
                         <p className="text-[11px] opacity-75 mt-1">{selectedAlbum.artist} • {selectedAlbum.year}</p>
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const firstInAlbum = allTracks.find(t => t.albumId === selectedAlbum.id);
-                        if (firstInAlbum) playTrack(firstInAlbum);
-                      }}
-                      style={{ backgroundColor: ACCENT_HEX }}
-                      className="w-12 h-12 rounded-full hover:opacity-90 text-white border border-white/20 flex items-center justify-center shadow-lg shrink-0 self-start sm:self-end"
-                      aria-label="Play album"
-                    >
-                      <Play className="w-5 h-5 fill-white ml-0.5" />
-                    </button>
+                    <div className="flex items-center gap-2.5 self-start sm:self-end shrink-0">
+                      {isCustomAlbumSelected && (
+                        <button
+                          type="button"
+                          onClick={() => openEditAlbumView(selectedAlbum)}
+                          className="px-3 py-2 rounded-xl text-xs font-bold bg-black/45 hover:bg-black/65 border border-white/20 flex items-center gap-1.5"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                          Edit Album
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const firstInAlbum = allTracks.find(t => t.albumId === selectedAlbum.id);
+                          if (firstInAlbum) playTrack(firstInAlbum);
+                        }}
+                        style={{ backgroundColor: ACCENT_HEX }}
+                        className="w-12 h-12 rounded-full hover:opacity-90 text-white border border-white/20 flex items-center justify-center shadow-lg"
+                        aria-label="Play album"
+                      >
+                        <Play className="w-5 h-5 fill-white ml-0.5" />
+                      </button>
+                    </div>
                   </div>
                 )}
 
@@ -916,6 +1246,7 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
                       visibleTracks.map((track, idx) => {
                         const isCurrent = currentTrack?.id === track.id;
                         const isLiked = likedIds.includes(track.id);
+                        const isCustomTrack = customTracks.some(t => t.id === track.id);
                         const trackArt = getTrackArtwork(track);
                         return (
                           <div
@@ -947,7 +1278,18 @@ export function MusicModal({ isOpen, onClose, isLightMode }) {
                               </div>
                             </div>
 
-                            <div className="flex items-center gap-3 shrink-0" onClick={e => e.stopPropagation()}>
+                            <div className="flex items-center gap-2 sm:gap-3 shrink-0" onClick={e => e.stopPropagation()}>
+                              {isCustomTrack && (
+                                <button
+                                  type="button"
+                                  onClick={() => openEditTrackView(track)}
+                                  className="px-2 py-1 rounded-lg text-[10px] font-bold border border-white/15 hover:bg-white/10 flex items-center gap-1"
+                                  aria-label={`Edit ${track.title}`}
+                                >
+                                  <Pencil className="w-3 h-3" />
+                                  Edit
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 onClick={() => toggleLike(track.id)}
