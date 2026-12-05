@@ -1403,7 +1403,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
             <div className="pt-3 mt-2 border-t border-white/10">
               <div className="px-3 mb-2 text-[10px] font-black uppercase tracking-wider opacity-50 flex items-center gap-1.5">
                 <ListMusic className="w-3.5 h-3.5" />
-                Albums
+                Albums & Songs
               </div>
               <div className="space-y-1">
                 {allAlbums.map(album => (
