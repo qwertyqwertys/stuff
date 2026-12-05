@@ -269,7 +269,7 @@ const DEFAULT_TRACKS = [
     url: '/music/burnout.mp3'
   },
   {
-  id: 'track-14',
+    id: 'track-14',
     title: 'Having a Blast',
     artist: 'Greem Day',
     albumId: 'dookie',
@@ -277,6 +277,16 @@ const DEFAULT_TRACKS = [
     duration: '2:44',
     coverUrl: '',
     url: '/music/having-a-blast.mp3'
+  },
+  {
+    id: 'track-15',
+    title: 'Chump',
+    artist: 'Greem Day',
+    albumId: 'dookie',
+    albumTitle: 'Dookie',
+    duration: '2:54',
+    coverUrl: '',
+    url: '/music/chump.mp3'
   },
 ];
 
