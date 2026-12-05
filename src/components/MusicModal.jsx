@@ -156,6 +156,16 @@ const DEFAULT_TRACKS = [
   },
   {
     id: 'track-3',
+    title: 'What Do You Do for Money Honey',
+    artist: 'AC/DC',
+    albumId: 'back-in-black',
+    albumTitle: 'Back in Black',
+    duration: '3:35',
+    coverUrl: '',
+    url: '/music/what-do-you-do-for-money-honey.mp3'
+  },
+  {
+    id: 'track-3',
     title: 'Back in Black',
     artist: 'AC/DC',
     albumId: 'back-in-black',
