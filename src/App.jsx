@@ -10,7 +10,6 @@ import gamesDataRaw from './games.json';
 import gnMathDataRaw from './gn-math-games.json';
 import { GameCard } from './components/GameCard';
 import { SettingsModal, FpsPingHud } from './components/SettingsModal';
-import { MusicModal } from './components/MusicModal';
 import GTADisclaimerModal from './components/GTADisclaimer';
 import GTA2DisclaimerModal from './components/GTA2Disclaimer';
 import GTA3DisclaimerModal from './components/GTA3Disclaimer';
@@ -393,7 +392,6 @@ function MainDashboard() {
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [isInVoice, setIsInVoice] = useState(false);
   const [isSoundboardOpen, setIsSoundboardOpen] = useState(false);
-  const [isMusicOpen, setIsMusicOpen] = useState(false);
   const [isPlaying, setIsPlaying] = useState(true);
   const [customUrlCloak, setCustomUrlCloak] = useState(() => loadCustomTabCloak());
 
@@ -1480,8 +1478,6 @@ function MainDashboard() {
             setIsChatOpen={setIsChatOpen}
             setShowSoundboard={setIsSoundboardOpen}
             isSoundboardOpen={isSoundboardOpen}
-            isMusicOpen={isMusicOpen}
-            setShowMusic={setIsMusicOpen}
             isHeaderLight={isHeaderLight}
             isLightMode={isLightMode}
             currentUserId={uniqueId}
@@ -1603,12 +1599,6 @@ function MainDashboard() {
           />
         </div>
       )}
-
-      <MusicModal
-        isOpen={isMusicOpen}
-        onClose={() => setIsMusicOpen(false)}
-        isLightMode={isLightMode}
-      />
 
       <FriendViewModal
         friend={selectedFriendId === 'me' ? {
