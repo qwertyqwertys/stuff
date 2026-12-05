@@ -212,10 +212,20 @@ const DEFAULT_TRACKS = [
     albumTitle: 'Back in Black',
     duration: '3:59',
     coverUrl: '',
-    url: '/music/have-a-drink-on-me.mp4'
+    url: '/music/have-a-drink-on-me.mp3'
   },
   {
-    id: 'track-5',
+    id: 'track-6',
+    title: "Shake a Leg",
+    artist: 'AC/DC',
+    albumId: 'back-in-black',
+    albumTitle: 'Back in Black',
+    duration: '4:06',
+    coverUrl: '',
+    url: '/music/shake-a-leg.mp3'
+  },
+  {
+    id: 'track-7',
     title: 'Crazy Train',
     artist: 'Ozzy Osbourne',
     albumId: 'crazy-train',
@@ -225,7 +235,7 @@ const DEFAULT_TRACKS = [
     url: '/music/crazy-train.mp3'
   },
   {
-    id: 'track-6',
+    id: 'track-8',
     title: 'Loser',
     artist: 'Beck',
     albumId: 'loser',
