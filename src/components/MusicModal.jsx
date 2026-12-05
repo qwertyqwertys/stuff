@@ -127,6 +127,13 @@ const DEFAULT_ALBUMS = [
     artist: 'Beck',
     year: '1993',
     coverUrl: 'https://external-content.duckduckgo.com/iu/?u=https%3A%2F%2Fupload.wikimedia.org%2Fwikipedia%2Fen%2Fe%2Feb%2FBeck_Loser.jpg&f=1&nofb=1&ipt=8cb0186e2f2e5bde88e6f2c16ba527076b914339fca347d71d23a30e2150d147&ipo=images',
+  },
+  {
+    id: 'dookie',
+    title: 'Dookie',
+    artist: 'Green Day',
+    year: '1994',
+    coverUrl: 'https://external-content.duckduckgo.com/iu/?u=https%3A%2F%2Fimages.shoutwiki.com%2Fgreenday%2Fthumb%2F2%2F2e%2FDookie.jpg%2F1200px-Dookie.jpg&f=1&nofb=1&ipt=1cbb997a15c1eaf6404a1d34c09900ccfa656bebc971ab1dac8cd073bd6cef65&ipo=images',
   }
 ];
 
@@ -250,6 +257,16 @@ const DEFAULT_TRACKS = [
     duration: '3:55',
     coverUrl: '',
     url: '/music/loser.mp3'
+  },
+  {
+    id: 'track-13',
+    title: 'Burnout',
+    artist: 'Greem Day',
+    albumId: 'dookie',
+    albumTitle: 'Dookie',
+    duration: '2:07',
+    coverUrl: '',
+    url: '/music/burnout.mp3'
   }
 ];
 
