@@ -1,45 +1,44 @@
 import React, { useEffect } from 'react';
-import { Search, Dices, Calendar, Clock, Battery, UserCircle, Settings, X, MessageSquare, Volume2 } from 'lucide-react';
+import { Search, Dices, Calendar, Clock, Battery, UserCircle, Settings, X, MessageSquare, Volume2, Music } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import useChatNotifications from '../hooks/useChatNotifications'; // Adjust import path if needed
+import useChatNotifications from '../hooks/useChatNotifications';
 
-export function Header({ 
-  searchQuery, setSearchQuery, 
-  time, battery, 
-  profilePic, setShowSettings, 
+export function Header({
+  searchQuery, setSearchQuery,
+  time, battery,
+  profilePic, setShowSettings,
   onRandomGame, DEFAULT_ICON,
   onViewProfile,
   isLightMode,
   isChatOpen, setIsChatOpen,
   setShowSoundboard,
   isSoundboardOpen,
+  isMusicOpen,
+  setShowMusic,
   isHeaderLight,
   currentUserId,
   activeChannel = 'global'
 }) {
   const navigate = useNavigate();
 
-  // Initialize chat notifications hook
-  const { unreadCounts, markAsRead } = useChatNotifications({ 
-    currentUserId, 
-    activeChannelId: isChatOpen ? activeChannel : null 
+  const { unreadCounts, markAsRead } = useChatNotifications({
+    currentUserId,
+    activeChannelId: isChatOpen ? activeChannel : null
   });
 
-  // Automatically clear unreads when chat opens
   useEffect(() => {
     if (isChatOpen) {
       markAsRead(activeChannel);
     }
   }, [isChatOpen, activeChannel, markAsRead]);
 
-  // Sum up total unread messages
   const totalUnreads = Object.values(unreadCounts).reduce((acc, count) => acc + count, 0);
 
   const handleToggleChat = () => {
     setIsChatOpen(prev => {
       const nextState = !prev;
       if (nextState) {
-        markAsRead(activeChannel); // Clear badge immediately when opening
+        markAsRead(activeChannel);
       }
       return nextState;
     });
@@ -52,12 +51,12 @@ export function Header({
   return (
     <header className={`bg-transparent h-16 flex items-center px-4 sticky top-0 z-50 transition-colors ${textColorClass}`}>
       <div className="max-w-7xl mx-auto w-full grid grid-cols-3 items-center">
-        
+
         <div className="flex items-center gap-2 justify-self-start">
           <img src={DEFAULT_ICON} alt="Capybara Science Logo" className="w-7 h-7 object-contain" />
-          <span 
+          <span
             className="text-xl font-semibold hidden lg:block tracking-tighter"
-            style={{ 
+            style={{
               fontFamily: "'Fredoka', sans-serif",
               fontWeight: 600,
               color: isLightMode || isHeaderLight ? '#000000' : '#ffffff'
@@ -70,17 +69,17 @@ export function Header({
         <div className="flex items-center justify-center gap-3 w-full justify-self-center">
           <div className="relative w-full max-w-[280px]">
             <Search className={`absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 ${isLightMode || isHeaderLight ? 'text-zinc-600' : 'text-zinc-400'}`} />
-            <input 
-              type="text" 
-              placeholder="Search..." 
-              aria-label="Search" 
-              value={searchQuery} 
-              onChange={(e) => setSearchQuery(e.target.value)} 
-              className={`w-full ${containerBgClass} ${textColorClass} ${placeholderClass} border rounded-full py-2 pl-10 pr-10 text-xs outline-none focus:border-[var(--theme)]/50 transition-colors`} 
+            <input
+              type="text"
+              placeholder="Search..."
+              aria-label="Search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className={`w-full ${containerBgClass} ${textColorClass} ${placeholderClass} border rounded-full py-2 pl-10 pr-10 text-xs outline-none focus:border-[var(--theme)]/50 transition-colors`}
             />
             {searchQuery && (
-              <button 
-                onClick={() => setSearchQuery('')} 
+              <button
+                onClick={() => setSearchQuery('')}
                 aria-label="Clear search text"
                 className="absolute right-3 top-1/2 -translate-y-1/2 p-0.5 hover:bg-white/10 rounded-full text-[var(--theme)]"
               >
@@ -89,8 +88,8 @@ export function Header({
             )}
           </div>
 
-          <button 
-            onClick={onRandomGame} 
+          <button
+            onClick={onRandomGame}
             aria-label="Play a random game"
             className={`p-2 ${containerBgClass} border rounded-full text-[var(--theme)] hover:bg-[var(--theme)] hover:text-black transition-all shadow-[0_0_15px_rgba(var(--theme-rgb),0.1)]`}
           >
@@ -99,11 +98,11 @@ export function Header({
 
           <div className="flex items-center gap-2">
             {/* CHAT BUTTON WITH UNREAD NOTIFICATION BADGE */}
-            <button 
-              onClick={handleToggleChat} 
+            <button
+              onClick={handleToggleChat}
               className={`relative p-2 border rounded-lg transition-all hover:scale-105 active:scale-95 ${
-                isChatOpen 
-                  ? 'bg-[var(--theme)] border-[var(--theme)] text-black shadow-[0_0_10px_var(--theme)]' 
+                isChatOpen
+                  ? 'bg-[var(--theme)] border-[var(--theme)] text-black shadow-[0_0_10px_var(--theme)]'
                   : `${containerBgClass} text-[var(--theme)]`
               }`}
               title="Toggle Chat"
@@ -111,7 +110,6 @@ export function Header({
             >
               <MessageSquare className="w-4 h-4" />
 
-              {/* Notification Badge */}
               {!isChatOpen && totalUnreads > 0 && (
                 <span className="absolute -top-1.5 -right-1.5 bg-red-500 text-white text-[9px] font-black w-4 h-4 rounded-full flex items-center justify-center animate-bounce shadow-md">
                   {totalUnreads > 9 ? '9+' : totalUnreads}
@@ -119,11 +117,12 @@ export function Header({
               )}
             </button>
 
-            <button 
-              onClick={() => setShowSoundboard ? setShowSoundboard(prev => !prev) : null} 
+            {/* SOUNDBOARD BUTTON */}
+            <button
+              onClick={() => setShowSoundboard ? setShowSoundboard(prev => !prev) : null}
               className={`p-2 border rounded-lg transition-all hover:scale-105 active:scale-95 ${
-                isSoundboardOpen 
-                  ? 'bg-[var(--theme)] border-[var(--theme)] text-black shadow-[0_0_10px_var(--theme)]' 
+                isSoundboardOpen
+                  ? 'bg-[var(--theme)] border-[var(--theme)] text-black shadow-[0_0_10px_var(--theme)]'
                   : `${containerBgClass} text-[var(--theme)]`
               }`}
               title="Toggle Soundboard"
@@ -131,26 +130,40 @@ export function Header({
             >
               <Volume2 className="w-4 h-4" />
             </button>
+
+            {/* MUSIC BUTTON (RIGHT OF SOUNDBOARD) */}
+            <button
+              onClick={() => setShowMusic ? setShowMusic(prev => !prev) : null}
+              className={`p-2 border rounded-lg transition-all hover:scale-105 active:scale-95 ${
+                isMusicOpen
+                  ? 'bg-[var(--theme)] border-[var(--theme)] text-black shadow-[0_0_10px_var(--theme)]'
+                  : `${containerBgClass} text-[var(--theme)]`
+              }`}
+              title="Open Spotify Music"
+              aria-label="Toggle music player"
+            >
+              <Music className="w-4 h-4" />
+            </button>
           </div>
         </div>
 
         <div className="flex items-center justify-end gap-4 justify-self-end">
-          <div 
+          <div
             className={`hidden sm:flex items-center gap-5 text-sm uppercase ${textColorClass} ${containerBgClass} px-5 py-2 rounded-full border`}
           >
             <span className="flex items-center gap-2">
-              <Calendar className="w-4 h-4 text-[var(--theme)]" /> 
+              <Calendar className="w-4 h-4 text-[var(--theme)]" />
               <span className="translate-y-[1px]" style={{ fontFamily: "'Fredoka', sans-serif", fontWeight: '600' }}>
                 {time.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
               </span>
             </span>
             <span className="flex items-center gap-2">
-              <Clock className="w-4 h-4 text-[var(--theme)]" /> 
+              <Clock className="w-4 h-4 text-[var(--theme)]" />
               <span className="translate-y-[1px]" style={{ fontFamily: "'Fredoka', sans-serif", fontWeight: '600' }}>
                 {time.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true })}
               </span>
             </span>
-            
+
             {battery.level !== null && (
               <div className="flex items-center gap-2">
                 <Battery className={`w-5 h-5 ${battery.charging ? 'text-green-500 animate-pulse' : ''}`} />
@@ -160,10 +173,10 @@ export function Header({
               </div>
             )}
           </div>
-          
+
           <div className={`flex items-center gap-1.5 ${containerBgClass} rounded-full p-1 border`}>
-            <button 
-              onClick={() => onViewProfile?.()} 
+            <button
+              onClick={() => onViewProfile?.()}
               aria-label="View user profile"
               className="w-8 h-8 rounded-full border border-transparent hover:border-[var(--theme)] overflow-hidden transition-all active:scale-90"
             >
@@ -174,14 +187,14 @@ export function Header({
               )}
             </button>
 
-            <button 
-              onClick={() => setShowSettings(true)} 
+            <button
+              onClick={() => setShowSettings(true)}
               aria-label="Open global dashboard settings"
               className="p-1.5 transition-all hover:scale-110 active:rotate-90 group flex items-center justify-center"
             >
-              <Settings 
-                className="w-5 h-5" 
-                style={{ 
+              <Settings
+                className="w-5 h-5"
+                style={{
                   color: 'var(--theme)',
                   filter: 'drop-shadow(0 0 8px var(--theme))'
                 }}
@@ -194,3 +207,5 @@ export function Header({
     </header>
   );
 }
+
+export default Header;
