@@ -267,7 +267,17 @@ const DEFAULT_TRACKS = [
     duration: '2:07',
     coverUrl: '',
     url: '/music/burnout.mp3'
-  }
+  },
+  {
+  id: 'track-14',
+    title: 'Having a Blast',
+    artist: 'Greem Day',
+    albumId: 'dookie',
+    albumTitle: 'Dookie',
+    duration: '2:44',
+    coverUrl: '',
+    url: '/music/having-a-blast.mp3'
+  },
 ];
 
 function formatSeconds(sec) {
