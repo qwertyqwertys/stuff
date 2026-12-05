@@ -14,8 +14,8 @@ function jsonResponse(data, status = 200) {
   });
 }
 
-function isAuthorized(request, env) {
-  if (!env.ADMIN_TOKEN) return true;
+function hasValidAdminToken(request, env) {
+  if (!env.ADMIN_TOKEN) return false;
   const authHeader = request.headers.get('Authorization') || '';
   const token = authHeader.startsWith('Bearer ')
     ? authHeader.slice(7).trim()
@@ -23,13 +23,19 @@ function isAuthorized(request, env) {
   return token === String(env.ADMIN_TOKEN).trim();
 }
 
+function getRequestOwnerId(request, body = null) {
+  const headerOwner = (request.headers.get('X-Owner-Id') || '').trim();
+  if (headerOwner) return headerOwner;
+  return String(body?.ownerId || body?.owner_id || '').trim();
+}
+
 async function getLibraryPayload(db) {
   const [albumsRes, tracksRes] = await Promise.all([
     db.prepare(
-      'SELECT id, title, artist, year, cover_url AS coverUrl, cover_gradient AS coverGradient FROM albums ORDER BY rowid DESC'
+      'SELECT id, owner_id AS ownerId, title, artist, year, cover_url AS coverUrl, cover_gradient AS coverGradient FROM albums ORDER BY rowid DESC'
     ).all(),
     db.prepare(
-      'SELECT id, title, artist, album_id AS albumId, album_title AS albumTitle, duration, cover_url AS coverUrl, url FROM tracks ORDER BY rowid DESC'
+      'SELECT id, owner_id AS ownerId, title, artist, album_id AS albumId, album_title AS albumTitle, duration, cover_url AS coverUrl, url FROM tracks ORDER BY rowid DESC'
     ).all(),
   ]);
 
@@ -59,11 +65,7 @@ export async function onRequest(context) {
       return jsonResponse(payload, 200);
     }
 
-    if (request.method === 'PUT' || request.method === 'DELETE') {
-      if (!isAuthorized(request, env)) {
-        return jsonResponse({ error: 'Unauthorized: invalid or missing ADMIN_TOKEN.' }, 401);
-      }
-    }
+    const isAdmin = hasValidAdminToken(request, env);
 
     if (request.method === 'PUT' && path === '/api/music/albums') {
       const body = await request.json();
@@ -71,9 +73,27 @@ export async function onRequest(context) {
         return jsonResponse({ error: 'Album id and title are required.' }, 400);
       }
 
+      const requesterId = getRequestOwnerId(request, body);
+      const existing = await env.DB.prepare('SELECT owner_id FROM albums WHERE id = ?1')
+        .bind(String(body.id))
+        .first();
+
+      if (existing) {
+        const existingOwner = String(existing.owner_id || '').trim();
+        if (!isAdmin && (!existingOwner || existingOwner !== requesterId)) {
+          return jsonResponse({ error: 'Forbidden: you do not own this album.' }, 403);
+        }
+      } else if (!requesterId && !isAdmin) {
+        return jsonResponse({ error: 'Owner id is required to create an album.' }, 400);
+      }
+
+      const finalOwnerId = existing
+        ? String(existing.owner_id || requesterId)
+        : (requesterId || 'admin');
+
       await env.DB.prepare(
-        `INSERT INTO albums (id, title, artist, year, cover_url, cover_gradient)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+        `INSERT INTO albums (id, owner_id, title, artist, year, cover_url, cover_gradient)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
          ON CONFLICT(id) DO UPDATE SET
            title = excluded.title,
            artist = excluded.artist,
@@ -83,6 +103,7 @@ export async function onRequest(context) {
       )
         .bind(
           String(body.id),
+          finalOwnerId,
           String(body.title),
           String(body.artist || 'Custom Artist'),
           String(body.year || new Date().getFullYear()),
@@ -98,6 +119,19 @@ export async function onRequest(context) {
       const albumId = decodeURIComponent(path.replace('/api/music/albums/', ''));
       if (!albumId) {
         return jsonResponse({ error: 'Album id is required.' }, 400);
+      }
+
+      const body = await request.json().catch(() => ({}));
+      const requesterId = getRequestOwnerId(request, body);
+      const existing = await env.DB.prepare('SELECT owner_id FROM albums WHERE id = ?1')
+        .bind(albumId)
+        .first();
+
+      if (existing) {
+        const existingOwner = String(existing.owner_id || '').trim();
+        if (!isAdmin && (!existingOwner || existingOwner !== requesterId)) {
+          return jsonResponse({ error: 'Forbidden: you do not own this album.' }, 403);
+        }
       }
 
       await env.DB.prepare(
@@ -118,9 +152,27 @@ export async function onRequest(context) {
         return jsonResponse({ error: 'Track id, title, and url are required.' }, 400);
       }
 
+      const requesterId = getRequestOwnerId(request, body);
+      const existing = await env.DB.prepare('SELECT owner_id FROM tracks WHERE id = ?1')
+        .bind(String(body.id))
+        .first();
+
+      if (existing) {
+        const existingOwner = String(existing.owner_id || '').trim();
+        if (!isAdmin && (!existingOwner || existingOwner !== requesterId)) {
+          return jsonResponse({ error: 'Forbidden: you do not own this track.' }, 403);
+        }
+      } else if (!requesterId && !isAdmin) {
+        return jsonResponse({ error: 'Owner id is required to upload a track.' }, 400);
+      }
+
+      const finalOwnerId = existing
+        ? String(existing.owner_id || requesterId)
+        : (requesterId || 'admin');
+
       await env.DB.prepare(
-        `INSERT INTO tracks (id, title, artist, album_id, album_title, duration, cover_url, url)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+        `INSERT INTO tracks (id, owner_id, title, artist, album_id, album_title, duration, cover_url, url)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
          ON CONFLICT(id) DO UPDATE SET
            title = excluded.title,
            artist = excluded.artist,
@@ -132,6 +184,7 @@ export async function onRequest(context) {
       )
         .bind(
           String(body.id),
+          finalOwnerId,
           String(body.title),
           String(body.artist || 'Custom Artist'),
           String(body.albumId || 'single-not-in-album'),
@@ -149,6 +202,19 @@ export async function onRequest(context) {
       const trackId = decodeURIComponent(path.replace('/api/music/tracks/', ''));
       if (!trackId) {
         return jsonResponse({ error: 'Track id is required.' }, 400);
+      }
+
+      const body = await request.json().catch(() => ({}));
+      const requesterId = getRequestOwnerId(request, body);
+      const existing = await env.DB.prepare('SELECT owner_id FROM tracks WHERE id = ?1')
+        .bind(trackId)
+        .first();
+
+      if (existing) {
+        const existingOwner = String(existing.owner_id || '').trim();
+        if (!isAdmin && (!existingOwner || existingOwner !== requesterId)) {
+          return jsonResponse({ error: 'Forbidden: you do not own this track.' }, 403);
+        }
       }
 
       await env.DB.prepare('DELETE FROM tracks WHERE id = ?1').bind(trackId).run();
