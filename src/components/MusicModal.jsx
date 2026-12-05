@@ -1362,7 +1362,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
               }`}
             >
               <Disc3 className="w-4 h-4" />
-              Browse Albums
+              Browse Albums & Songs
             </button>
 
             <button
