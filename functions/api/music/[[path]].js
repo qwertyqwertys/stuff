@@ -290,4 +290,3 @@ export async function onRequest(context) {
     return jsonResponse({ error: err?.message || 'Internal error.' }, 500);
   }
 }
-```[cite: 6]
