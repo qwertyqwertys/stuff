@@ -2315,7 +2315,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
                       {editingTrackId ? 'Update Custom Song' : 'Add a Song to Your Library'}
                     </h3>
                     <p className="text-xs opacity-60">
-                      Upload an audio file or paste a direct audio URL (Spotify links cannot stream audio directly; D1 sync supports requests up to {MAX_D1_REQUEST_MB} MB).
+                      Upload an audio file or paste a direct audio URL (You can't use Spotify links, and the upload limit is {MAX_D1_REQUEST_MB} MB).
                     </p>
                   </div>
                   {editingTrackId && (
