@@ -512,6 +512,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
   const [customTracks, setCustomTracks] = useState([]);
   const [sharedAlbums, setSharedAlbums] = useState([]);
   const [sharedTracks, setSharedTracks] = useState([]);
+  const [fetchedTrackMedia, setFetchedTrackMedia] = useState({});
   const [deletedTrackIds, setDeletedTrackIds] = useState(() => new Set());
   const [blobMap, setBlobMap] = useState({});
   const [objectUrlMap, setObjectUrlMap] = useState({});
@@ -541,13 +542,18 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
     coverUrl: resolveMediaRef(album.coverRef || album.coverUrl)
   });
 
-  const hydrateTrack = (track) => ({
-    ...track,
-    ownerId: readOwnerId(track),
-    uploadedAt: parseUploadTimestamp(track),
-    coverUrl: resolveMediaRef(track.coverRef || track.coverUrl),
-    url: resolveMediaRef(track.audioRef || track.url)
-  });
+  const hydrateTrack = (track) => {
+    const fetched = fetchedTrackMedia[track.id];
+    const resolvedUrl = resolveMediaRef(track.audioRef || track.url) || fetched?.url || '';
+    const resolvedCover = resolveMediaRef(track.coverRef || track.coverUrl) || fetched?.coverUrl || '';
+    return {
+      ...track,
+      ownerId: readOwnerId(track),
+      uploadedAt: parseUploadTimestamp(track),
+      coverUrl: resolvedCover,
+      url: resolvedUrl
+    };
+  };
 
   const hydratedCustomAlbums = customAlbums.map(hydrateAlbum);
   const hydratedCustomTracks = customTracks.map(hydrateTrack);
@@ -571,7 +577,8 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
     const map = new Map();
     for (const t of sharedTracks) {
       if (deletedTrackIds.has(t.id)) continue;
-      map.set(t.id, { ...t, ownerId: readOwnerId(t), uploadedAt: parseUploadTimestamp(t) });
+      const hydratedShared = hydrateTrack(t);
+      map.set(t.id, { ...hydratedShared, ownerId: readOwnerId(t), uploadedAt: parseUploadTimestamp(t) });
     }
     for (const t of hydratedCustomTracks) {
       if (deletedTrackIds.has(t.id)) continue;
@@ -582,7 +589,11 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
         map.set(t.id, {
           ...existing,
           ownerId: existing.ownerId || t.ownerId,
-          uploadedAt: existing.uploadedAt || t.uploadedAt
+          uploadedAt: existing.uploadedAt || t.uploadedAt,
+          url: existing.url || t.url,
+          coverUrl: existing.coverUrl || t.coverUrl,
+          hasInlineAudio: existing.hasInlineAudio || t.hasInlineAudio,
+          hasInlineCover: existing.hasInlineCover || t.hasInlineCover
         });
       }
     }
@@ -687,7 +698,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
     const resolvedKind =
       kind !== 'auto'
         ? kind
-        : ('albumId' in item || 'url' in item || 'audioRef' in item)
+        : ('albumId' in item || 'url' in item || 'audioRef' in item || 'hasInlineAudio' in item)
           ? 'track'
           : 'album';
 
@@ -730,6 +741,53 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
     } catch {
       // Keep local/default tracks available if D1 endpoint isn't configured yet
     }
+  };
+
+  const ensureTrackMediaLoaded = async (track) => {
+    if (!track) return track;
+
+    const existingFetched = fetchedTrackMedia[track.id];
+    let nextUrl = track.url || existingFetched?.url || '';
+    let nextCover = track.coverUrl || existingFetched?.coverUrl || '';
+
+    const needsAudio = !nextUrl && Boolean(track.hasInlineAudio);
+    const needsCover = !nextCover && Boolean(track.hasInlineCover);
+
+    if (!needsAudio && !needsCover) {
+      return {
+        ...track,
+        url: nextUrl,
+        coverUrl: nextCover
+      };
+    }
+
+    try {
+      const res = await fetch(apiUrl(`/api/music/tracks/${encodeURIComponent(track.id)}/audio`), {
+        cache: 'no-store'
+      });
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+      const data = await res.json();
+      nextUrl = String(data?.url || nextUrl || '');
+      nextCover = String(data?.coverUrl || nextCover || '');
+
+      setFetchedTrackMedia(prev => ({
+        ...prev,
+        [track.id]: {
+          url: nextUrl,
+          coverUrl: nextCover
+        }
+      }));
+    } catch {
+      setUploadNotice('Could not load song audio from D1.');
+    }
+
+    return {
+      ...track,
+      url: nextUrl,
+      coverUrl: nextCover
+    };
   };
 
   const mutateD1 = async (path, method, payload) => {
@@ -1096,27 +1154,29 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
     setViewMode('add');
   };
 
-  const openEditTrackView = (track) => {
+  const openEditTrackView = async (track) => {
     if (!canManageItem(track, 'track')) {
       setUploadNotice('Only the uploader or an admin can edit this song.');
       return;
     }
 
-    const rawTrack = customTracks.find(t => t.id === track.id);
-    setEditingTrackId(track.id);
-    setNewTitle(track.title || '');
-    setNewArtist(track.artist || '');
-    setNewAlbumId(track.albumId || SINGLE_ALBUM_ID);
+    const hydrated = await ensureTrackMediaLoaded(track);
+    const rawTrack = customTracks.find(t => t.id === hydrated.id);
+
+    setEditingTrackId(hydrated.id);
+    setNewTitle(hydrated.title || '');
+    setNewArtist(hydrated.artist || '');
+    setNewAlbumId(hydrated.albumId || SINGLE_ALBUM_ID);
     setNewAlbumName('');
 
     const existingCoverRef = rawTrack?.coverRef || '';
     setNewCoverBlob(existingCoverRef ? blobMap[existingCoverRef] || null : null);
-    setNewCoverUrl(existingCoverRef ? '' : (track.coverUrl || ''));
+    setNewCoverUrl(existingCoverRef ? '' : (hydrated.coverUrl || ''));
     setNewCoverFileName(existingCoverRef ? 'Saved cover image' : '');
 
     const existingAudioRef = rawTrack?.audioRef || '';
     setNewAudioBlob(existingAudioRef ? blobMap[existingAudioRef] || null : null);
-    setNewUrl(existingAudioRef ? '' : (track.url || ''));
+    setNewUrl(existingAudioRef ? '' : (hydrated.url || ''));
     setNewAudioFileName(existingAudioRef ? 'Saved audio file' : '');
 
     setUploadNotice('');
@@ -1176,6 +1236,12 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
     setDeletedTrackIds(prev => {
       const next = new Set(prev);
       next.add(trackId);
+      return next;
+    });
+    setFetchedTrackMedia(prev => {
+      if (!prev[trackId]) return prev;
+      const next = { ...prev };
+      delete next[trackId];
       return next;
     });
     setCustomTracks(remainingTracks);
@@ -1279,22 +1345,33 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
     await cleanupUnusedBlobs(remainingAlbums, updatedTracks);
   };
 
-  const playTrack = (track) => {
+  const playTrack = async (track) => {
     if (!track || !audioRef.current) return;
     const audio = audioRef.current;
+    const resolvedTrack = await ensureTrackMediaLoaded(track);
 
-    if (inspectSpotifyUrl(track.url).isSpotify) {
-      setCurrentTrack(track);
+    if (!resolvedTrack.url) {
+      setCurrentTrack(resolvedTrack);
+      stopPlayback(true);
+      setUploadNotice('No playable audio URL or file is available for this track.');
+      return;
+    }
+
+    if (inspectSpotifyUrl(resolvedTrack.url).isSpotify) {
+      setCurrentTrack(resolvedTrack);
       stopPlayback(true);
       setUploadNotice('Spotify URLs cannot be played directly in the audio player. Edit the song to upload an audio file or paste a direct audio URL.');
       return;
     }
 
-    if (currentTrack?.id === track.id) {
+    if (currentTrack?.id === resolvedTrack.id) {
       if (isPlaying) {
         audio.pause();
         setIsPlaying(false);
       } else {
+        if (!audio.src || audio.src !== resolvedTrack.url) {
+          audio.src = resolvedTrack.url;
+        }
         audio.play().then(() => setIsPlaying(true)).catch(() => {
           setIsPlaying(false);
           setUploadNotice('Could not play this audio source.');
@@ -1303,16 +1380,16 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
       return;
     }
 
-    if (albumShuffleQueue.length > 0 && !albumShuffleQueue.some(t => t.id === track.id)) {
+    if (albumShuffleQueue.length > 0 && !albumShuffleQueue.some(t => t.id === resolvedTrack.id)) {
       clearAlbumShuffleSession();
       setIsShuffle(false);
     } else if (albumShuffleQueue.length > 0) {
-      const idxInQueue = albumShuffleQueue.findIndex(t => t.id === track.id);
+      const idxInQueue = albumShuffleQueue.findIndex(t => t.id === resolvedTrack.id);
       if (idxInQueue >= 0) setAlbumShuffleIndex(idxInQueue);
     }
 
-    setCurrentTrack(track);
-    audio.src = track.url;
+    setCurrentTrack(resolvedTrack);
+    audio.src = resolvedTrack.url;
     audio.currentTime = 0;
     audio.play().then(() => setIsPlaying(true)).catch(() => {
       setIsPlaying(false);
@@ -1320,15 +1397,21 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
     });
   };
 
-  const togglePlayPause = () => {
+  const togglePlayPause = async () => {
     if (!audioRef.current) return;
-    if (currentTrack && inspectSpotifyUrl(currentTrack.url).isSpotify) {
-      stopPlayback(true);
-      setUploadNotice('Spotify URLs cannot be played directly in the audio player. Upload an audio file or use a direct audio URL.');
-      return;
-    }
-    if (!audioRef.current.src && currentTrack) {
-      audioRef.current.src = currentTrack.url;
+    if (currentTrack) {
+      const resolvedTrack = await ensureTrackMediaLoaded(currentTrack);
+      if (resolvedTrack.url !== currentTrack.url || resolvedTrack.coverUrl !== currentTrack.coverUrl) {
+        setCurrentTrack(resolvedTrack);
+      }
+      if (inspectSpotifyUrl(resolvedTrack.url).isSpotify) {
+        stopPlayback(true);
+        setUploadNotice('Spotify URLs cannot be played directly in the audio player. Upload an audio file or use a direct audio URL.');
+        return;
+      }
+      if (!audioRef.current.src && resolvedTrack.url) {
+        audioRef.current.src = resolvedTrack.url;
+      }
     }
     if (isPlaying) {
       audioRef.current.pause();
@@ -1341,7 +1424,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
     }
   };
 
-  const handleToggleShuffle = () => {
+  const handleToggleShuffle = async () => {
     if (isShuffle) {
       setIsShuffle(false);
       clearAlbumShuffleSession();
@@ -1352,7 +1435,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
       const albumTracks = allTracks.filter(t => t.albumId === selectedAlbum.id);
       if (albumTracks.length === 0) return;
       const shuffled = shuffleArray(albumTracks);
-      const firstTrack = shuffled[0];
+      const firstTrack = await ensureTrackMediaLoaded(shuffled[0]);
       setIsShuffle(true);
       setAlbumShuffleQueue(shuffled);
       setAlbumShuffleIndex(0);
@@ -1362,7 +1445,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
         setUploadNotice('Spotify URLs cannot be played directly in the audio player.');
         return;
       }
-      if (audioRef.current) {
+      if (audioRef.current && firstTrack.url) {
         audioRef.current.src = firstTrack.url;
         audioRef.current.currentTime = 0;
         audioRef.current.play().then(() => setIsPlaying(true)).catch(() => setIsPlaying(false));
@@ -1374,14 +1457,14 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
     setIsShuffle(true);
   };
 
-  const handleNextTrack = () => {
+  const handleNextTrack = async () => {
     if (albumShuffleQueue.length > 0) {
       const nextIdx = albumShuffleIndex + 1;
       if (nextIdx >= albumShuffleQueue.length) {
         stopPlayback(true);
         return;
       }
-      const next = albumShuffleQueue[nextIdx];
+      const next = await ensureTrackMediaLoaded(albumShuffleQueue[nextIdx]);
       setAlbumShuffleIndex(nextIdx);
       setCurrentTrack(next);
       if (inspectSpotifyUrl(next.url).isSpotify) {
@@ -1389,7 +1472,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
         setUploadNotice('Spotify URLs cannot be played directly in the audio player.');
         return;
       }
-      if (audioRef.current) {
+      if (audioRef.current && next.url) {
         audioRef.current.src = next.url;
         audioRef.current.currentTime = 0;
         audioRef.current.play().then(() => setIsPlaying(true)).catch(() => {});
@@ -1398,38 +1481,30 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
     }
 
     if (allTracks.length === 0) return;
+    let candidate = null;
     if (isShuffle) {
       const randomIdx = Math.floor(Math.random() * allTracks.length);
-      const next = allTracks[randomIdx];
-      setCurrentTrack(next);
-      if (inspectSpotifyUrl(next.url).isSpotify) {
-        stopPlayback(true);
-        setUploadNotice('Spotify URLs cannot be played directly in the audio player.');
-        return;
-      }
-      if (audioRef.current) {
-        audioRef.current.src = next.url;
-        audioRef.current.play().then(() => setIsPlaying(true)).catch(() => {});
-      }
-      return;
+      candidate = allTracks[randomIdx];
+    } else {
+      const currentIdx = allTracks.findIndex(t => t.id === currentTrack?.id);
+      const nextIdx = currentIdx >= 0 ? (currentIdx + 1) % allTracks.length : 0;
+      candidate = allTracks[nextIdx];
     }
 
-    const currentIdx = allTracks.findIndex(t => t.id === currentTrack?.id);
-    const nextIdx = currentIdx >= 0 ? (currentIdx + 1) % allTracks.length : 0;
-    const next = allTracks[nextIdx];
+    const next = await ensureTrackMediaLoaded(candidate);
     setCurrentTrack(next);
     if (inspectSpotifyUrl(next.url).isSpotify) {
       stopPlayback(true);
       setUploadNotice('Spotify URLs cannot be played directly in the audio player.');
       return;
     }
-    if (audioRef.current) {
+    if (audioRef.current && next.url) {
       audioRef.current.src = next.url;
       audioRef.current.play().then(() => setIsPlaying(true)).catch(() => {});
     }
   };
 
-  const handlePrevTrack = () => {
+  const handlePrevTrack = async () => {
     if (albumShuffleQueue.length > 0) {
       if (audioRef.current && audioRef.current.currentTime > 3) {
         audioRef.current.currentTime = 0;
@@ -1437,7 +1512,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
       }
       if (albumShuffleIndex > 0) {
         const prevIdx = albumShuffleIndex - 1;
-        const prev = albumShuffleQueue[prevIdx];
+        const prev = await ensureTrackMediaLoaded(albumShuffleQueue[prevIdx]);
         setAlbumShuffleIndex(prevIdx);
         setCurrentTrack(prev);
         if (inspectSpotifyUrl(prev.url).isSpotify) {
@@ -1445,7 +1520,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
           setUploadNotice('Spotify URLs cannot be played directly in the audio player.');
           return;
         }
-        if (audioRef.current) {
+        if (audioRef.current && prev.url) {
           audioRef.current.src = prev.url;
           audioRef.current.currentTime = 0;
           audioRef.current.play().then(() => setIsPlaying(true)).catch(() => {});
@@ -1463,14 +1538,14 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
     }
     const currentIdx = allTracks.findIndex(t => t.id === currentTrack?.id);
     const prevIdx = currentIdx > 0 ? currentIdx - 1 : allTracks.length - 1;
-    const prev = allTracks[prevIdx];
+    const prev = await ensureTrackMediaLoaded(allTracks[prevIdx]);
     setCurrentTrack(prev);
     if (inspectSpotifyUrl(prev.url).isSpotify) {
       stopPlayback(true);
       setUploadNotice('Spotify URLs cannot be played directly in the audio player.');
       return;
     }
-    if (audioRef.current) {
+    if (audioRef.current && prev.url) {
       audioRef.current.src = prev.url;
       audioRef.current.play().then(() => setIsPlaying(true)).catch(() => {});
     }
@@ -1534,11 +1609,25 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
 
   const handleSaveTrackForm = async (e) => {
     e.preventDefault();
-    const trimmedUrl = newUrl.trim();
-    const hasAudioSource = Boolean(newAudioBlob || trimmedUrl);
+    const existingTrack = editingTrackId ? customTracks.find(t => t.id === editingTrackId) : null;
+    const existingFetched = editingTrackId ? fetchedTrackMedia[editingTrackId] : null;
+    const existingShared = editingTrackId ? sharedTracks.find(t => t.id === editingTrackId) : null;
+
+    const preservedAudioUrl =
+      newUrl.trim() ||
+      existingFetched?.url ||
+      (existingShared && !existingShared.hasInlineAudio ? existingShared.url : '') ||
+      '';
+    const preservedCoverUrl =
+      newCoverUrl.trim() ||
+      existingFetched?.coverUrl ||
+      (existingShared && !existingShared.hasInlineCover ? existingShared.coverUrl : '') ||
+      '';
+
+    const hasAudioSource = Boolean(newAudioBlob || preservedAudioUrl || existingTrack?.audioRef || existingShared?.hasInlineAudio);
     if (!newTitle.trim() || !hasAudioSource) return;
 
-    if (!newAudioBlob && inspectSpotifyUrl(trimmedUrl).isSpotify) {
+    if (!newAudioBlob && inspectSpotifyUrl(preservedAudioUrl).isSpotify) {
       setUploadNotice(
         'Spotify URLs do not contain playable audio files. Click "Upload Audio" to pick a file from your device or enter a direct audio file URL.'
       );
@@ -1556,7 +1645,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
       finalCoverRef = savedCover.refKey;
       finalCoverUrl = savedCover.objectUrl;
     } else {
-      finalCoverUrl = newCoverUrl.trim();
+      finalCoverUrl = preservedCoverUrl;
     }
 
     let finalAudioRef = '';
@@ -1566,14 +1655,15 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
       finalAudioRef = savedAudio.refKey;
       finalAudioUrl = savedAudio.objectUrl;
     } else {
-      finalAudioUrl = trimmedUrl;
+      finalAudioUrl = preservedAudioUrl;
     }
 
-    const existingTrack = editingTrackId ? customTracks.find(t => t.id === editingTrackId) : null;
-    const fallbackDuration = existingTrack?.duration || '0:00';
+    const fallbackDuration = existingTrack?.duration || existingShared?.duration || '0:00';
     const measuredDuration = newAudioBlob
       ? await readAudioDurationLabel(newAudioBlob, fallbackDuration)
-      : await readAudioDurationLabel(finalAudioUrl, fallbackDuration);
+      : finalAudioUrl
+        ? await readAudioDurationLabel(finalAudioUrl, fallbackDuration)
+        : fallbackDuration;
 
     const coverForD1 = await toD1CompatibleMediaValue(
       newCoverBlob,
@@ -1614,8 +1704,12 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
 
     const nowTs = Date.now();
     const trackId = editingTrackId || `custom-${nowTs}`;
-    const recordOwnerId = readOwnerId(existingTrack) || ownerId;
-    const uploadedAt = existingTrack ? parseUploadTimestamp(existingTrack) : nowTs;
+    const recordOwnerId = readOwnerId(existingTrack) || readOwnerId(existingShared) || ownerId;
+    const uploadedAt = existingTrack
+      ? parseUploadTimestamp(existingTrack)
+      : existingShared
+        ? parseUploadTimestamp(existingShared)
+        : nowTs;
 
     if (createdAlbumForD1) {
       try {
@@ -1698,7 +1792,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
     }
     if (currentTrack?.id === trackId) {
       setCurrentTrack(hydratedUpdated);
-      if (audioRef.current && audioRef.current.src !== hydratedUpdated.url) {
+      if (audioRef.current && hydratedUpdated.url && audioRef.current.src !== hydratedUpdated.url) {
         const wasPlaying = !audioRef.current.paused;
         const prevPos = audioRef.current.currentTime || 0;
         audioRef.current.src = hydratedUpdated.url;
@@ -1817,19 +1911,39 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
     setViewMode('album');
   };
 
+  const [previewNewCoverSrc, setPreviewNewCoverSrc] = useState('');
+  const [previewEditAlbumCoverSrc, setPreviewEditAlbumCoverSrc] = useState('');
+
+  useEffect(() => {
+    if (!newCoverBlob) {
+      setPreviewNewCoverSrc(newCoverUrl);
+      return;
+    }
+    const objUrl = URL.createObjectURL(newCoverBlob);
+    setPreviewNewCoverSrc(objUrl);
+    return () => {
+      try { URL.revokeObjectURL(objUrl); } catch {}
+    };
+  }, [newCoverBlob, newCoverUrl]);
+
+  useEffect(() => {
+    if (!editAlbumCoverBlob) {
+      setPreviewEditAlbumCoverSrc(editAlbumCoverUrl);
+      return;
+    }
+    const objUrl = URL.createObjectURL(editAlbumCoverBlob);
+    setPreviewEditAlbumCoverSrc(objUrl);
+    return () => {
+      try { URL.revokeObjectURL(objUrl); } catch {}
+    };
+  }, [editAlbumCoverBlob, editAlbumCoverUrl]);
+
   if (!isOpen) return null;
 
   const selectedAlbum = allAlbums.find(a => a.id === selectedAlbumId) || allAlbums[0];
   const likedTracks = allTracks.filter(t => likedIds.includes(t.id));
   const currentArtwork = getTrackArtwork(currentTrack);
   const canManageSelectedAlbum = canManageItem(selectedAlbum, 'album');
-
-  const previewNewCoverSrc = newCoverBlob
-    ? URL.createObjectURL(newCoverBlob)
-    : newCoverUrl;
-  const previewEditAlbumCoverSrc = editAlbumCoverBlob
-    ? URL.createObjectURL(editAlbumCoverBlob)
-    : editAlbumCoverUrl;
 
   const visibleTracks = (
     viewMode === 'liked'
@@ -2323,10 +2437,10 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
                   <div className="flex flex-col sm:flex-row gap-2">
                     <input
                       type="text"
-                      required={!newAudioBlob}
+                      required={!newAudioBlob && !editingTrackId}
                       value={newUrl}
                       onChange={(e) => handleAudioUrlInputChange(e.target.value)}
-                      placeholder="https://example.com/song.mp3 or click Upload Audio"
+                      placeholder={editingTrackId ? 'Keep existing audio or enter a new URL' : 'https://example.com/song.mp3 or click Upload Audio'}
                       className={`flex-1 px-3 py-2 rounded-xl border text-xs outline-none ${
                         isSpotifyAudioUrl
                           ? 'bg-amber-500/10 border-amber-400/60'
