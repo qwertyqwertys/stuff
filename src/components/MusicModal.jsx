@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import {
   X, Play, Pause, SkipBack, SkipForward, Shuffle, Repeat,
   Volume2, VolumeX, Search, Disc3, ListMusic, Heart, Plus, Music, Upload, Pencil, Trash2
@@ -471,16 +471,16 @@ function readAudioDurationLabel(source, fallbackLabel = '0:00', timeoutMs = 6000
   });
 }
 
-function ArtworkBox({
+const ArtworkBox = React.memo(function ArtworkBox({
   imageUrl,
   alt = 'Artwork',
   badgeText = '',
   className = 'w-10 h-10 rounded-lg',
-  brokenMap,
+  isBroken = false,
   onMarkBroken,
   fallbackKey
 }) {
-  const hasImage = Boolean(imageUrl && imageUrl.trim()) && !brokenMap?.[fallbackKey];
+  const hasImage = Boolean(imageUrl && imageUrl.trim()) && !isBroken;
 
   return (
     <div className={`relative overflow-hidden shrink-0 ${className}`}>
@@ -488,6 +488,8 @@ function ArtworkBox({
         <img
           src={imageUrl.trim()}
           alt={alt}
+          loading="lazy"
+          decoding="async"
           onError={() => onMarkBroken?.(fallbackKey)}
           className="w-full h-full object-cover"
         />
@@ -498,13 +500,13 @@ function ArtworkBox({
       )}
 
       {badgeText && (
-        <span className="absolute bottom-2 left-2 text-[10px] font-black uppercase tracking-widest px-2 py-0.5 rounded bg-black/60 text-white">
+        <span className="absolute bottom-2 left-2 text-[10px] font-black uppercase tracking-widest px-2 py-0.5 rounded bg-black/75 text-white">
           {badgeText}
         </span>
       )}
     </div>
   );
-}
+});
 
 export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
   const [ownerId] = useState(() => getOrCreateOwnerId());
@@ -528,21 +530,21 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
 
   const [brokenImages, setBrokenImages] = useState({});
 
-  const resolveMediaRef = (refOrUrl) => {
+  const resolveMediaRef = useCallback((refOrUrl) => {
     if (!refOrUrl) return '';
     if (refOrUrl.startsWith('idb-blob:')) {
       return objectUrlMap[refOrUrl] || '';
     }
     return refOrUrl;
-  };
+  }, [objectUrlMap]);
 
-  const hydrateAlbum = (album) => ({
+  const hydrateAlbum = useCallback((album) => ({
     ...album,
     ownerId: readOwnerId(album),
     coverUrl: resolveMediaRef(album.coverRef || album.coverUrl)
-  });
+  }), [resolveMediaRef]);
 
-  const hydrateTrack = (track) => {
+  const hydrateTrack = useCallback((track) => {
     const fetched = fetchedTrackMedia[track.id];
     const resolvedUrl = resolveMediaRef(track.audioRef || track.url) || fetched?.url || '';
     const resolvedCover = resolveMediaRef(track.coverRef || track.coverUrl) || fetched?.coverUrl || '';
@@ -553,40 +555,37 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
       coverUrl: resolvedCover,
       url: resolvedUrl
     };
-  };
+  }, [fetchedTrackMedia, resolveMediaRef]);
 
-  const hydratedCustomAlbums = customAlbums.map(hydrateAlbum);
-  const hydratedCustomTracks = customTracks.map(hydrateTrack);
+  const { allAlbums, allTracks, standaloneSongs } = useMemo(() => {
+    const hydratedCustomAlbums = customAlbums.map(hydrateAlbum);
+    const hydratedCustomTracks = customTracks.map(hydrateTrack);
 
-  const mergedRemoteAlbums = (() => {
-    const map = new Map();
+    const albumMap = new Map();
     for (const a of sharedAlbums) {
-      map.set(a.id, { ...a, ownerId: readOwnerId(a) });
+      albumMap.set(a.id, { ...a, ownerId: readOwnerId(a) });
     }
     for (const a of hydratedCustomAlbums) {
-      if (!map.has(a.id)) {
-        map.set(a.id, a);
-      } else if (a.ownerId && !readOwnerId(map.get(a.id))) {
-        map.set(a.id, { ...map.get(a.id), ownerId: a.ownerId });
+      if (!albumMap.has(a.id)) {
+        albumMap.set(a.id, a);
+      } else if (a.ownerId && !readOwnerId(albumMap.get(a.id))) {
+        albumMap.set(a.id, { ...albumMap.get(a.id), ownerId: a.ownerId });
       }
     }
-    return Array.from(map.values());
-  })();
 
-  const mergedRemoteTracks = (() => {
-    const map = new Map();
+    const trackMap = new Map();
     for (const t of sharedTracks) {
       if (deletedTrackIds.has(t.id)) continue;
       const hydratedShared = hydrateTrack(t);
-      map.set(t.id, { ...hydratedShared, ownerId: readOwnerId(t), uploadedAt: parseUploadTimestamp(t) });
+      trackMap.set(t.id, { ...hydratedShared, ownerId: readOwnerId(t), uploadedAt: parseUploadTimestamp(t) });
     }
     for (const t of hydratedCustomTracks) {
       if (deletedTrackIds.has(t.id)) continue;
-      if (!map.has(t.id)) {
-        map.set(t.id, t);
+      if (!trackMap.has(t.id)) {
+        trackMap.set(t.id, t);
       } else {
-        const existing = map.get(t.id);
-        map.set(t.id, {
+        const existing = trackMap.get(t.id);
+        trackMap.set(t.id, {
           ...existing,
           ownerId: existing.ownerId || t.ownerId,
           uploadedAt: existing.uploadedAt || t.uploadedAt,
@@ -597,19 +596,26 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
         });
       }
     }
-    return Array.from(map.values()).sort((a, b) => {
+
+    const mergedRemoteTracks = Array.from(trackMap.values()).sort((a, b) => {
       const diff = parseUploadTimestamp(a) - parseUploadTimestamp(b);
       if (diff !== 0) return diff;
       return String(a.id).localeCompare(String(b.id));
     });
-  })();
 
-  const allAlbums = [...DEFAULT_ALBUMS, ...mergedRemoteAlbums];
-  const allTracks = [...DEFAULT_TRACKS, ...mergedRemoteTracks];
-  const albumIdSet = new Set(allAlbums.map(a => a.id));
-  const standaloneSongs = allTracks.filter(
-    t => !t.albumId || t.albumId === SINGLE_ALBUM_ID || !albumIdSet.has(t.albumId)
-  );
+    const combinedAlbums = [...DEFAULT_ALBUMS, ...Array.from(albumMap.values())];
+    const combinedTracks = [...DEFAULT_TRACKS, ...mergedRemoteTracks];
+    const albumIdSet = new Set(combinedAlbums.map(a => a.id));
+    const standalones = combinedTracks.filter(
+      t => !t.albumId || t.albumId === SINGLE_ALBUM_ID || !albumIdSet.has(t.albumId)
+    );
+
+    return {
+      allAlbums: combinedAlbums,
+      allTracks: combinedTracks,
+      standaloneSongs: standalones
+    };
+  }, [customAlbums, customTracks, sharedAlbums, sharedTracks, deletedTrackIds, hydrateAlbum, hydrateTrack]);
 
   const [viewMode, setViewMode] = useState('home'); // 'home' | 'album' | 'liked' | 'add' | 'edit-track' | 'edit-album'
   const [selectedAlbumId, setSelectedAlbumId] = useState(DEFAULT_ALBUMS[0].id);
@@ -654,6 +660,12 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
   const coverFileInputRef = useRef(null);
   const editAlbumCoverInputRef = useRef(null);
   const objectUrlMapRef = useRef({});
+  const currentTrackRef = useRef(currentTrack);
+  const isRepeatRef = useRef(isRepeat);
+  const nextTrackFnRef = useRef(null);
+
+  currentTrackRef.current = currentTrack;
+  isRepeatRef.current = isRepeat;
 
   const spotifyUrlInfo = inspectSpotifyUrl(newUrl);
   const isSpotifyAudioUrl = !newAudioBlob && spotifyUrlInfo.isSpotify;
@@ -1020,12 +1032,12 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
     });
   };
 
-  const markImageBroken = (key) => {
+  const markImageBroken = useCallback((key) => {
     if (!key) return;
     setBrokenImages(prev => (prev[key] ? prev : { ...prev, [key]: true }));
-  };
+  }, []);
 
-  const clearBrokenKey = (key) => {
+  const clearBrokenKey = useCallback((key) => {
     if (!key) return;
     setBrokenImages(prev => {
       if (!prev[key]) return prev;
@@ -1033,15 +1045,21 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
       delete next[key];
       return next;
     });
-  };
+  }, []);
 
-  const getTrackArtwork = (track) => {
+  const albumById = useMemo(() => {
+    const map = new Map();
+    for (const a of allAlbums) map.set(a.id, a);
+    return map;
+  }, [allAlbums]);
+
+  const getTrackArtwork = useCallback((track) => {
     if (!track) return { imageUrl: '', artKey: '' };
-    const album = allAlbums.find(a => a.id === track.albumId);
+    const album = albumById.get(track.albumId);
     const imageUrl = (track.coverUrl && track.coverUrl.trim()) || (album?.coverUrl && album.coverUrl.trim()) || '';
     const artKey = track.coverUrl?.trim() ? `track-${track.id}` : `album-${album?.id || track.id}`;
     return { imageUrl, artKey };
-  };
+  }, [albumById]);
 
   useEffect(() => {
     try {
@@ -1065,14 +1083,15 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
     const handleLoadedMetadata = () => {
       const dur = audio.duration || 0;
       setDuration(dur);
-      if (Number.isFinite(dur) && dur > 0 && currentTrack?.id) {
+      const activeTrack = currentTrackRef.current;
+      if (Number.isFinite(dur) && dur > 0 && activeTrack?.id) {
         const formatted = formatSeconds(dur);
-        if (currentTrack.duration !== formatted) {
+        if (activeTrack.duration !== formatted) {
           setCurrentTrack(prev => (prev ? { ...prev, duration: formatted } : prev));
           setCustomTracks(prev => {
             let changed = false;
             const next = prev.map(t => {
-              if (t.id === currentTrack.id && t.duration !== formatted) {
+              if (t.id === activeTrack.id && t.duration !== formatted) {
                 changed = true;
                 const updated = { ...t, duration: formatted };
                 idbPut(STORE_TRACKS, updated).catch(() => {});
@@ -1101,11 +1120,11 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
       }
     };
     const handleEnded = () => {
-      if (isRepeat) {
+      if (isRepeatRef.current) {
         audio.currentTime = 0;
         audio.play().catch(() => {});
       } else {
-        handleNextTrack();
+        nextTrackFnRef.current?.();
       }
     };
 
@@ -1125,7 +1144,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
       audio.removeEventListener('error', handleError);
       audio.removeEventListener('ended', handleEnded);
     };
-  });
+  }, []);
 
   useEffect(() => {
     if (!audioRef.current) return;
@@ -1503,6 +1522,8 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
       audioRef.current.play().then(() => setIsPlaying(true)).catch(() => {});
     }
   };
+
+  nextTrackFnRef.current = handleNextTrack;
 
   const handlePrevTrack = async () => {
     if (albumShuffleQueue.length > 0) {
@@ -1938,28 +1959,38 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
     };
   }, [editAlbumCoverBlob, editAlbumCoverUrl]);
 
-  if (!isOpen) return null;
+  const selectedAlbum = useMemo(
+    () => allAlbums.find(a => a.id === selectedAlbumId) || allAlbums[0],
+    [allAlbums, selectedAlbumId]
+  );
 
-  const selectedAlbum = allAlbums.find(a => a.id === selectedAlbumId) || allAlbums[0];
-  const likedTracks = allTracks.filter(t => likedIds.includes(t.id));
-  const currentArtwork = getTrackArtwork(currentTrack);
-  const canManageSelectedAlbum = canManageItem(selectedAlbum, 'album');
+  const likedSet = useMemo(() => new Set(likedIds), [likedIds]);
+  const likedTracks = useMemo(
+    () => allTracks.filter(t => likedSet.has(t.id)),
+    [allTracks, likedSet]
+  );
 
-  const visibleTracks = (
-    viewMode === 'liked'
-      ? likedTracks
-      : viewMode === 'album'
-        ? allTracks.filter(t => t.albumId === selectedAlbum.id)
-        : allTracks
-  ).filter(t => {
-    if (!filterQuery.trim()) return true;
-    const q = filterQuery.toLowerCase();
-    return (
+  const visibleTracks = useMemo(() => {
+    const baseList =
+      viewMode === 'liked'
+        ? likedTracks
+        : viewMode === 'album'
+          ? allTracks.filter(t => t.albumId === selectedAlbum.id)
+          : allTracks;
+
+    const q = filterQuery.trim().toLowerCase();
+    if (!q) return baseList;
+    return baseList.filter(t =>
       t.title.toLowerCase().includes(q) ||
       t.artist.toLowerCase().includes(q) ||
       t.albumTitle.toLowerCase().includes(q)
     );
-  });
+  }, [viewMode, likedTracks, allTracks, selectedAlbum.id, filterQuery]);
+
+  if (!isOpen) return null;
+
+  const currentArtwork = getTrackArtwork(currentTrack);
+  const canManageSelectedAlbum = canManageItem(selectedAlbum, 'album');
 
   const handleSeek = (e) => {
     const nextSec = Number(e.target.value);
@@ -1971,11 +2002,11 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
 
   return (
     <div
-      className="fixed inset-0 z-[650] bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-5"
+      className="fixed inset-0 z-[650] bg-black/85 flex items-center justify-center p-2 sm:p-4"
       onClick={onClose}
     >
       <div
-        className={`w-full max-w-5xl h-[85vh] rounded-3xl border shadow-2xl overflow-hidden flex flex-col ${
+        className={`w-full max-w-5xl h-[86vh] rounded-3xl border shadow-xl overflow-hidden flex flex-col ${
           isLightMode ? 'bg-zinc-100 border-zinc-300 text-zinc-900' : 'bg-[#121212] border-white/10 text-zinc-100'
         }`}
         onClick={e => e.stopPropagation()}
@@ -1986,7 +2017,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
         }`}>
           <div className="flex items-center gap-2.5">
             <div
-              className="w-8 h-8 rounded-full text-white border border-white/15 flex items-center justify-center shadow"
+              className="w-8 h-8 rounded-full text-white border border-white/15 flex items-center justify-center"
               style={{ backgroundColor: ACCENT_HEX }}
             >
               <Music className="w-4 h-4 fill-white" />
@@ -2096,7 +2127,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
                       imageUrl={album.coverUrl}
                       alt={album.title}
                       className="w-6 h-6 rounded"
-                      brokenMap={brokenImages}
+                      isBroken={Boolean(brokenImages[`album-${album.id}`])}
                       onMarkBroken={markImageBroken}
                       fallbackKey={`album-${album.id}`}
                     />
@@ -2131,7 +2162,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
                             imageUrl={songArt.imageUrl}
                             alt={song.title}
                             className="w-6 h-6 rounded"
-                            brokenMap={brokenImages}
+                            isBroken={Boolean(brokenImages[songArt.artKey])}
                             onMarkBroken={markImageBroken}
                             fallbackKey={songArt.artKey}
                           />
@@ -2253,7 +2284,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
                         imageUrl={previewEditAlbumCoverSrc}
                         alt="Updated album cover preview"
                         className="w-10 h-10 rounded-lg border border-white/15"
-                        brokenMap={brokenImages}
+                        isBroken={Boolean(brokenImages['edit-album-preview'])}
                         onMarkBroken={markImageBroken}
                         fallbackKey="edit-album-preview"
                       />
@@ -2418,7 +2449,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
                         imageUrl={previewNewCoverSrc}
                         alt="Selected cover preview"
                         className="w-10 h-10 rounded-lg border border-white/15"
-                        brokenMap={brokenImages}
+                        isBroken={Boolean(brokenImages['preview-cover'])}
                         onMarkBroken={markImageBroken}
                         fallbackKey="preview-cover"
                       />
@@ -2515,16 +2546,16 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
                               setSelectedAlbumId(album.id);
                               setViewMode('album');
                             }}
-                            className={`group text-left p-3.5 rounded-2xl border transition-all hover:scale-[1.01] cursor-pointer ${
-                              isLightMode ? 'bg-white border-zinc-200 hover:shadow-md' : 'bg-[#181818] border-white/10 hover:bg-[#222222]'
+                            className={`group text-left p-3.5 rounded-2xl border transition-colors cursor-pointer ${
+                              isLightMode ? 'bg-white border-zinc-200 hover:bg-zinc-50' : 'bg-[#181818] border-white/10 hover:bg-[#222222]'
                             }`}
                           >
                             <ArtworkBox
                               imageUrl={album.coverUrl}
                               alt={`${album.title} cover`}
                               badgeText={album.year}
-                              className="w-full aspect-square rounded-xl mb-3 shadow-inner"
-                              brokenMap={brokenImages}
+                              className="w-full aspect-square rounded-xl mb-3"
+                              isBroken={Boolean(brokenImages[`album-${album.id}`])}
                               onMarkBroken={markImageBroken}
                               fallbackKey={`album-${album.id}`}
                             />
@@ -2571,8 +2602,8 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
                       <ArtworkBox
                         imageUrl={selectedAlbum.coverUrl}
                         alt={`${selectedAlbum.title} cover`}
-                        className="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl shadow-xl border border-white/20"
-                        brokenMap={brokenImages}
+                        className="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl border border-white/20"
+                        isBroken={Boolean(brokenImages[`album-${selectedAlbum.id}`])}
                         onMarkBroken={markImageBroken}
                         fallbackKey={`album-${selectedAlbum.id}`}
                       />
@@ -2613,7 +2644,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
                           if (firstInAlbum) playTrack(firstInAlbum);
                         }}
                         style={{ backgroundColor: ACCENT_HEX }}
-                        className="w-12 h-12 rounded-full hover:opacity-90 text-white border border-white/20 flex items-center justify-center shadow-lg"
+                        className="w-12 h-12 rounded-full hover:opacity-90 text-white border border-white/20 flex items-center justify-center"
                         aria-label="Play album"
                       >
                         <Play className="w-5 h-5 fill-white ml-0.5" />
@@ -2642,7 +2673,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
                     ) : (
                       visibleTracks.map((track, idx) => {
                         const isCurrent = currentTrack?.id === track.id;
-                        const isLiked = likedIds.includes(track.id);
+                        const isLiked = likedSet.has(track.id);
                         const allowManageTrack = canManageItem(track, 'track');
                         const trackArt = getTrackArtwork(track);
                         return (
@@ -2662,7 +2693,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
                                 imageUrl={trackArt.imageUrl}
                                 alt={`${track.title} artwork`}
                                 className="w-10 h-10 rounded-lg"
-                                brokenMap={brokenImages}
+                                isBroken={Boolean(brokenImages[trackArt.artKey])}
                                 onMarkBroken={markImageBroken}
                                 fallbackKey={trackArt.artKey}
                               />
@@ -2730,7 +2761,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
               imageUrl={currentArtwork.imageUrl}
               alt={currentTrack?.title || 'Now playing'}
               className="w-10 h-10 rounded-lg"
-              brokenMap={brokenImages}
+              isBroken={Boolean(brokenImages[currentArtwork.artKey])}
               onMarkBroken={markImageBroken}
               fallbackKey={currentArtwork.artKey}
             />
@@ -2763,7 +2794,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
                 type="button"
                 onClick={togglePlayPause}
                 style={{ backgroundColor: ACCENT_HEX }}
-                className="w-9 h-9 rounded-full hover:opacity-90 text-white border border-white/20 flex items-center justify-center shadow"
+                className="w-9 h-9 rounded-full hover:opacity-90 text-white border border-white/20 flex items-center justify-center"
                 aria-label={isPlaying ? 'Pause' : 'Play'}
               >
                 {isPlaying ? <Pause className="w-4 h-4 fill-white" /> : <Play className="w-4 h-4 fill-white ml-0.5" />}
