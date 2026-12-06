@@ -29,20 +29,57 @@ function getRequestOwnerId(request, body = null) {
   return String(body?.ownerId || body?.owner_id || '').trim();
 }
 
+function isInlineDataUrl(val) {
+  return typeof val === 'string' && val.startsWith('data:');
+}
+
+function toLightweightTrackMeta(row) {
+  const rawUrl = String(row?.url || '');
+  const rawCover = String(row?.coverUrl || '');
+  const hasInlineAudio = isInlineDataUrl(rawUrl);
+  const hasInlineCover = isInlineDataUrl(rawCover);
+
+  return {
+    id: row.id,
+    ownerId: row.ownerId || '',
+    title: row.title,
+    artist: row.artist,
+    albumId: row.albumId,
+    albumTitle: row.albumTitle,
+    duration: row.duration,
+    coverUrl: hasInlineCover ? '' : rawCover,
+    hasInlineCover,
+    url: hasInlineAudio ? '' : rawUrl,
+    hasInlineAudio,
+  };
+}
+
 async function getLibraryPayload(db) {
   const [albumsRes, tracksRes] = await Promise.all([
     db.prepare(
-      'SELECT id, owner_id AS ownerId, title, artist, year, cover_url AS coverUrl, cover_gradient AS coverGradient FROM albums ORDER BY rowid DESC'
+      'SELECT id, owner_id AS ownerId, title, artist, year, cover_url AS coverUrl, cover_gradient AS coverGradient FROM albums ORDER BY rowid ASC'
     ).all(),
     db.prepare(
-      'SELECT id, owner_id AS ownerId, title, artist, album_id AS albumId, album_title AS albumTitle, duration, cover_url AS coverUrl, url FROM tracks ORDER BY rowid DESC'
+      'SELECT id, owner_id AS ownerId, title, artist, album_id AS albumId, album_title AS albumTitle, duration, cover_url AS coverUrl, url FROM tracks ORDER BY rowid ASC'
     ).all(),
   ]);
 
-  return {
-    albums: Array.isArray(albumsRes?.results) ? albumsRes.results : [],
-    tracks: Array.isArray(tracksRes?.results) ? tracksRes.results : [],
-  };
+  const rawAlbums = Array.isArray(albumsRes?.results) ? albumsRes.results : [];
+  const rawTracks = Array.isArray(tracksRes?.results) ? tracksRes.results : [];
+
+  const albums = rawAlbums.map((album) => {
+    const rawCover = String(album?.coverUrl || '');
+    const hasInlineCover = isInlineDataUrl(rawCover);
+    return {
+      ...album,
+      coverUrl: hasInlineCover ? '' : rawCover,
+      hasInlineCover,
+    };
+  });
+
+  const tracks = rawTracks.map(toLightweightTrackMeta);
+
+  return { albums, tracks };
 }
 
 export async function onRequest(context) {
@@ -63,6 +100,33 @@ export async function onRequest(context) {
     if (request.method === 'GET' && path === '/api/music') {
       const payload = await getLibraryPayload(env.DB);
       return jsonResponse(payload, 200);
+    }
+
+    if (request.method === 'GET' && path.endsWith('/audio') && path.startsWith('/api/music/tracks/')) {
+      const rawId = path
+        .replace(/^\/api\/music\/tracks\//, '')
+        .replace(/\/audio$/, '');
+      const trackId = decodeURIComponent(rawId);
+      if (!trackId) {
+        return jsonResponse({ error: 'Track id is required.' }, 400);
+      }
+
+      const row = await env.DB.prepare('SELECT id, url, cover_url AS coverUrl FROM tracks WHERE id = ?1')
+        .bind(trackId)
+        .first();
+
+      if (!row) {
+        return jsonResponse({ error: 'Track not found.' }, 404);
+      }
+
+      return jsonResponse(
+        {
+          id: row.id,
+          url: String(row.url || ''),
+          coverUrl: String(row.coverUrl || ''),
+        },
+        200
+      );
     }
 
     const isAdmin = hasValidAdminToken(request, env);
@@ -226,3 +290,4 @@ export async function onRequest(context) {
     return jsonResponse({ error: err?.message || 'Internal error.' }, 500);
   }
 }
+```[cite: 6]
