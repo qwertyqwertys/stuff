@@ -1,19 +1,13 @@
 import React, { useState, useEffect, useDeferredValue, useRef, useCallback, Component } from 'react';
 import { 
-  X, ShieldAlert, AlertTriangle, Cpu, Palette, Ghost, Zap, Video, Music, 
-  Volume2, Power, Trash2, Link as LinkIcon, Upload, 
+  X, ShieldAlert, AlertTriangle, Cpu, Palette, Ghost, Zap, Video, 
+  Trash2, Upload, 
   Image as ImageIcon, RotateCcw, Type, Users, UserPlus, Eye, Copy, Check, 
-  Sun, Moon, Play, Pause, Search, Loader2, Crop, Sparkles, Gamepad2, Database, Activity, LayoutGrid
+  Sun, Moon, Play, Search, Loader2, Crop, Sparkles, Database, Activity, LayoutGrid
 } from 'lucide-react';
 
-import * as db from '../utils/db';
-import { supabase } from '../supabaseClient';
 import gamesData from '../games.json';
 import { LOCAL_FONTS, GOOGLE_FONTS } from '../utils/fontSwitcher';
-
-const safeSaveSong = db?.saveSongToIDB || (async () => {});
-const safeLoadSongs = db?.loadSongsFromIDB || (async () => []);
-const safeDeleteSong = db?.deleteSongFromIDB || (async () => {});
 
 const PERF_HUD_STORAGE_KEY = 'capy-show-perf-hud';
 const CARD_DENSITY_STORAGE_KEY = 'capy-card-density';
@@ -586,17 +580,14 @@ function SettingsModalContent({
   friends = [], onAddFriend, onViewFriend, onRemoveFriend,
   handlePfpUpload, handleResetPfp,
   performanceMode = false, setPerformanceMode,
-  handleBackgroundUpload, handleAudioUpload, 
-  handleResetBackground, handleResetMusic,
+  handleBackgroundUpload,
+  handleResetBackground,
   bgEnabled = false, bgOpacity = 100, setBgOpacity,
-  bgMusic, volume = 1, setVolume,
-  isPlaying = false, onTogglePlay,
   panicKey = '', setPanicKey,
   themes = {}, applyTheme,
   handleClearSettings, confirmClearSettings = false,
   handleReset, confirmReset = false,
   onViewOwnProfile,
-  tracklist = [],
   isLightMode = false, setIsLightMode,
   activeCloak = '', setActiveCloak,
   selectedFrame = '', setSelectedFrame,
@@ -1125,14 +1116,6 @@ function SettingsModalContent({
     }
   };
 
-  const [isMusicReset, setIsMusicReset] = useState(() => {
-    try {
-      return localStorage.getItem('capy-music-reset') === 'true';
-    } catch (e) {
-      return false;
-    }
-  });
-
   const modalRef = useRef(null);
   const pfpInputRef = useRef(null);
   const dataImportInputRef = useRef(null);
@@ -1140,59 +1123,12 @@ function SettingsModalContent({
   const [cropperOpen, setCropperOpen] = useState(false);
   const [imageToCrop, setImageToCrop] = useState(null);
 
-  const [uploadModalOpen, setUploadModalOpen] = useState(false);
-  const [pendingFile, setPendingFile] = useState(null);
-  const [songTitle, setSongTitle] = useState('');
-  const [artistName, setArtistName] = useState('');
-  const [isSavingSong, setIsSavingSong] = useState(false);
-
-  const [customSongs, setCustomSongs] = useState([]);
-  const customSongsRef = useRef(customSongs);
-
-  useEffect(() => {
-    customSongsRef.current = customSongs;
-  }, [customSongs]);
-
   useEffect(() => {
     setHasBackground(Boolean(bgEnabled));
   }, [bgEnabled]);
 
   useEffect(() => {
-    if (show && isMusicReset) {
-      if (typeof handleAudioUpload === 'function') handleAudioUpload({ presetUrl: '' });
-      if (isPlaying !== false && typeof onTogglePlay === 'function') onTogglePlay();
-    }
-  }, [show, isMusicReset]);
-
-  useEffect(() => {
-    let isMounted = true;
-    safeLoadSongs()
-      .then(songs => {
-        if (!isMounted) return;
-        if (Array.isArray(songs)) {
-          const processedSongs = songs.map(song => {
-            if (!song.url && (song.file || song.blob)) {
-              return { ...song, url: URL.createObjectURL(song.file || song.blob) };
-            }
-            return song;
-          });
-          setCustomSongs(processedSongs);
-        } else {
-          setCustomSongs([]);
-        }
-      })
-      .catch(err => {
-        console.warn("Failed to load IndexedDB songs:", err);
-        if (isMounted) setCustomSongs([]);
-      });
-    
-    return () => {
-      isMounted = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!show || cropperOpen || uploadModalOpen) return;
+    if (!show || cropperOpen) return;
     const modalElement = modalRef.current;
     if (!modalElement) return;
 
@@ -1204,13 +1140,11 @@ function SettingsModalContent({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [show, onClose, cropperOpen, uploadModalOpen]);
+  }, [show, onClose, cropperOpen]);
 
   if (!show) {
     return <FpsPingHud enabled={showPerfHud} />;
   }
-
-  const effectiveBgMusic = isMusicReset ? null : bgMusic;
 
   const handleCopyCode = () => {
     if (friendCode) {
@@ -1336,28 +1270,6 @@ function SettingsModalContent({
     setImageToCrop(null);
   };
 
-  const handleCustomAudioSelect = (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    if (!file.type.startsWith('audio/') && file.type !== 'audio/mpeg') {
-      alert('Please upload a valid audio file (e.g., MP3).');
-      e.target.value = '';
-      return;
-    }
-    if (file.size > 15 * 1024 * 1024) {
-      alert('Audio file is too large. Max size is 15MB.');
-      e.target.value = '';
-      return;
-    }
-
-    setPendingFile(file);
-    setSongTitle(file.name.replace(/\.[^/.]+$/, "").slice(0, 50));
-    setArtistName('');
-    setUploadModalOpen(true);
-    e.target.value = '';
-  };
-
   const handleBackgroundChange = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -1378,65 +1290,6 @@ function SettingsModalContent({
       handleBackgroundUpload(e);
     }
   };
-
-  const saveCustomSong = async () => {
-    if (!pendingFile || isSavingSong) return;
-    setIsSavingSong(true);
-    
-    try {
-      const newSongMeta = {
-        id: 'custom-' + Date.now(),
-        title: songTitle || 'Untitled Song',
-        artist: artistName || 'Unknown Artist',
-        isCustom: true
-      };
-
-      try {
-        await safeSaveSong(newSongMeta, pendingFile);
-      } catch (err) {
-        alert("Storage failed. Storage quota full or private browsing active.");
-        setIsSavingSong(false);
-        return;
-      }
-      
-      const objectUrl = URL.createObjectURL(pendingFile);
-      const newSongWithUrl = { ...newSongMeta, url: objectUrl, file: pendingFile };
-
-      setCustomSongs(prev => [newSongWithUrl, ...(Array.isArray(prev) ? prev : [])]);
-
-      setIsMusicReset(false);
-      try { localStorage.setItem('capy-music-reset', 'false'); } catch (e) {}
-
-      if (typeof handleAudioUpload === 'function') {
-        handleAudioUpload({ presetUrl: objectUrl });
-      }
-
-      setUploadModalOpen(false);
-      setPendingFile(null);
-    } finally {
-      setIsSavingSong(false);
-    }
-  };
-
-  const deleteCustomSong = async (id, e) => {
-    if (e) {
-      e.preventDefault();
-      e.stopPropagation();
-    }
-
-    const safeList = Array.isArray(customSongs) ? customSongs : [];
-    const songToDelete = safeList.find(s => s.id === id);
-    if (songToDelete && songToDelete.url && songToDelete.url.startsWith('blob:')) {
-      URL.revokeObjectURL(songToDelete.url);
-    }
-
-    await safeDeleteSong(id);
-    setCustomSongs(prev => (Array.isArray(prev) ? prev.filter(song => song.id !== id) : []));
-  };
-
-  const safeCustomSongs = Array.isArray(customSongs) ? customSongs : [];
-  const safeTracklist = Array.isArray(tracklist) ? tracklist : [];
-  const fullTracklist = [...safeCustomSongs, ...safeTracklist];
 
   const modalBg = isLightMode ? "bg-white border-zinc-200 text-zinc-900" : "bg-zinc-900 border-white/10 text-white";
   const sectionBg = isLightMode ? "bg-zinc-100 border-zinc-200" : "bg-white/5 border-white/5";
@@ -1499,7 +1352,7 @@ function SettingsModalContent({
               <Search className={`absolute left-3 top-3 w-4 h-4 ${isLightMode ? 'text-zinc-400' : 'text-zinc-500'}`} />
               <input
                 type="text"
-                placeholder="Type to search settings (e.g., fps, ping, cards, data, theme, audio, intro)..."
+                placeholder="Type to search settings (e.g., fps, ping, cards, data, theme, background, intro)..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className={`w-full pl-9 pr-4 py-2.5 ${inputBg} border rounded-xl text-xs outline-none font-medium transition-all focus:border-[var(--theme)] focus:ring-1 focus:ring-[var(--theme)]`}
@@ -1955,8 +1808,8 @@ function SettingsModalContent({
                     </div>
                     <p className={`text-[8px] uppercase font-bold leading-tight tracking-tighter ${isLightMode ? 'text-yellow-900' : 'text-yellow-300'}`}>
                       {performanceMode 
-                        ? "Music and heavy effects disabled to maximize CPU/RAM speed."
-                        : "Standard mode active. Music and visuals are enabled."}
+                        ? "Heavy background and visual effects disabled to maximize CPU/RAM speed."
+                        : "Standard mode active. Background and visuals are enabled."}
                     </p>
                   </div>
 
@@ -1986,11 +1839,11 @@ function SettingsModalContent({
                 </section>
               )}
 
-              {/* MEDIA UPLOADS */}
-              {matchesSearch(['media', 'background', 'audio', 'mp3', 'upload', 'image', 'video', 'music']) && (
+              {/* CUSTOM BACKGROUND UPLOADS */}
+              {matchesSearch(['media', 'background', 'bg', 'upload', 'image', 'gif', 'video', 'opacity']) && (
                 <section className={`space-y-4 ${sectionBg} p-4 rounded-2xl border transition-all`}>
                   <label className={`text-[10px] uppercase font-black tracking-widest flex items-center gap-2 ${isLightMode ? 'text-zinc-700' : 'text-zinc-300'}`}>
-                    <ImageIcon className="w-3 h-3 text-[var(--theme)]" /> Custom Media
+                    <ImageIcon className="w-3 h-3 text-[var(--theme)]" /> Custom Background
                   </label>
                   <div className="grid grid-cols-2 gap-2">
                     <label className={`p-3 ${inputBg} border rounded-xl text-[9px] font-black uppercase text-center cursor-pointer hover:border-[var(--theme)] transition-colors`}>
@@ -2003,80 +1856,17 @@ function SettingsModalContent({
                         className="hidden" 
                       />
                     </label>
-                    <label className={`p-3 ${inputBg} border rounded-xl text-[9px] font-black uppercase text-center cursor-pointer hover:border-[var(--theme)] transition-colors`}>
-                      <Music className="w-3 h-3 mx-auto mb-1 text-[var(--theme)]" />
-                      Upload MP3
-                      <input type="file" accept="audio/mp3,audio/*" onChange={handleCustomAudioSelect} className="hidden" />
-                    </label>
-                    
                     <button 
                       type="button"
                       onClick={() => {
                         setHasBackground(false);
                         if (typeof handleResetBackground === 'function') handleResetBackground();
                       }}
-                      className={`p-2 border rounded-xl text-[9px] font-black uppercase flex items-center justify-center gap-2 transition-colors outline-none focus:ring-1 focus:ring-red-400 ${isLightMode ? 'bg-red-50 border-red-100 text-red-600 hover:bg-red-100' : 'bg-red-500/20 border-red-500/30 text-red-400 hover:bg-red-500/30'}`}
+                      className={`p-3 border rounded-xl text-[9px] font-black uppercase flex flex-col items-center justify-center gap-1 transition-colors outline-none focus:ring-1 focus:ring-red-400 ${isLightMode ? 'bg-red-50 border-red-100 text-red-600 hover:bg-red-100' : 'bg-red-500/20 border-red-500/30 text-red-400 hover:bg-red-500/30'}`}
                     >
                       <RotateCcw className="w-3 h-3" /> Reset BG
                     </button>
-                    <button 
-                      type="button"
-                      onClick={() => {
-                        setIsMusicReset(true);
-                        try { localStorage.setItem('capy-music-reset', 'true'); } catch (e) {}
-                        if (typeof handleAudioUpload === 'function') {
-                          handleAudioUpload({ presetUrl: '' });
-                        }
-                        if (typeof handleResetMusic === 'function') {
-                          handleResetMusic();
-                        }
-                        if (isPlaying !== false && typeof onTogglePlay === 'function') {
-                          onTogglePlay();
-                        }
-                      }}
-                      className={`p-2 border rounded-xl text-[9px] font-black uppercase flex items-center justify-center gap-2 transition-colors outline-none focus:ring-1 focus:ring-red-400 ${isLightMode ? 'bg-red-50 border-red-100 text-red-600 hover:bg-red-100' : 'bg-red-500/20 border-red-500/30 text-red-400 hover:bg-red-500/30'}`}
-                    >
-                      <RotateCcw className="w-3 h-3" /> Reset Music
-                    </button>
                   </div>
-
-                  {effectiveBgMusic && (
-                    <div className={`pt-2 border-t ${isLightMode ? 'border-zinc-200' : 'border-white/5'} space-y-3 ${performanceMode ? 'opacity-50 pointer-events-none' : ''}`}>
-                      <div className="flex items-center justify-between">
-                        <label className={`text-[9px] uppercase font-black flex items-center gap-2 ${isLightMode ? 'text-zinc-700' : 'text-zinc-300'}`}>
-                          <Volume2 className="w-3 h-3 text-[var(--theme)]" /> Music Controls
-                        </label>
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            disabled={performanceMode}
-                            onClick={(e) => {
-                              e.preventDefault();
-                              e.stopPropagation();
-                              if (typeof onTogglePlay === 'function') onTogglePlay();
-                            }}
-                            className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-[9px] font-black uppercase transition-all cursor-pointer z-10 outline-none focus:ring-1 focus:ring-[var(--theme)] ${
-                              isLightMode 
-                                ? 'bg-zinc-200 text-zinc-900 hover:bg-zinc-300' 
-                                : 'bg-white/10 text-zinc-200 hover:bg-white/20'
-                            }`}
-                          >
-                            {isPlaying !== false ? <Pause className="w-3 h-3 text-[var(--theme)]" /> : <Play className="w-3 h-3 text-[var(--theme)]" />}
-                            {isPlaying !== false ? 'Pause' : 'Play'}
-                          </button>
-                          <span className="text-[10px] font-mono text-[var(--theme)]">{Math.round((volume ?? 1) * 100)}%</span>
-                        </div>
-                      </div>
-                      <input 
-                        type="range" 
-                        min="0" max="1" step="0.01"
-                        value={volume ?? 1} 
-                        disabled={performanceMode}
-                        onChange={(e) => typeof setVolume === 'function' && setVolume(parseFloat(e.target.value))}
-                        className={`w-full h-1.5 ${isLightMode ? 'bg-zinc-200' : 'bg-white/20'} rounded-lg appearance-none cursor-pointer accent-[var(--theme)]`}
-                      />
-                    </div>
-                  )}
 
                   {hasBackground && !performanceMode && (
                     <div className={`pt-2 border-t ${isLightMode ? 'border-zinc-200' : 'border-white/5'} space-y-3`}>
@@ -2095,70 +1885,6 @@ function SettingsModalContent({
                       />
                     </div>
                   )}
-                </section>
-              )}
-
-              {/* MUSIC LIBRARY */}
-              {matchesSearch(['library', 'music', 'songs', 'tracks', 'playlist']) && (
-                <section className={`space-y-4 p-4 rounded-2xl border transition-all ${isLightMode ? 'bg-zinc-50 border-zinc-200' : 'bg-[var(--theme)]/5 border-[var(--theme)]/10'} ${performanceMode ? 'opacity-50 pointer-events-none' : ''}`}>
-                  <label className={`text-[10px] uppercase font-black tracking-widest flex items-center gap-2 ${isLightMode ? 'text-zinc-700' : 'text-[var(--theme)]'}`}>
-                    <Music className="w-3 h-3" /> Music Library
-                  </label>
-                  <div className="grid grid-cols-1 gap-2 max-h-48 overflow-y-auto custom-scrollbar pr-1">
-                    {fullTracklist.map((song, index) => (
-                      <div
-                        key={song.id || index}
-                        onClick={(e) => {
-                          if (performanceMode) return;
-                          e.preventDefault();
-                          e.stopPropagation();
-                          setIsMusicReset(false);
-                          try { localStorage.setItem('capy-music-reset', 'false'); } catch (err) {}
-                          if (typeof handleAudioUpload === 'function') {
-                            handleAudioUpload({ presetUrl: song.url });
-                          }
-                        }}
-                        className={`p-3 border rounded-xl text-left flex items-center justify-between cursor-pointer transition-all ${isLightMode ? 'bg-white border-zinc-200 hover:border-[var(--theme)]' : 'bg-zinc-800/50 border-white/5 hover:border-[var(--theme)]/50'}`}
-                      >
-                        <div className="flex items-center gap-3 truncate mr-2">
-                          <div className="w-1.5 h-1.5 rounded-full bg-[var(--theme)] flex-shrink-0" />
-                          <div className="flex flex-col truncate">
-                            <div className="flex items-center gap-2">
-                              <span className={`text-[11px] font-bold truncate ${isLightMode ? 'text-zinc-900' : 'text-zinc-100'}`}>
-                                {song.title || 'Untitled Track'}
-                              </span>
-                              {song.isCustom && (
-                                <span className="text-[8px] font-black bg-[var(--theme)]/20 text-[var(--theme)] px-1.5 py-0.5 rounded uppercase flex-shrink-0">
-                                  Uploaded
-                                </span>
-                              )}
-                            </div>
-                            <span className={`text-[9px] font-medium uppercase tracking-tight truncate ${isLightMode ? 'text-zinc-600' : 'text-zinc-300'}`}>
-                              {song.artist || "Unknown Artist"}
-                            </span>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center gap-2 flex-shrink-0">
-                          {song.isClean && !song.isCustom && (
-                            <span className={`text-[8px] font-black px-1.5 py-0.5 rounded uppercase ${isLightMode ? 'bg-zinc-100 text-zinc-700' : 'bg-zinc-700 text-zinc-200'}`}>
-                              Clean
-                            </span>
-                          )}
-                          {song.isCustom && (
-                            <button 
-                              type="button"
-                              onClick={(e) => deleteCustomSong(song.id, e)}
-                              className="px-2 py-1 bg-red-500/10 text-red-400 hover:bg-red-500 hover:text-white rounded-lg text-[9px] font-black uppercase flex items-center gap-1 transition-colors outline-none focus:ring-1 focus:ring-red-400"
-                              title="Delete custom song track"
-                            >
-                              <Trash2 className="w-3 h-3" /> Delete
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
                 </section>
               )}
 
@@ -2665,62 +2391,6 @@ function SettingsModalContent({
             </div>
           </div>
         </div>
-
-        {uploadModalOpen && (
-          <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-[110] p-4">
-            <div className={`${modalBg} border p-6 rounded-3xl max-w-sm w-full shadow-2xl space-y-4`}>
-              <h3 className="text-lg font-bold">Edit Uploaded Song</h3>
-              <p className="text-[10px] text-zinc-400">Customize the details for your uploaded MP3 track before adding it to the library.</p>
-              
-              <div className="space-y-3">
-                <div>
-                  <label className="text-[9px] text-zinc-400 uppercase font-black block mb-1">Song Name</label>
-                  <input 
-                    type="text" 
-                    value={songTitle} 
-                    onChange={(e) => setSongTitle(e.target.value.slice(0, 50))}
-                    className={`w-full ${inputBg} border rounded-xl p-3 text-xs outline-none font-bold`}
-                  />
-                </div>
-
-                <div>
-                  <label className="text-[9px] text-zinc-400 uppercase font-black block mb-1">Artist Name</label>
-                  <input 
-                    type="text" 
-                    placeholder="e.g. Green Day" 
-                    value={artistName} 
-                    onChange={(e) => setArtistName(e.target.value.slice(0, 50))}
-                    className={`w-full ${inputBg} border rounded-xl p-3 text-xs outline-none font-bold`}
-                  />
-                </div>
-
-                <div className="flex justify-end gap-2 pt-2">
-                  <button 
-                    type="button"
-                    onClick={() => setUploadModalOpen(false)} 
-                    className="px-4 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-[10px] font-black uppercase transition-colors outline-none focus:ring-1 focus:ring-zinc-400"
-                  >
-                    Cancel
-                  </button>
-                  <button 
-                    type="button"
-                    onClick={saveCustomSong} 
-                    aria-busy={isSavingSong}
-                    className="px-5 py-2.5 rounded-xl bg-[var(--theme)] text-black text-[10px] font-black uppercase hover:opacity-90 shadow-md transition-opacity flex items-center gap-2 outline-none focus:ring-2 focus:ring-offset-1 focus:ring-[var(--theme)]"
-                  >
-                    {isSavingSong ? (
-                      <>
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" /> Saving...
-                      </>
-                    ) : (
-                      "Save to Library"
-                    )}
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
       </div>
 
       {cropperOpen && imageToCrop && (
