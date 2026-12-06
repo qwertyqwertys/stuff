@@ -2341,7 +2341,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
                     required
                     value={newTitle}
                     onChange={(e) => setNewTitle(e.target.value)}
-                    placeholder="e.g. Sunday Drive"
+                    placeholder="e.g. Back in Blood"
                     className={`w-full px-3 py-2 rounded-xl border text-xs outline-none ${
                       isLightMode ? 'bg-white border-zinc-300' : 'bg-white/5 border-white/10'
                     }`}
@@ -2356,7 +2356,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
                     type="text"
                     value={newArtist}
                     onChange={(e) => setNewArtist(e.target.value)}
-                    placeholder="e.g. Capybara Sessions"
+                    placeholder="e.g. Pooh Shiesty, Lil Durk"
                     className={`w-full px-3 py-2 rounded-xl border text-xs outline-none ${
                       isLightMode ? 'bg-white border-zinc-300' : 'bg-white/5 border-white/10'
                     }`}
