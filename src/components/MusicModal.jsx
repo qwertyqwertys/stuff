@@ -2007,7 +2007,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
             </div>
             <div>
               <h2 className="text-sm font-black tracking-tight">Capyify</h2>
-              <p className="text-[10px] opacity-60">Albums, Playlists & Ad-free</p>
+              <p className="text-[10px] opacity-60">Albums, Songs & Ad-free</p>
             </div>
           </div>
 
