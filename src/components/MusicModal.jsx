@@ -183,13 +183,6 @@ const DEFAULT_ALBUMS = [
     coverUrl: 'https://external-content.duckduckgo.com/iu/?u=https%3A%2F%2Fupload.wikimedia.org%2Fwikipedia%2Fcommons%2F9%2F92%2FACDC_Back_in_Black.png&f=1&nofb=1&ipt=a3387b1026ff2015988b5c98ec700909bf911f87e7cec217735f66e20800dfd1&ipo=images',
   },
   {
-    id: 'crazy-train',
-    title: 'Crazy Train',
-    artist: 'Ozzy Osbourne',
-    year: '1980',
-    coverUrl: 'https://external-content.duckduckgo.com/iu/?u=https%3A%2F%2Fupload.wikimedia.org%2Fwikipedia%2Fvi%2F2%2F23%2FBlizzard_of_ozz.jpg&f=1&nofb=1&ipt=aa93542524fa34843be4af3502f4028b8e1f732754c9341f9652ae76a226ff41&ipo=images',
-  },
-  {
     id: 'dookie',
     title: 'Dookie',
     artist: 'Green Day',
@@ -298,16 +291,6 @@ const DEFAULT_TRACKS = [
     duration: '4:15',
     coverUrl: '',
     url: '/music/rock-and-roll-aint-noise-pollution.mp3'
-  },
-  {
-    id: 'track-11',
-    title: 'Crazy Train',
-    artist: 'Ozzy Osbourne',
-    albumId: 'crazy-train',
-    albumTitle: 'Crazy Train',
-    duration: '4:56',
-    coverUrl: '',
-    url: '/music/crazy-train.mp3'
   },
   {
     id: 'track-12',
