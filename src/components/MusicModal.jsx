@@ -41,6 +41,19 @@ function readOwnerId(item) {
   return (item?.ownerId || item?.owner_id || '').trim();
 }
 
+function parseUploadTimestamp(track) {
+  const raw = track?.uploadedAt ?? track?.uploaded_at ?? track?.createdAt ?? track?.created_at;
+  if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
+  if (typeof raw === 'string' && raw.trim()) {
+    const asNum = Number(raw);
+    if (Number.isFinite(asNum)) return asNum;
+    const parsedDate = Date.parse(raw);
+    if (Number.isFinite(parsedDate)) return parsedDate;
+  }
+  const idMatch = String(track?.id || '').match(/(\d{10,})/);
+  return idMatch ? Number(idMatch[1]) : 0;
+}
+
 function inspectSpotifyUrl(rawUrl) {
   const trimmed = (rawUrl || '').trim();
   if (!trimmed) return { isSpotify: false, kind: '', id: '' };
@@ -531,6 +544,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
   const hydrateTrack = (track) => ({
     ...track,
     ownerId: readOwnerId(track),
+    uploadedAt: parseUploadTimestamp(track),
     coverUrl: resolveMediaRef(track.coverRef || track.coverUrl),
     url: resolveMediaRef(track.audioRef || track.url)
   });
@@ -557,17 +571,26 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
     const map = new Map();
     for (const t of sharedTracks) {
       if (deletedTrackIds.has(t.id)) continue;
-      map.set(t.id, { ...t, ownerId: readOwnerId(t) });
+      map.set(t.id, { ...t, ownerId: readOwnerId(t), uploadedAt: parseUploadTimestamp(t) });
     }
     for (const t of hydratedCustomTracks) {
       if (deletedTrackIds.has(t.id)) continue;
       if (!map.has(t.id)) {
         map.set(t.id, t);
-      } else if (t.ownerId && !readOwnerId(map.get(t.id))) {
-        map.set(t.id, { ...map.get(t.id), ownerId: t.ownerId });
+      } else {
+        const existing = map.get(t.id);
+        map.set(t.id, {
+          ...existing,
+          ownerId: existing.ownerId || t.ownerId,
+          uploadedAt: existing.uploadedAt || t.uploadedAt
+        });
       }
     }
-    return Array.from(map.values());
+    return Array.from(map.values()).sort((a, b) => {
+      const diff = parseUploadTimestamp(a) - parseUploadTimestamp(b);
+      if (diff !== 0) return diff;
+      return String(a.id).localeCompare(String(b.id));
+    });
   })();
 
   const allAlbums = [...DEFAULT_ALBUMS, ...mergedRemoteAlbums];
@@ -801,7 +824,8 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
             }
 
             if (Array.isArray(legacyTracks) && legacyTracks.length > 0) {
-              for (const track of legacyTracks) {
+              for (let i = 0; i < legacyTracks.length; i += 1) {
+                const track = legacyTracks[i];
                 let audioRefVal = track.url || '';
                 let coverRefVal = track.coverUrl || '';
                 if (typeof audioRefVal === 'string' && audioRefVal.startsWith('data:')) {
@@ -823,6 +847,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
                 const cleanTrack = {
                   ...track,
                   ownerId: readOwnerId(track) || ownerId,
+                  uploadedAt: parseUploadTimestamp(track) || (Date.now() + i),
                   audioRef: audioRefVal,
                   coverRef: coverRefVal,
                   url: audioRefVal.startsWith('idb-blob:') ? '' : audioRefVal,
@@ -860,10 +885,15 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
         });
         objectUrlMapRef.current = nextUrlMap;
 
+        const normalizedTracks = storedTracks.map((t, idx) => ({
+          ...t,
+          uploadedAt: parseUploadTimestamp(t) || (idx + 1)
+        }));
+
         setBlobMap(nextBlobMap);
         setObjectUrlMap(nextUrlMap);
         setCustomAlbums(storedAlbums);
-        setCustomTracks(storedTracks);
+        setCustomTracks(normalizedTracks);
       } catch {
         if (active) {
           setUploadNotice('Could not open IndexedDB storage — uploaded files will stay in this session.');
@@ -1582,8 +1612,10 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
       targetAlbumTitle = albumObj.title;
     }
 
-    const trackId = editingTrackId || `custom-${Date.now()}`;
+    const nowTs = Date.now();
+    const trackId = editingTrackId || `custom-${nowTs}`;
     const recordOwnerId = readOwnerId(existingTrack) || ownerId;
+    const uploadedAt = existingTrack ? parseUploadTimestamp(existingTrack) : nowTs;
 
     if (createdAlbumForD1) {
       try {
@@ -1599,6 +1631,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
         const trackRes = await mutateD1('/api/music/tracks', 'PUT', {
           id: trackId,
           ownerId: recordOwnerId,
+          uploadedAt,
           title: newTitle.trim(),
           artist: trimmedArtist,
           albumId: targetAlbumId,
@@ -1625,13 +1658,14 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
         coverUrl: finalCoverRef ? '' : finalCoverUrl,
       };
       await idbPut(STORE_ALBUMS, newAlbumRecord);
-      nextAlbumsState = [newAlbumRecord, ...customAlbums];
+      nextAlbumsState = [...customAlbums, newAlbumRecord];
       setCustomAlbums(nextAlbumsState);
     }
 
     const trackRecord = {
       id: trackId,
       ownerId: recordOwnerId,
+      uploadedAt,
       title: newTitle.trim(),
       artist: trimmedArtist,
       albumId: targetAlbumId,
@@ -1652,7 +1686,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
     });
     const nextTracksState = customTracks.some(t => t.id === trackId)
       ? customTracks.map(t => (t.id === trackId ? trackRecord : t))
-      : [trackRecord, ...customTracks];
+      : [...customTracks, trackRecord];
     setCustomTracks(nextTracksState);
     clearBrokenKey(`track-${trackId}`);
 
