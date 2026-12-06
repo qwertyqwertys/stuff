@@ -540,7 +540,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
     };
   }, [fetchedTrackMedia, resolveMediaRef]);
 
-  const { allAlbums, allTracks, standaloneSongs } = useMemo(() => {
+  const { allAlbums, allTracks, standaloneSongs, featuredEntries } = useMemo(() => {
     const hydratedCustomAlbums = customAlbums.map(hydrateAlbum);
     const hydratedCustomTracks = customTracks.map(hydrateTrack);
 
@@ -593,10 +593,24 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
       t => !t.albumId || t.albumId === SINGLE_ALBUM_ID || !albumIdSet.has(t.albumId)
     );
 
+    const entries = [
+      ...combinedAlbums.map(album => ({
+        kind: 'album',
+        id: `album-${album.id}`,
+        album
+      })),
+      ...standalones.map(song => ({
+        kind: 'song',
+        id: `song-${song.id}`,
+        song
+      }))
+    ];
+
     return {
       allAlbums: combinedAlbums,
       allTracks: combinedTracks,
-      standaloneSongs: standalones
+      standaloneSongs: standalones,
+      featuredEntries: entries
     };
   }, [customAlbums, customTracks, sharedAlbums, sharedTracks, deletedTrackIds, hydrateAlbum, hydrateTrack]);
 
@@ -2520,49 +2534,105 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
                   <section>
                     <h3 className="text-base font-black mb-3">Featured Albums & Songs</h3>
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                      {allAlbums.map(album => {
-                        const allowManageAlbum = canManageItem(album, 'album');
+                      {featuredEntries.map(entry => {
+                        if (entry.kind === 'album') {
+                          const { album } = entry;
+                          const allowManageAlbum = canManageItem(album, 'album');
+                          return (
+                            <div
+                              key={entry.id}
+                              onClick={() => {
+                                setSelectedAlbumId(album.id);
+                                setViewMode('album');
+                              }}
+                              className={`group text-left p-3.5 rounded-2xl border transition-colors cursor-pointer ${
+                                isLightMode ? 'bg-white border-zinc-200 hover:bg-zinc-50' : 'bg-[#181818] border-white/10 hover:bg-[#222222]'
+                              }`}
+                            >
+                              <ArtworkBox
+                                imageUrl={album.coverUrl}
+                                alt={`${album.title} cover`}
+                                badgeText={album.year}
+                                className="w-full aspect-square rounded-xl mb-3"
+                                isBroken={Boolean(brokenImages[`album-${album.id}`])}
+                                onMarkBroken={markImageBroken}
+                                fallbackKey={`album-${album.id}`}
+                              />
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="min-w-0">
+                                  <div className="font-bold text-sm truncate">{album.title}</div>
+                                  <div className="text-xs opacity-60 truncate">{album.artist}</div>
+                                </div>
+                                {allowManageAlbum && (
+                                  <div className="flex items-center gap-1 shrink-0" onClick={e => e.stopPropagation()}>
+                                    <button
+                                      type="button"
+                                      onClick={() => openEditAlbumView(album)}
+                                      className="px-2 py-1 rounded-lg text-[10px] font-bold border border-white/15 hover:bg-white/10 flex items-center gap-1"
+                                      aria-label={`Edit ${album.title} album`}
+                                    >
+                                      <Pencil className="w-3 h-3" />
+                                      Edit
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleDeleteAlbum(album.id)}
+                                      className="px-2 py-1 rounded-lg text-[10px] font-bold border border-red-400/30 text-red-400 hover:bg-red-500/15 flex items-center gap-1"
+                                      aria-label={`Delete ${album.title} album`}
+                                    >
+                                      <Trash2 className="w-3 h-3" />
+                                      Delete
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        }
+
+                        const { song } = entry;
+                        const isCurrent = currentTrack?.id === song.id;
+                        const allowManageSong = canManageItem(song, 'track');
+                        const songArt = getTrackArtwork(song);
                         return (
                           <div
-                            key={album.id}
-                            onClick={() => {
-                              setSelectedAlbumId(album.id);
-                              setViewMode('album');
-                            }}
+                            key={entry.id}
+                            onClick={() => playTrack(song)}
+                            style={isCurrent ? { borderColor: ACCENT_HEX } : undefined}
                             className={`group text-left p-3.5 rounded-2xl border transition-colors cursor-pointer ${
                               isLightMode ? 'bg-white border-zinc-200 hover:bg-zinc-50' : 'bg-[#181818] border-white/10 hover:bg-[#222222]'
                             }`}
                           >
                             <ArtworkBox
-                              imageUrl={album.coverUrl}
-                              alt={`${album.title} cover`}
-                              badgeText={album.year}
+                              imageUrl={songArt.imageUrl}
+                              alt={`${song.title} cover`}
+                              badgeText={isCurrent && isPlaying ? 'Playing' : 'Song'}
                               className="w-full aspect-square rounded-xl mb-3"
-                              isBroken={Boolean(brokenImages[`album-${album.id}`])}
+                              isBroken={Boolean(brokenImages[songArt.artKey])}
                               onMarkBroken={markImageBroken}
-                              fallbackKey={`album-${album.id}`}
+                              fallbackKey={songArt.artKey}
                             />
                             <div className="flex items-start justify-between gap-2">
                               <div className="min-w-0">
-                                <div className="font-bold text-sm truncate">{album.title}</div>
-                                <div className="text-xs opacity-60 truncate">{album.artist}</div>
+                                <div className="font-bold text-sm truncate">{song.title}</div>
+                                <div className="text-xs opacity-60 truncate">{song.artist}</div>
                               </div>
-                              {allowManageAlbum && (
+                              {allowManageSong && (
                                 <div className="flex items-center gap-1 shrink-0" onClick={e => e.stopPropagation()}>
                                   <button
                                     type="button"
-                                    onClick={() => openEditAlbumView(album)}
+                                    onClick={() => openEditTrackView(song)}
                                     className="px-2 py-1 rounded-lg text-[10px] font-bold border border-white/15 hover:bg-white/10 flex items-center gap-1"
-                                    aria-label={`Edit ${album.title} album`}
+                                    aria-label={`Edit ${song.title}`}
                                   >
                                     <Pencil className="w-3 h-3" />
                                     Edit
                                   </button>
                                   <button
                                     type="button"
-                                    onClick={() => handleDeleteAlbum(album.id)}
+                                    onClick={() => handleDeleteTrack(song.id)}
                                     className="px-2 py-1 rounded-lg text-[10px] font-bold border border-red-400/30 text-red-400 hover:bg-red-500/15 flex items-center gap-1"
-                                    aria-label={`Delete ${album.title} album`}
+                                    aria-label={`Delete ${song.title}`}
                                   >
                                     <Trash2 className="w-3 h-3" />
                                     Delete
