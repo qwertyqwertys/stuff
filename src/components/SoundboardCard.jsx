@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { createClient } from '@supabase/supabase-js';
-import { Volume2, X, Upload, Trash2, Play, Pause, Loader2, Pencil, Check, Zap, Square } from 'lucide-react';
+import { Volume2, X, Upload, Trash2, Play, Pause, Loader2, Pencil, Check, Zap, Square, Library, Type, } from 'lucide-react';
 
 // Initialize Supabase client
 const supabaseUrl = 'https://nilgxfmcwljqhawdrsot.supabase.co';
@@ -10,6 +10,79 @@ const supabase = createClient(supabaseUrl, supabaseKey);
 const DISCLAIMER_STORAGE_KEY = 'hide_connie_disclaimer';
 const SOUNDBOARD_BOOST_STORAGE_KEY = 'capy-soundboard-boost';
 const SETTINGS_UPDATED_EVENT = 'capy-settings-updated';
+
+const BUTTON_PALETTES = [
+  {
+    top: 'bg-yellow-400 border-yellow-200 group-hover:bg-yellow-300',
+    pressed: 'bg-yellow-500',
+    wall: 'bg-amber-600 border-amber-800',
+    glow: 'border-yellow-400/50 bg-yellow-500/5 shadow-[0_0_18px_rgba(250,204,21,0.16)]',
+    icon: 'text-zinc-950 fill-zinc-950',
+  },
+  {
+    top: 'bg-orange-500 border-orange-300 group-hover:bg-orange-400',
+    pressed: 'bg-orange-600',
+    wall: 'bg-orange-800 border-orange-950',
+    glow: 'border-orange-500/50 bg-orange-500/5 shadow-[0_0_18px_rgba(249,115,22,0.16)]',
+    icon: 'text-white fill-white',
+  },
+  {
+    top: 'bg-blue-600 border-blue-400 group-hover:bg-blue-500',
+    pressed: 'bg-blue-700',
+    wall: 'bg-blue-900 border-blue-950',
+    glow: 'border-blue-500/50 bg-blue-500/5 shadow-[0_0_18px_rgba(37,99,235,0.18)]',
+    icon: 'text-white fill-white',
+  },
+  {
+    top: 'bg-red-600 border-red-400 group-hover:bg-red-500',
+    pressed: 'bg-red-700',
+    wall: 'bg-red-900 border-red-950',
+    glow: 'border-red-500/50 bg-red-500/5 shadow-[0_0_18px_rgba(220,38,38,0.18)]',
+    icon: 'text-white fill-white',
+  },
+  {
+    top: 'bg-green-700 border-green-500 group-hover:bg-green-600',
+    pressed: 'bg-green-800',
+    wall: 'bg-green-950 border-black',
+    glow: 'border-green-500/50 bg-green-500/5 shadow-[0_0_18px_rgba(21,128,61,0.18)]',
+    icon: 'text-white fill-white',
+  },
+  {
+    top: 'bg-lime-500 border-lime-300 group-hover:bg-lime-400',
+    pressed: 'bg-lime-600',
+    wall: 'bg-lime-800 border-lime-950',
+    glow: 'border-lime-400/50 bg-lime-500/5 shadow-[0_0_18px_rgba(132,204,22,0.16)]',
+    icon: 'text-zinc-950 fill-zinc-950',
+  },
+  {
+    top: 'bg-sky-400 border-sky-200 group-hover:bg-sky-300',
+    pressed: 'bg-sky-500',
+    wall: 'bg-sky-700 border-sky-950',
+    glow: 'border-sky-400/50 bg-sky-500/5 shadow-[0_0_18px_rgba(56,189,248,0.16)]',
+    icon: 'text-zinc-950 fill-zinc-950',
+  },
+  {
+    top: 'bg-purple-600 border-purple-400 group-hover:bg-purple-500',
+    pressed: 'bg-purple-700',
+    wall: 'bg-purple-900 border-purple-950',
+    glow: 'border-purple-500/50 bg-purple-500/5 shadow-[0_0_18px_rgba(147,51,234,0.18)]',
+    icon: 'text-white fill-white',
+  },
+  {
+    top: 'bg-emerald-500 border-emerald-300 group-hover:bg-emerald-400',
+    pressed: 'bg-emerald-600',
+    wall: 'bg-emerald-800 border-emerald-950',
+    glow: 'border-emerald-400/50 bg-emerald-500/5 shadow-[0_0_18px_rgba(16,185,129,0.16)]',
+    icon: 'text-zinc-950 fill-zinc-950',
+  },
+  {
+    top: 'bg-amber-100 border-white group-hover:bg-amber-50',
+    pressed: 'bg-amber-200',
+    wall: 'bg-stone-400 border-stone-600',
+    glow: 'border-amber-200/60 bg-amber-100/5 shadow-[0_0_18px_rgba(254,243,199,0.16)]',
+    icon: 'text-zinc-900 fill-zinc-900',
+  },
+];
 
 const readSoundboardBoost = () => {
   try {
@@ -496,7 +569,7 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
       if (dbError) throw dbError;
 
       // 3. Remove ID from local storage tracking
-      const updatedUploads = myUploads.filter(id => id !== sound.id);
+      const updatedUploads = myUploads.filter((id) => id !== sound.id);
       setMyUploads(updatedUploads);
       localStorage.setItem('my_soundboard_uploads', JSON.stringify(updatedUploads));
 
@@ -509,12 +582,35 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
   };
 
   return (
-    <div className={`w-full max-w-xl p-6 rounded-3xl border shadow-2xl backdrop-blur-xl flex flex-col max-h-[85vh] ${isLightMode ? 'bg-white/95 border-zinc-200 text-zinc-900' : 'bg-zinc-900/95 border-white/10 text-zinc-100'}`}>
+    <div
+      className={`w-full max-w-4xl p-6 rounded-3xl border shadow-2xl backdrop-blur-xl flex flex-col max-h-[88vh] ${
+        isLightMode
+          ? 'bg-white/95 border-zinc-200 text-zinc-900'
+          : 'bg-[#121320]/95 border-indigo-400/15 text-zinc-100'
+      }`}
+    >
       {/* Header */}
-      <div className="flex items-center justify-between pb-4 mb-4 border-b border-white/10">
-        <div className="flex items-center gap-2">
-          <Volume2 className="w-5 h-5 text-[var(--theme)]" />
-          <h2 className="text-lg font-black tracking-tight">Community Soundboard</h2>
+      <div
+        className={`flex items-center justify-between pb-4 mb-4 border-b ${
+          isLightMode ? 'border-zinc-200' : 'border-white/10'
+        }`}
+      >
+        <div className="flex items-center gap-2.5">
+          <div className="p-2 rounded-xl bg-purple-500/15 border border-purple-400/25">
+            <Volume2 className="w-5 h-5 text-purple-400" />
+          </div>
+          <h2 className="text-lg sm:text-xl font-black uppercase tracking-wide">
+            Community Soundboard
+          </h2>
+          <span
+            className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider border ${
+              isLightMode
+                ? 'bg-purple-100 text-purple-700 border-purple-200'
+                : 'bg-purple-500/15 text-purple-300 border-purple-400/25'
+            }`}
+          >
+            v2.0
+          </span>
         </div>
         {onClose && (
           <button
@@ -522,7 +618,12 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
               stopTtsSpeech();
               onClose();
             }}
-            className="p-2 rounded-full hover:bg-white/10 transition-colors"
+            className={`p-2 rounded-xl border transition-colors ${
+              isLightMode
+                ? 'hover:bg-zinc-100 border-zinc-200 text-zinc-700'
+                : 'hover:bg-white/10 border-white/10 text-zinc-300'
+            }`}
+            title="Close Soundboard"
           >
             <X className="w-5 h-5" />
           </button>
@@ -530,18 +631,25 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-2 mb-4">
+      <div
+        className={`flex flex-wrap gap-2 pb-4 mb-4 border-b ${
+          isLightMode ? 'border-zinc-200' : 'border-white/10'
+        }`}
+      >
         <button
           onClick={() => {
             stopTtsSpeech();
             setActiveTab('library');
           }}
-          className={`flex-1 py-2 rounded-xl text-xs font-black uppercase tracking-wider border transition-all ${
+          className={`px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider border flex items-center gap-2 transition-all ${
             activeTab === 'library'
-              ? 'bg-[var(--theme)] text-black border-[var(--theme)]'
-              : isLightMode ? 'bg-zinc-100 border-zinc-200 text-zinc-600' : 'bg-white/5 border-white/10 text-zinc-400'
+              ? 'bg-purple-600/25 text-purple-200 border-purple-400/50 shadow-[0_0_12px_rgba(147,51,234,0.2)]'
+              : isLightMode
+                ? 'bg-zinc-100 border-zinc-200 text-zinc-600 hover:bg-zinc-200/70'
+                : 'bg-white/[0.03] border-white/10 text-zinc-400 hover:text-zinc-200'
           }`}
         >
+          <Library className="w-3.5 h-3.5" />
           Library ({sounds.length})
         </button>
         <button
@@ -549,22 +657,28 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
             stopTtsSpeech();
             setActiveTab('upload');
           }}
-          className={`flex-1 py-2 rounded-xl text-xs font-black uppercase tracking-wider border transition-all ${
+          className={`px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider border flex items-center gap-2 transition-all ${
             activeTab === 'upload'
-              ? 'bg-[var(--theme)] text-black border-[var(--theme)]'
-              : isLightMode ? 'bg-zinc-100 border-zinc-200 text-zinc-600' : 'bg-white/5 border-white/10 text-zinc-400'
+              ? 'bg-purple-600/25 text-purple-200 border-purple-400/50 shadow-[0_0_12px_rgba(147,51,234,0.2)]'
+              : isLightMode
+                ? 'bg-zinc-100 border-zinc-200 text-zinc-600 hover:bg-zinc-200/70'
+                : 'bg-white/[0.03] border-white/10 text-zinc-400 hover:text-zinc-200'
           }`}
         >
+          <Upload className="w-3.5 h-3.5" />
           Upload Sound
         </button>
         <button
           onClick={() => setActiveTab('tts')}
-          className={`flex-1 py-2 rounded-xl text-xs font-black uppercase tracking-wider border transition-all ${
+          className={`px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider border flex items-center gap-2 transition-all ${
             activeTab === 'tts'
-              ? 'bg-[var(--theme)] text-black border-[var(--theme)]'
-              : isLightMode ? 'bg-zinc-100 border-zinc-200 text-zinc-600' : 'bg-white/5 border-white/10 text-zinc-400'
+              ? 'bg-purple-600/25 text-purple-200 border-purple-400/50 shadow-[0_0_12px_rgba(147,51,234,0.2)]'
+              : isLightMode
+                ? 'bg-zinc-100 border-zinc-200 text-zinc-600 hover:bg-zinc-200/70'
+                : 'bg-white/[0.03] border-white/10 text-zinc-400 hover:text-zinc-200'
           }`}
         >
+          <Type className="w-3.5 h-3.5" />
           Text-to-Speech
         </button>
       </div>
@@ -584,7 +698,7 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
       {/* Main Content Body */}
       <div className="flex-1 overflow-y-auto pr-1">
         {activeTab === 'tts' ? (
-          <div className="space-y-4">
+          <div className="space-y-4 max-w-2xl">
             <label className="block text-xs font-black uppercase tracking-wider opacity-70">
               Type Message to Speak
             </label>
@@ -630,29 +744,35 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
             </div>
           </div>
         ) : activeTab === 'upload' ? (
-          <form onSubmit={handleUpload} className="space-y-4">
+          <form onSubmit={handleUpload} className="space-y-4 max-w-xl">
             <div>
-              <label className="block text-xs font-black uppercase tracking-wider mb-2 opacity-70">Sound Name</label>
+              <label className="block text-xs font-black uppercase tracking-wider mb-2 opacity-70">
+                Sound Name
+              </label>
               <input
                 type="text"
                 placeholder="e.g. Epic Win, Airhorn..."
                 value={soundName}
                 onChange={(e) => setSoundName(e.target.value)}
                 className={`w-full p-3 rounded-xl border text-xs font-bold outline-none transition-all ${
-                  isLightMode 
-                    ? 'bg-zinc-100 border-zinc-200 focus:border-[var(--theme)] text-zinc-900' 
+                  isLightMode
+                    ? 'bg-zinc-100 border-zinc-200 focus:border-[var(--theme)] text-zinc-900'
                     : 'bg-white/5 border-white/10 focus:border-[var(--theme)] text-white'
                 }`}
               />
             </div>
             <div>
-              <label className="block text-xs font-black uppercase tracking-wider mb-2 opacity-70">Audio File (MP3)</label>
+              <label className="block text-xs font-black uppercase tracking-wider mb-2 opacity-70">
+                Audio File (MP3)
+              </label>
               <input
                 type="file"
                 accept="audio/mp3,audio/*"
                 onChange={(e) => setFile(e.target.files[0])}
                 className={`w-full p-3 rounded-xl border text-xs file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-black file:bg-[var(--theme)] file:text-black cursor-pointer ${
-                  isLightMode ? 'bg-zinc-100 border-zinc-200 text-zinc-700' : 'bg-white/5 border-white/10 text-zinc-300'
+                  isLightMode
+                    ? 'bg-zinc-100 border-zinc-200 text-zinc-700'
+                    : 'bg-white/5 border-white/10 text-zinc-300'
                 }`}
               />
             </div>
@@ -661,7 +781,11 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
               disabled={uploading}
               className="w-full py-3 rounded-xl bg-[var(--theme)] text-black font-black text-xs uppercase tracking-wider shadow-lg flex items-center justify-center gap-2 transition-transform active:scale-95 disabled:opacity-50"
             >
-              {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
+              {uploading ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Upload className="w-4 h-4" />
+              )}
               {uploading ? 'Uploading...' : 'Upload to Community'}
             </button>
           </form>
@@ -672,21 +796,22 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
                 No sounds available yet. Upload one using the upload tab!
               </div>
             ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                {sounds.map((sound) => {
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {sounds.map((sound, index) => {
                   const isOwner = myUploads.includes(sound.id);
                   const isThisSelected = currentSoundId === sound.id;
                   const isThisPlaying = isThisSelected && isPlaying;
+                  const palette = BUTTON_PALETTES[index % BUTTON_PALETTES.length];
 
                   return (
                     <div
                       key={sound.id}
-                      className={`p-3 rounded-2xl border flex flex-col justify-between items-center gap-2 transition-all ${
-                        isThisSelected 
-                          ? 'border-purple-500/50 bg-purple-500/5 shadow-[0_0_15px_rgba(147,51,234,0.15)]' 
-                          : isLightMode 
-                            ? 'bg-zinc-50 border-zinc-200 hover:bg-zinc-100' 
-                            : 'bg-white/5 border-white/10 hover:bg-white/10'
+                      className={`p-4 rounded-2xl border flex flex-col justify-between items-center gap-3 transition-all ${
+                        isThisSelected
+                          ? palette.glow
+                          : isLightMode
+                            ? 'bg-zinc-50 border-zinc-200 hover:bg-zinc-100'
+                            : 'bg-[#1a1c2e]/85 border-white/10 hover:border-white/20 hover:bg-[#1f2238]'
                       }`}
                     >
                       {/* Sound Title / Rename Row */}
@@ -697,7 +822,9 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
                             value={editedName}
                             onChange={(e) => setEditedName(e.target.value)}
                             className={`w-full p-2 rounded-xl border text-xs font-bold outline-none ${
-                              isLightMode ? 'bg-white border-zinc-300 text-zinc-900' : 'bg-black/40 border-white/20 text-white'
+                              isLightMode
+                                ? 'bg-white border-zinc-300 text-zinc-900'
+                                : 'bg-black/40 border-white/20 text-white'
                             }`}
                           />
                           <div className="flex gap-1">
@@ -710,7 +837,9 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
                             <button
                               onClick={() => setEditingId(null)}
                               className={`flex-1 py-1 px-2 rounded-lg font-black text-[10px] uppercase ${
-                                isLightMode ? 'bg-zinc-200 text-zinc-700' : 'bg-white/10 text-zinc-300'
+                                isLightMode
+                                  ? 'bg-zinc-200 text-zinc-700'
+                                  : 'bg-white/10 text-zinc-300'
                               }`}
                             >
                               Cancel
@@ -718,75 +847,86 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
                           </div>
                         </div>
                       ) : (
-                        <div className="w-full flex items-center justify-between gap-1">
-                          <span className="font-black text-xs uppercase tracking-tight truncate flex-1 text-center" title={sound.name}>
+                        <div className="w-full flex items-center justify-center gap-1.5 min-h-[2rem]">
+                          <span
+                            className="font-bold text-xs uppercase tracking-wider underline underline-offset-4 decoration-white/30 line-clamp-2 text-center"
+                            title={sound.name}
+                          >
                             {sound.name}
                           </span>
-                          {isOwner && (
-                            <button
-                              onClick={() => {
-                                setEditingId(sound.id);
-                                setEditedName(sound.name);
-                              }}
-                              className="p-1 rounded-lg opacity-60 hover:opacity-100 transition-opacity"
-                              title="Edit Name"
-                            >
-                              <Pencil className="w-3.5 h-3.5" />
-                            </button>
-                          )}
                         </div>
                       )}
 
                       {/* 3D Push Button Component */}
-                      <div className="relative my-2 flex items-center justify-center w-full h-16">
-                        {/* Base Oval Ring */}
-                        <div className="absolute bottom-1 w-24 h-6 bg-zinc-400 dark:bg-zinc-700 border-2 border-zinc-600 dark:border-zinc-500 rounded-[50%] shadow-md pointer-events-none" />
+                      <div className="relative my-1 flex items-center justify-center w-full h-20">
+                        {/* Metallic Base Collar */}
+                        <div className="absolute bottom-1 w-28 h-8 bg-gradient-to-b from-zinc-300 to-zinc-500 dark:from-zinc-400 dark:to-zinc-600 border-2 border-zinc-500/80 rounded-[50%] shadow-[0_6px_12px_rgba(0,0,0,0.45)] pointer-events-none" />
 
                         {/* Interactive 3D Cylinder Button */}
                         <button
                           onClick={() => handleSoundToggle(sound)}
-                          className="relative group w-20 h-10 focus:outline-none cursor-pointer select-none"
-                          title={isThisPlaying ? "Pause Sound" : "Play Sound"}
+                          className="relative group w-24 h-12 focus:outline-none cursor-pointer select-none"
+                          title={isThisPlaying ? 'Pause Sound' : 'Play Sound'}
                         >
-                          {/* 3D Dark Purple Side Wall (Depth) */}
-                          <div className="absolute inset-0 top-1.5 rounded-[50%] bg-purple-900 border-b-2 border-purple-950 shadow-md" />
-
-                          {/* 3D Light Purple Top Face */}
+                          {/* 3D Side Wall (Depth) */}
                           <div
-                            className={`absolute inset-0 rounded-[50%] bg-purple-600 border-t border-purple-400 flex items-center justify-center transition-transform duration-100 ease-out ${
+                            className={`absolute inset-x-1 top-2.5 bottom-0 rounded-[50%] border-b-2 shadow-md ${palette.wall}`}
+                          />
+
+                          {/* 3D Top Cap */}
+                          <div
+                            className={`absolute inset-x-1 top-0 h-9 rounded-[50%] border-t flex items-center justify-center transition-transform duration-100 ease-out ${
+                              palette.top
+                            } ${
                               isThisPlaying
-                                ? 'translate-y-1.5 bg-purple-700'
-                                : 'group-hover:bg-purple-500 group-active:translate-y-1.5'
+                                ? `translate-y-2 ${palette.pressed}`
+                                : 'group-active:translate-y-2'
                             }`}
                           >
-                            {isThisPlaying ? (
-                              <Pause className="w-5 h-5 text-white fill-white drop-shadow" />
-                            ) : (
-                              <Play className="w-5 h-5 text-white fill-white drop-shadow ml-0.5" />
+                            {isThisPlaying && (
+                              <Pause className={`w-4 h-4 drop-shadow ${palette.icon}`} />
                             )}
                           </div>
                         </button>
                       </div>
 
                       {/* Action Buttons Row */}
-                      <div className="w-full flex items-center justify-between gap-1 pt-1 border-t border-white/5">
+                      <div
+                        className={`w-full flex items-center justify-between gap-1.5 pt-2 border-t ${
+                          isLightMode ? 'border-zinc-200' : 'border-white/10'
+                        }`}
+                      >
                         <button
                           onClick={() => handlePlayBoost(sound)}
-                          className="flex-1 py-1 px-2 rounded-xl bg-purple-500/20 hover:bg-purple-500/30 text-purple-300 border border-purple-500/30 font-black text-[10px] uppercase flex items-center justify-center gap-1 transition-all active:scale-95"
+                          className="py-1 px-2.5 rounded-lg bg-purple-500/15 hover:bg-purple-500/25 text-purple-300 border border-purple-400/25 font-black text-[10px] uppercase flex items-center justify-center gap-1 transition-all active:scale-95"
                           title={`Play sound ${activeMultiplier}x in rapid fire`}
                         >
                           <Zap className="w-3 h-3 fill-purple-300" /> {activeMultiplier}X
                         </button>
 
-                        {isOwner && (
-                          <button
-                            onClick={() => handleDelete(sound)}
-                            className="p-1.5 rounded-xl bg-red-500/20 hover:bg-red-500/30 text-red-400 transition-colors"
-                            title="Delete Sound for Everyone"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        )}
+                        <div className="flex items-center gap-1">
+                          {isOwner && (
+                            <>
+                              <button
+                                onClick={() => {
+                                  setEditingId(sound.id);
+                                  setEditedName(sound.name);
+                                }}
+                                className="p-1.5 rounded-lg bg-white/5 hover:bg-white/15 opacity-75 hover:opacity-100 transition-all"
+                                title="Edit Name"
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                onClick={() => handleDelete(sound)}
+                                className="p-1.5 rounded-lg bg-red-500/15 hover:bg-red-500/25 text-red-400 transition-colors"
+                                title="Delete Sound for Everyone"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </>
+                          )}
+                        </div>
                       </div>
                     </div>
                   );
@@ -795,6 +935,19 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
             )}
           </div>
         )}
+      </div>
+
+      {/* Footer Status Strip */}
+      <div
+        className={`mt-4 pt-3 border-t flex items-center justify-center gap-3 text-[11px] font-semibold ${
+          isLightMode
+            ? 'border-zinc-200 text-zinc-500'
+            : 'border-white/10 text-zinc-400'
+        }`}
+      >
+        <span>Multiplier: {activeMultiplier}x</span>
+        <span className="opacity-40">|</span>
+        <span>Uploaded: {sounds.length} sounds</span>
       </div>
 
       {/* Language Disclaimer Modal */}
