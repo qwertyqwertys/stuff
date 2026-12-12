@@ -41,13 +41,11 @@ function normalizeTextForSpeech(raw) {
   let text = String(raw || '').trim();
   if (!text) return '';
 
-  // Normalize curly quotes/apostrophes to straight ones
   text = text
     .replace(/[\u2018\u2019]/g, "'")
     .replace(/[\u201C\u201D]/g, '"')
     .replace(/[\u2013\u2014]/g, ', ');
 
-  // Expand common symbols & internet shorthand for clearer pronunciation
   text = text
     .replace(/&/g, ' and ')
     .replace(/@/g, ' at ')
@@ -70,14 +68,12 @@ function normalizeTextForSpeech(raw) {
     .replace(/\b(lol)\b/gi, 'haha')
     .replace(/\b(lmao)\b/gi, 'lmao');
 
-  // Collapse excessive repeated letters (e.g., "nooooo" -> "nooo") and repeated punctuation
   text = text
     .replace(/([a-zA-Z])\1{3,}/g, '$1$1$1')
     .replace(/([!?.])\1+/g, '$1')
     .replace(/\s+/g, ' ')
     .trim();
 
-  // Ensure ending punctuation so TTS finishes cleanly
   if (!/[.!?]$/.test(text)) {
     text = `${text}.`;
   }
@@ -90,7 +86,6 @@ function splitTextForTts(input, maxLen = 175) {
   if (!clean) return [];
   if (clean.length <= maxLen) return [clean];
 
-  // First break into clauses/sentences so phrasing stays natural
   const rawSegments = clean.match(/[^.!?,;:]+[.!?,;:]*/g) || [clean];
   const chunks = [];
   let current = '';
@@ -148,7 +143,7 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
   const [myUploads, setMyUploads] = useState([]);
   const [errorMsg, setErrorMsg] = useState(null);
   const [successMsg, setSuccessMsg] = useState(null);
-  const [activeTab, setActiveTab] = useState('library'); // 'library' | 'upload' | 'tts'
+  const [activeTab, setActiveTab] = useState('library');
   const [internalBoost, setInternalBoost] = useState(readSoundboardBoost);
 
   // Google Translate TTS state
@@ -162,54 +157,15 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
   const [isPlaying, setIsPlaying] = useState(false);
   const audioRef = useRef(null);
 
-  // Web Audio instant-buffer boost (100x / 1000x) state
+  // Boost (100x / 1000x) pause/resume state
   const [boostingSoundId, setBoostingSoundId] = useState(null);
   const [isBoostPaused, setIsBoostPaused] = useState(false);
-  const boostAudioCtxRef = useRef(null);
-  const boostBufferCacheRef = useRef(new Map());
-  const boostNodesRef = useRef(new Set());
   const boostIntervalRef = useRef(null);
-  const boostFiredCountRef = useRef(0);
-  const boostTargetCountRef = useRef(0);
-  const boostStepMsRef = useRef(5);
+  const boostAudiosRef = useRef(new Set());
+  const boostRemainingRef = useRef(0);
+  const boostStepMsRef = useRef(15);
   const boostSoundRef = useRef(null);
-  const boostSessionIdRef = useRef(0);
   const boostPausedRef = useRef(false);
-
-  const getBoostAudioContext = useCallback(() => {
-    if (typeof window === 'undefined') return null;
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (!AudioCtx) return null;
-    if (!boostAudioCtxRef.current || boostAudioCtxRef.current.state === 'closed') {
-      boostAudioCtxRef.current = new AudioCtx();
-    }
-    if (boostAudioCtxRef.current.state === 'suspended' && !boostPausedRef.current) {
-      boostAudioCtxRef.current.resume().catch(() => {});
-    }
-    return boostAudioCtxRef.current;
-  }, []);
-
-  const loadDecodedBuffer = useCallback(async (sound) => {
-    if (!sound?.file_url) return null;
-    const cached = boostBufferCacheRef.current.get(sound.id);
-    if (cached && cached.url === sound.file_url) {
-      return cached.buffer;
-    }
-
-    const ctx = getBoostAudioContext();
-    if (!ctx) return null;
-
-    try {
-      const response = await fetch(sound.file_url);
-      if (!response.ok) return null;
-      const arrayBuffer = await response.arrayBuffer();
-      const decoded = await ctx.decodeAudioData(arrayBuffer);
-      boostBufferCacheRef.current.set(sound.id, { url: sound.file_url, buffer: decoded });
-      return decoded;
-    } catch {
-      return null;
-    }
-  }, [getBoostAudioContext]);
 
   const clearBoostInterval = useCallback(() => {
     if (boostIntervalRef.current) {
@@ -218,135 +174,119 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
     }
   }, []);
 
-  const stopAllBoostNodes = useCallback(() => {
-    boostNodesRef.current.forEach((node) => {
+  const stopBoostAudiosOnly = useCallback(() => {
+    boostAudiosRef.current.forEach((aud) => {
       try {
-        node.onended = null;
-        node.stop();
-        node.disconnect();
+        aud.onended = null;
+        aud.onerror = null;
+        aud.pause();
+        aud.src = '';
       } catch {}
     });
-    boostNodesRef.current.clear();
+    boostAudiosRef.current.clear();
   }, []);
 
-  const finishBoostIfComplete = useCallback((sessionId) => {
-    if (sessionId !== boostSessionIdRef.current || boostPausedRef.current) return;
-    if (
-      boostFiredCountRef.current >= boostTargetCountRef.current &&
-      boostNodesRef.current.size === 0
-    ) {
-      clearBoostInterval();
-      boostSoundRef.current = null;
-      boostFiredCountRef.current = 0;
-      boostTargetCountRef.current = 0;
-      boostPausedRef.current = false;
-      setBoostingSoundId(null);
-      setIsBoostPaused(false);
-    }
-  }, [clearBoostInterval]);
-
-  const stopBoostPlayback = useCallback(() => {
-    boostSessionIdRef.current += 1;
-    boostPausedRef.current = false;
+  const resetBoostState = useCallback(() => {
     clearBoostInterval();
-    stopAllBoostNodes();
-    if (boostAudioCtxRef.current && boostAudioCtxRef.current.state === 'suspended') {
-      boostAudioCtxRef.current.resume().catch(() => {});
-    }
+    stopBoostAudiosOnly();
     boostSoundRef.current = null;
-    boostFiredCountRef.current = 0;
-    boostTargetCountRef.current = 0;
+    boostRemainingRef.current = 0;
+    boostPausedRef.current = false;
     setBoostingSoundId(null);
     setIsBoostPaused(false);
-  }, [clearBoostInterval, stopAllBoostNodes]);
+  }, [clearBoostInterval, stopBoostAudiosOnly]);
 
-  const fireInstantBoostVoice = useCallback((sound, buffer, sessionId) => {
-    if (!sound || sessionId !== boostSessionIdRef.current || boostPausedRef.current) return;
-    if (boostFiredCountRef.current >= boostTargetCountRef.current) return;
+  const stopBoostPlayback = useCallback(() => {
+    resetBoostState();
+  }, [resetBoostState]);
 
-    boostFiredCountRef.current += 1;
+  const triggerNextBoostHit = useCallback((sound) => {
+    if (!sound || boostPausedRef.current || boostRemainingRef.current <= 0) return;
 
-    if (buffer && boostAudioCtxRef.current) {
-      const ctx = boostAudioCtxRef.current;
-      try {
-        const source = ctx.createBufferSource();
-        source.buffer = buffer;
-        source.connect(ctx.destination);
-        boostNodesRef.current.add(source);
-        source.onended = () => {
-          boostNodesRef.current.delete(source);
-          try {
-            source.disconnect();
-          } catch {}
-          finishBoostIfComplete(sessionId);
-        };
-        source.start(0);
-        return;
-      } catch {}
-    }
+    boostRemainingRef.current -= 1;
+    const rapidAudio = new Audio(sound.file_url);
+    boostAudiosRef.current.add(rapidAudio);
 
-    // Fallback if Web Audio decode isn't available yet
-    const fallbackAudio = new Audio(sound.file_url);
-    fallbackAudio.play().catch(() => {});
-    finishBoostIfComplete(sessionId);
-  }, [finishBoostIfComplete]);
+    const cleanup = () => {
+      boostAudiosRef.current.delete(rapidAudio);
+      if (
+        !boostPausedRef.current &&
+        boostRemainingRef.current <= 0 &&
+        boostAudiosRef.current.size === 0
+      ) {
+        resetBoostState();
+      }
+    };
 
-  const beginBoostLoop = useCallback((sound, buffer, stepMs, sessionId) => {
+    rapidAudio.onended = cleanup;
+    rapidAudio.onerror = cleanup;
+    rapidAudio.play().catch(cleanup);
+  }, [resetBoostState]);
+
+  const startBoostLoop = useCallback((sound, stepMs) => {
     clearBoostInterval();
-    if (!sound || sessionId !== boostSessionIdRef.current || boostPausedRef.current) return;
-    if (boostFiredCountRef.current >= boostTargetCountRef.current) return;
+    if (!sound || boostPausedRef.current || boostRemainingRef.current <= 0) return;
 
     boostIntervalRef.current = setInterval(() => {
-      if (sessionId !== boostSessionIdRef.current || boostPausedRef.current) {
-        clearBoostInterval();
-        return;
+      if (boostPausedRef.current) return;
+
+      if (boostRemainingRef.current > 0) {
+        triggerNextBoostHit(sound);
       }
 
-      if (boostFiredCountRef.current < boostTargetCountRef.current) {
-        fireInstantBoostVoice(sound, buffer, sessionId);
-      }
-
-      if (boostFiredCountRef.current >= boostTargetCountRef.current) {
+      if (boostRemainingRef.current <= 0) {
         clearBoostInterval();
-        finishBoostIfComplete(sessionId);
+        if (boostAudiosRef.current.size === 0) {
+          resetBoostState();
+        }
       }
     }, stepMs);
-  }, [clearBoostInterval, fireInstantBoostVoice, finishBoostIfComplete]);
+  }, [clearBoostInterval, triggerNextBoostHit, resetBoostState]);
 
   const pauseBoostPlayback = useCallback(() => {
     if (!boostSoundRef.current || boostPausedRef.current) return;
     boostPausedRef.current = true;
     clearBoostInterval();
-    if (boostAudioCtxRef.current && boostAudioCtxRef.current.state === 'running') {
-      boostAudioCtxRef.current.suspend().catch(() => {});
-    }
+    boostAudiosRef.current.forEach((aud) => {
+      try {
+        if (!aud.paused && !aud.ended) {
+          aud.pause();
+        }
+      } catch {}
+    });
     setIsBoostPaused(true);
   }, [clearBoostInterval]);
 
   const resumeBoostPlayback = useCallback(() => {
     const sound = boostSoundRef.current;
     if (!sound || !boostPausedRef.current) return;
-    const sessionId = boostSessionIdRef.current;
+
     boostPausedRef.current = false;
     setIsBoostPaused(false);
     setBoostingSoundId(sound.id);
 
-    const ctx = getBoostAudioContext();
-    if (ctx && ctx.state === 'suspended') {
-      ctx.resume().catch(() => {});
-    }
+    Array.from(boostAudiosRef.current).forEach((aud) => {
+      if (aud.ended) {
+        boostAudiosRef.current.delete(aud);
+        return;
+      }
+      if (aud.paused) {
+        aud.play().catch(() => {
+          boostAudiosRef.current.delete(aud);
+        });
+      }
+    });
 
-    const cachedBuffer = boostBufferCacheRef.current.get(sound.id)?.buffer || null;
-    if (boostFiredCountRef.current < boostTargetCountRef.current) {
-      fireInstantBoostVoice(sound, cachedBuffer, sessionId);
-      beginBoostLoop(sound, cachedBuffer, boostStepMsRef.current, sessionId);
-    } else {
-      finishBoostIfComplete(sessionId);
+    if (boostRemainingRef.current > 0) {
+      triggerNextBoostHit(sound);
+      startBoostLoop(sound, boostStepMsRef.current);
+    } else if (boostAudiosRef.current.size === 0) {
+      resetBoostState();
     }
-  }, [getBoostAudioContext, fireInstantBoostVoice, beginBoostLoop, finishBoostIfComplete]);
+  }, [triggerNextBoostHit, startBoostLoop, resetBoostState]);
 
   // Disclaimer confirmation state for flagged sound
-  const [pendingAction, setPendingAction] = useState(null); // { type: 'toggle' | 'boost', sound }
+  const [pendingAction, setPendingAction] = useState(null);
   const [dontShowAgain, setDontShowAgain] = useState(false);
   const [skipDisclaimer, setSkipDisclaimer] = useState(false);
 
@@ -458,32 +398,18 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
       ? soundboardMultiplier
       : internalBoost;
 
-  // Preload audio buffers in background so 100X / 1000X fires with zero delay
   useEffect(() => {
-    sounds.forEach((snd) => {
-      loadDecodedBuffer(snd);
-    });
-  }, [sounds, loadDecodedBuffer]);
-
-  useEffect(() => {
-    // Load local device uploads from localStorage
     const savedUploads = JSON.parse(localStorage.getItem('my_soundboard_uploads') || '[]');
     setMyUploads(savedUploads);
 
-    // Load saved disclaimer preference
     const savedSkipPref = localStorage.getItem(DISCLAIMER_STORAGE_KEY) === 'true';
     setSkipDisclaimer(savedSkipPref);
 
     fetchSounds();
 
-    // Clean up audio on unmount
     return () => {
       stopTtsSpeech();
       stopBoostPlayback();
-      if (boostAudioCtxRef.current && boostAudioCtxRef.current.state !== 'closed') {
-        boostAudioCtxRef.current.close().catch(() => {});
-        boostAudioCtxRef.current = null;
-      }
       if (audioRef.current) {
         audioRef.current.pause();
         audioRef.current = null;
@@ -521,21 +447,18 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
       const fileExt = file.name.split('.').pop();
       const fileName = `${Date.now()}_${Math.random().toString(36).substring(2, 9)}.${fileExt}`;
 
-      // 1. Upload audio file to Supabase Storage bucket 'sounds'
       const { error: uploadError } = await supabase.storage
         .from('sounds')
         .upload(fileName, file);
 
       if (uploadError) throw uploadError;
 
-      // 2. Retrieve public URL from 'sounds' bucket
       const { data: publicUrlData } = supabase.storage
         .from('sounds')
         .getPublicUrl(fileName);
 
       const audioUrl = publicUrlData.publicUrl;
 
-      // 3. Insert record into community_sounds table
       const { data: insertedData, error: dbError } = await supabase
         .from('community_sounds')
         .insert([
@@ -548,7 +471,6 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
 
       if (dbError) throw dbError;
 
-      // 4. Save this sound ID to local storage so this device recognizes it as its own
       if (insertedData && insertedData[0]) {
         const newId = insertedData[0].id;
         const updatedUploads = [...myUploads, newId];
@@ -604,11 +526,9 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
     setDontShowAgain(false);
   };
 
-  // Play, Pause, and Resume Toggle Logic
   const executeSoundToggle = (sound) => {
     stopTtsSpeech();
 
-    // If user clicked the currently loaded sound
     if (currentSoundId === sound.id && audioRef.current) {
       if (isPlaying) {
         audioRef.current.pause();
@@ -620,7 +540,6 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
       return;
     }
 
-    // If clicking a new sound, pause and clear previous sound
     if (audioRef.current) {
       audioRef.current.pause();
       audioRef.current = null;
@@ -636,7 +555,6 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
       setIsPlaying(false);
     });
 
-    // Reset button state when sound finishes playing
     newAudio.onended = () => {
       setIsPlaying(false);
       setCurrentSoundId(null);
@@ -644,7 +562,6 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
     };
   };
 
-  // Start, pause, or resume rapid burst using selected multiplier (100x or 1000x)
   const executePlayBoost = useCallback(
     (sound) => {
       if (boostSoundRef.current && boostSoundRef.current.id === sound.id) {
@@ -657,48 +574,29 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
       }
 
       stopTtsSpeech();
-      stopBoostPlayback();
+      resetBoostState();
 
-      getBoostAudioContext();
-      const sessionId = boostSessionIdRef.current;
       const count = activeMultiplier === 100 ? 100 : 1000;
-      const stepMs = count >= 1000 ? 5 : 15;
+      const stepMs = count >= 1000 ? 15 : 25;
 
       boostSoundRef.current = sound;
-      boostFiredCountRef.current = 0;
-      boostTargetCountRef.current = count;
+      boostRemainingRef.current = count;
       boostStepMsRef.current = stepMs;
       boostPausedRef.current = false;
       setBoostingSoundId(sound.id);
       setIsBoostPaused(false);
 
-      const cachedBuffer = boostBufferCacheRef.current.get(sound.id)?.buffer || null;
-      fireInstantBoostVoice(sound, cachedBuffer, sessionId);
-      beginBoostLoop(sound, cachedBuffer, stepMs, sessionId);
-
-      if (!cachedBuffer) {
-        loadDecodedBuffer(sound).then((decoded) => {
-          if (
-            decoded &&
-            sessionId === boostSessionIdRef.current &&
-            boostSoundRef.current?.id === sound.id &&
-            !boostPausedRef.current
-          ) {
-            beginBoostLoop(sound, decoded, stepMs, sessionId);
-          }
-        });
-      }
+      triggerNextBoostHit(sound);
+      startBoostLoop(sound, stepMs);
     },
     [
       activeMultiplier,
-      getBoostAudioContext,
       pauseBoostPlayback,
       resumeBoostPlayback,
-      stopBoostPlayback,
+      resetBoostState,
       stopTtsSpeech,
-      fireInstantBoostVoice,
-      beginBoostLoop,
-      loadDecodedBuffer,
+      triggerNextBoostHit,
+      startBoostLoop,
     ]
   );
 
@@ -734,9 +632,7 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
     if (boostingSoundId === sound.id) {
       stopBoostPlayback();
     }
-    boostBufferCacheRef.current.delete(sound.id);
 
-    // Stop playback if deleting active sound
     if (currentSoundId === sound.id && audioRef.current) {
       audioRef.current.pause();
       audioRef.current = null;
@@ -748,14 +644,12 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
     try {
       const fileName = sound.file_url.split('/').pop();
 
-      // 1. Delete file from 'sounds' storage bucket
       const { error: storageError } = await supabase.storage
         .from('sounds')
         .remove([fileName]);
 
       if (storageError) throw storageError;
 
-      // 2. Delete record from database table
       const { error: dbError } = await supabase
         .from('community_sounds')
         .delete()
@@ -763,7 +657,6 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
 
       if (dbError) throw dbError;
 
-      // 3. Remove ID from local storage tracking
       const updatedUploads = myUploads.filter(id => id !== sound.id);
       setMyUploads(updatedUploads);
       localStorage.setItem('my_soundboard_uploads', JSON.stringify(updatedUploads));
@@ -968,21 +861,17 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
                     >
                       {/* 3D Push Button Component */}
                       <div className="relative mt-1 flex items-center justify-center w-full h-20">
-                        {/* Metallic Base Collar */}
                         <div className="absolute bottom-0.5 w-24 h-8 bg-gradient-to-b from-zinc-300 to-zinc-500 border-2 border-zinc-500/80 rounded-[50%] shadow-[0_6px_12px_rgba(0,0,0,0.45)] pointer-events-none" />
 
-                        {/* Interactive 3D Cylinder Button */}
                         <button
                           onClick={() => handleSoundToggle(sound)}
                           className="relative group w-20 h-12 focus:outline-none cursor-pointer select-none"
                           title={isThisPlaying ? 'Pause Sound' : 'Play Sound'}
                         >
-                          {/* 3D Side Wall (Depth) */}
                           <div
                             className={`absolute inset-x-0.5 top-2.5 bottom-0 rounded-[50%] border-b-2 shadow-md ${palette.wall}`}
                           />
 
-                          {/* 3D Top Cap */}
                           <div
                             className={`absolute inset-x-0.5 top-0 h-9 rounded-[50%] border-t flex items-center justify-center transition-transform duration-100 ease-out ${
                               palette.top
@@ -999,7 +888,7 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
                         </button>
                       </div>
 
-                      {/* Sound Title / Rename Row (Below Button) */}
+                      {/* Sound Title / Rename Row */}
                       {editingId === sound.id ? (
                         <div className="w-full space-y-2">
                           <input
