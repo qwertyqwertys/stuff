@@ -391,6 +391,13 @@
     "thumbnail": "https://assets-prd.ignimgs.com/2021/12/14/minecraft-1639513933156.jpg?crop=1%3A1%2Csmart&format=jpg&auto=webp&quality=80",
     "category": "Creative"
   },
+  {
+    "id": "minecraft-dylan-client",
+    "title": "Minecraft Dylan Client (fake)",
+    "url": "https://dylanclient.site/",
+    "thumbnail": "https://assets-prd.ignimgs.com/2021/12/14/minecraft-1639513933156.jpg?crop=1%3A1%2Csmart&format=jpg&auto=webp&quality=80",
+    "category": "Creative"
+  },
   { 
     "id": "html-viewer",
     "title": "HTML Viewer (to run EC files)",
