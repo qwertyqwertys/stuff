@@ -165,7 +165,7 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
   // Boost (100x / 1000x) pause/resume state
   const [boostingSoundId, setBoostingSoundId] = useState(null);
   const [isBoostPaused, setIsBoostPaused] = useState(false);
-  const boostTimerRef = useRef(null);
+  const boostIntervalRef = useRef(null);
   const boostAudiosRef = useRef(new Set());
   const boostFiredCountRef = useRef(0);
   const boostTargetCountRef = useRef(0);
@@ -173,6 +173,138 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
   const boostSoundRef = useRef(null);
   const boostSessionIdRef = useRef(0);
   const boostPausedRef = useRef(false);
+
+  const clearBoostInterval = useCallback(() => {
+    if (boostIntervalRef.current) {
+      clearInterval(boostIntervalRef.current);
+      boostIntervalRef.current = null;
+    }
+  }, []);
+
+  const stopBoostAudiosOnly = useCallback(() => {
+    boostAudiosRef.current.forEach((aud) => {
+      try {
+        aud.pause();
+        aud.src = '';
+      } catch {}
+    });
+    boostAudiosRef.current.clear();
+  }, []);
+
+  const stopBoostPlayback = useCallback(() => {
+    boostSessionIdRef.current += 1;
+    boostPausedRef.current = false;
+    clearBoostInterval();
+    stopBoostAudiosOnly();
+    boostSoundRef.current = null;
+    boostFiredCountRef.current = 0;
+    boostTargetCountRef.current = 0;
+    setBoostingSoundId(null);
+    setIsBoostPaused(false);
+  }, [clearBoostInterval, stopBoostAudiosOnly]);
+
+  const fireBoostClip = useCallback((sound, sessionId) => {
+    if (!sound || sessionId !== boostSessionIdRef.current || boostPausedRef.current) return;
+    if (boostFiredCountRef.current >= boostTargetCountRef.current) return;
+
+    boostFiredCountRef.current += 1;
+    const rapidAudio = new Audio(sound.file_url);
+    boostAudiosRef.current.add(rapidAudio);
+
+    const removeAudio = () => {
+      boostAudiosRef.current.delete(rapidAudio);
+      if (
+        sessionId === boostSessionIdRef.current &&
+        !boostPausedRef.current &&
+        boostFiredCountRef.current >= boostTargetCountRef.current &&
+        boostAudiosRef.current.size === 0
+      ) {
+        clearBoostInterval();
+        boostSoundRef.current = null;
+        boostFiredCountRef.current = 0;
+        boostTargetCountRef.current = 0;
+        setBoostingSoundId(null);
+        setIsBoostPaused(false);
+      }
+    };
+
+    rapidAudio.onended = removeAudio;
+    rapidAudio.onerror = removeAudio;
+    rapidAudio.play().catch(removeAudio);
+  }, [clearBoostInterval]);
+
+  const startBoostInterval = useCallback((sound, stepMs, sessionId) => {
+    clearBoostInterval();
+    if (!sound || sessionId !== boostSessionIdRef.current || boostPausedRef.current) return;
+    if (boostFiredCountRef.current >= boostTargetCountRef.current) return;
+
+    boostIntervalRef.current = setInterval(() => {
+      if (sessionId !== boostSessionIdRef.current || boostPausedRef.current) {
+        clearBoostInterval();
+        return;
+      }
+
+      if (boostFiredCountRef.current < boostTargetCountRef.current) {
+        fireBoostClip(sound, sessionId);
+      }
+
+      if (boostFiredCountRef.current >= boostTargetCountRef.current) {
+        clearBoostInterval();
+        if (boostAudiosRef.current.size === 0) {
+          boostSoundRef.current = null;
+          boostFiredCountRef.current = 0;
+          boostTargetCountRef.current = 0;
+          setBoostingSoundId(null);
+          setIsBoostPaused(false);
+        }
+      }
+    }, stepMs);
+  }, [clearBoostInterval, fireBoostClip]);
+
+  const pauseBoostPlayback = useCallback(() => {
+    if (!boostSoundRef.current || boostPausedRef.current) return;
+    boostPausedRef.current = true;
+    clearBoostInterval();
+    boostAudiosRef.current.forEach((aud) => {
+      try {
+        if (!aud.paused && !aud.ended) {
+          aud.pause();
+        }
+      } catch {}
+    });
+    setIsBoostPaused(true);
+  }, [clearBoostInterval]);
+
+  const resumeBoostPlayback = useCallback(() => {
+    const sound = boostSoundRef.current;
+    if (!sound || !boostPausedRef.current) return;
+    const sessionId = boostSessionIdRef.current;
+    boostPausedRef.current = false;
+    setIsBoostPaused(false);
+    setBoostingSoundId(sound.id);
+
+    boostAudiosRef.current.forEach((aud) => {
+      try {
+        if (!aud.ended && aud.paused) {
+          aud.play().catch(() => {
+            boostAudiosRef.current.delete(aud);
+          });
+        }
+      } catch {}
+    });
+
+    if (boostFiredCountRef.current < boostTargetCountRef.current) {
+      fireBoostClip(sound, sessionId);
+      startBoostInterval(sound, boostStepMsRef.current, sessionId);
+    } else if (boostAudiosRef.current.size === 0) {
+      clearBoostInterval();
+      boostSoundRef.current = null;
+      boostFiredCountRef.current = 0;
+      boostTargetCountRef.current = 0;
+      setBoostingSoundId(null);
+      setIsBoostPaused(false);
+    }
+  }, [fireBoostClip, startBoostInterval, clearBoostInterval]);
 
   // Disclaimer confirmation state for flagged sound
   const [pendingAction, setPendingAction] = useState(null); // { type: 'toggle' | 'boost', sound }
@@ -182,165 +314,6 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
   // Editing state
   const [editingId, setEditingId] = useState(null);
   const [editedName, setEditedName] = useState('');
-
-  const clearBoostTimer = useCallback(() => {
-    if (boostTimerRef.current) {
-      clearTimeout(boostTimerRef.current);
-      boostTimerRef.current = null;
-    }
-  }, []);
-
-  const pruneEndedBoostAudios = useCallback(() => {
-    boostAudiosRef.current.forEach((aud) => {
-      if (aud.ended || aud.error) {
-        boostAudiosRef.current.delete(aud);
-      }
-    });
-  }, []);
-
-  const stopBoostAudiosOnly = useCallback(() => {
-    boostAudiosRef.current.forEach((aud) => {
-      try {
-        aud.onended = null;
-        aud.onerror = null;
-        aud.pause();
-        aud.src = '';
-      } catch {}
-    });
-    boostAudiosRef.current.clear();
-  }, []);
-
-  const finishBoostIfDone = useCallback(
-    (sessionId) => {
-      if (sessionId !== boostSessionIdRef.current) return;
-      if (boostPausedRef.current) return;
-      pruneEndedBoostAudios();
-
-      if (boostFiredCountRef.current >= boostTargetCountRef.current) {
-        clearBoostTimer();
-        boostSoundRef.current = null;
-        boostFiredCountRef.current = 0;
-        boostTargetCountRef.current = 0;
-        boostPausedRef.current = false;
-        setBoostingSoundId(null);
-        setIsBoostPaused(false);
-      }
-    },
-    [clearBoostTimer, pruneEndedBoostAudios]
-  );
-
-  const stopBoostPlayback = useCallback(() => {
-    boostSessionIdRef.current += 1;
-    boostPausedRef.current = false;
-    clearBoostTimer();
-    stopBoostAudiosOnly();
-    boostSoundRef.current = null;
-    boostFiredCountRef.current = 0;
-    boostTargetCountRef.current = 0;
-    setBoostingSoundId(null);
-    setIsBoostPaused(false);
-  }, [clearBoostTimer, stopBoostAudiosOnly]);
-
-  const triggerSingleBoostClip = useCallback(
-    (sessionId) => {
-      if (sessionId !== boostSessionIdRef.current || boostPausedRef.current) return false;
-      const currentBoostSound = boostSoundRef.current;
-      if (!currentBoostSound) return false;
-      if (boostFiredCountRef.current >= boostTargetCountRef.current) return false;
-
-      boostFiredCountRef.current += 1;
-      const rapidAudio = new Audio(currentBoostSound.file_url);
-      boostAudiosRef.current.add(rapidAudio);
-
-      const onDone = () => {
-        boostAudiosRef.current.delete(rapidAudio);
-        if (sessionId === boostSessionIdRef.current && !boostPausedRef.current) {
-          finishBoostIfDone(sessionId);
-        }
-      };
-
-      rapidAudio.onended = onDone;
-      rapidAudio.onerror = onDone;
-      rapidAudio.play().catch(onDone);
-      return true;
-    },
-    [finishBoostIfDone]
-  );
-
-  const runBoostStep = useCallback(
-    (sessionId) => {
-      clearBoostTimer();
-      if (sessionId !== boostSessionIdRef.current || boostPausedRef.current) return;
-
-      if (boostFiredCountRef.current < boostTargetCountRef.current) {
-        triggerSingleBoostClip(sessionId);
-      }
-
-      if (sessionId !== boostSessionIdRef.current || boostPausedRef.current) return;
-
-      if (boostFiredCountRef.current < boostTargetCountRef.current) {
-        boostTimerRef.current = setTimeout(() => {
-          runBoostStep(sessionId);
-        }, boostStepMsRef.current);
-      } else {
-        boostTimerRef.current = setTimeout(() => {
-          finishBoostIfDone(sessionId);
-        }, 1500);
-      }
-    },
-    [clearBoostTimer, triggerSingleBoostClip, finishBoostIfDone]
-  );
-
-  const pauseBoostPlayback = useCallback(() => {
-    if (!boostSoundRef.current || boostPausedRef.current) return;
-    boostPausedRef.current = true;
-    clearBoostTimer();
-    pruneEndedBoostAudios();
-    boostAudiosRef.current.forEach((aud) => {
-      try {
-        if (!aud.paused && !aud.ended) {
-          aud.pause();
-        }
-      } catch {}
-    });
-    setIsBoostPaused(true);
-  }, [clearBoostTimer, pruneEndedBoostAudios]);
-
-  const resumeBoostPlayback = useCallback(() => {
-    if (!boostSoundRef.current || !boostPausedRef.current) return;
-    boostSessionIdRef.current += 1;
-    const sessionId = boostSessionIdRef.current;
-    boostPausedRef.current = false;
-    setIsBoostPaused(false);
-    setBoostingSoundId(boostSoundRef.current.id);
-
-    pruneEndedBoostAudios();
-    const pausedAudios = Array.from(boostAudiosRef.current);
-    pausedAudios.forEach((aud) => {
-      if (aud.ended) {
-        boostAudiosRef.current.delete(aud);
-        return;
-      }
-      const onDone = () => {
-        boostAudiosRef.current.delete(aud);
-        if (sessionId === boostSessionIdRef.current && !boostPausedRef.current) {
-          finishBoostIfDone(sessionId);
-        }
-      };
-      aud.onended = onDone;
-      aud.onerror = onDone;
-      if (aud.paused) {
-        aud.play().catch(onDone);
-      }
-    });
-
-    if (boostFiredCountRef.current >= boostTargetCountRef.current) {
-      finishBoostIfDone(sessionId);
-      return;
-    }
-
-    runBoostStep(sessionId);
-  }, [pruneEndedBoostAudios, finishBoostIfDone, runBoostStep]);
 
   const stopTtsSpeech = useCallback(() => {
     ttsSessionRef.current += 1;
@@ -648,7 +621,8 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
       setBoostingSoundId(sound.id);
       setIsBoostPaused(false);
 
-      runBoostStep(sessionId);
+      fireBoostClip(sound, sessionId);
+      startBoostInterval(sound, stepMs, sessionId);
     },
     [
       activeMultiplier,
@@ -656,7 +630,8 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
       resumeBoostPlayback,
       stopBoostPlayback,
       stopTtsSpeech,
-      runBoostStep,
+      fireBoostClip,
+      startBoostInterval,
     ]
   );
 
