@@ -11,6 +11,65 @@ const DISCLAIMER_STORAGE_KEY = 'hide_connie_disclaimer';
 const SOUNDBOARD_BOOST_STORAGE_KEY = 'capy-soundboard-boost';
 const SETTINGS_UPDATED_EVENT = 'capy-settings-updated';
 
+const BUTTON_PALETTES = [
+  {
+    top: 'bg-yellow-400 border-yellow-200 group-hover:bg-yellow-300',
+    pressed: 'bg-yellow-500',
+    wall: 'bg-amber-600 border-amber-700',
+    glow: 'border-[#38BDF8]/60 bg-[#38BDF8]/10 shadow-[0_0_16px_rgba(56,189,248,0.2)]',
+    icon: 'text-zinc-950 fill-zinc-950',
+  },
+  {
+    top: 'bg-orange-500 border-orange-300 group-hover:bg-orange-400',
+    pressed: 'bg-orange-600',
+    wall: 'bg-orange-800 border-orange-900',
+    glow: 'border-[#38BDF8]/60 bg-[#38BDF8]/10 shadow-[0_0_16px_rgba(56,189,248,0.2)]',
+    icon: 'text-white fill-white',
+  },
+  {
+    top: 'bg-blue-600 border-blue-400 group-hover:bg-blue-500',
+    pressed: 'bg-blue-700',
+    wall: 'bg-blue-900 border-blue-950',
+    glow: 'border-[#38BDF8]/60 bg-[#38BDF8]/10 shadow-[0_0_16px_rgba(56,189,248,0.2)]',
+    icon: 'text-white fill-white',
+  },
+  {
+    top: 'bg-red-600 border-red-400 group-hover:bg-red-500',
+    pressed: 'bg-red-700',
+    wall: 'bg-red-900 border-red-950',
+    glow: 'border-[#38BDF8]/60 bg-[#38BDF8]/10 shadow-[0_0_16px_rgba(56,189,248,0.2)]',
+    icon: 'text-white fill-white',
+  },
+  {
+    top: 'bg-green-700 border-green-500 group-hover:bg-green-600',
+    pressed: 'bg-green-800',
+    wall: 'bg-green-950 border-black',
+    glow: 'border-[#38BDF8]/60 bg-[#38BDF8]/10 shadow-[0_0_16px_rgba(56,189,248,0.2)]',
+    icon: 'text-white fill-white',
+  },
+  {
+    top: 'bg-[#38BDF8] border-sky-200 group-hover:bg-sky-300',
+    pressed: 'bg-[#0EA5E9]',
+    wall: 'bg-sky-700 border-sky-900',
+    glow: 'border-[#38BDF8]/70 bg-[#38BDF8]/10 shadow-[0_0_16px_rgba(56,189,248,0.25)]',
+    icon: 'text-slate-950 fill-slate-950',
+  },
+  {
+    top: 'bg-emerald-500 border-emerald-300 group-hover:bg-emerald-400',
+    pressed: 'bg-emerald-600',
+    wall: 'bg-emerald-800 border-emerald-950',
+    glow: 'border-[#38BDF8]/60 bg-[#38BDF8]/10 shadow-[0_0_16px_rgba(56,189,248,0.2)]',
+    icon: 'text-zinc-950 fill-zinc-950',
+  },
+  {
+    top: 'bg-amber-100 border-white group-hover:bg-amber-50',
+    pressed: 'bg-amber-200',
+    wall: 'bg-stone-400 border-stone-500',
+    glow: 'border-[#38BDF8]/60 bg-[#38BDF8]/10 shadow-[0_0_16px_rgba(56,189,248,0.2)]',
+    icon: 'text-zinc-900 fill-zinc-900',
+  },
+];
+
 const readSoundboardBoost = () => {
   try {
     const saved = localStorage.getItem(SOUNDBOARD_BOOST_STORAGE_KEY);
@@ -673,23 +732,57 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
               </div>
             ) : (
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                {sounds.map((sound) => {
+                {sounds.map((sound, index) => {
                   const isOwner = myUploads.includes(sound.id);
                   const isThisSelected = currentSoundId === sound.id;
                   const isThisPlaying = isThisSelected && isPlaying;
+                  const palette = BUTTON_PALETTES[index % BUTTON_PALETTES.length];
 
                   return (
                     <div
                       key={sound.id}
-                      className={`p-3 rounded-2xl border flex flex-col justify-between items-center gap-2 transition-all ${
-                        isThisSelected 
-                          ? 'border-purple-500/50 bg-purple-500/5 shadow-[0_0_15px_rgba(147,51,234,0.15)]' 
-                          : isLightMode 
-                            ? 'bg-zinc-50 border-zinc-200 hover:bg-zinc-100' 
+                      className={`p-3 rounded-2xl border flex flex-col justify-between items-center gap-2.5 transition-all ${
+                        isThisSelected
+                          ? palette.glow
+                          : isLightMode
+                            ? 'bg-zinc-50 border-zinc-200 hover:bg-zinc-100'
                             : 'bg-white/5 border-white/10 hover:bg-white/10'
                       }`}
                     >
-                      {/* Sound Title / Rename Row */}
+                      {/* 3D Push Button Component */}
+                      <div className="relative mt-1 flex items-center justify-center w-full h-20">
+                        {/* Metallic Base Collar */}
+                        <div className="absolute bottom-0.5 w-24 h-8 bg-gradient-to-b from-zinc-300 to-zinc-500 border-2 border-zinc-500/80 rounded-[50%] shadow-[0_6px_12px_rgba(0,0,0,0.45)] pointer-events-none" />
+
+                        {/* Interactive 3D Cylinder Button */}
+                        <button
+                          onClick={() => handleSoundToggle(sound)}
+                          className="relative group w-20 h-12 focus:outline-none cursor-pointer select-none"
+                          title={isThisPlaying ? 'Pause Sound' : 'Play Sound'}
+                        >
+                          {/* 3D Side Wall (Depth) */}
+                          <div
+                            className={`absolute inset-x-0.5 top-2.5 bottom-0 rounded-[50%] border-b-2 shadow-md ${palette.wall}`}
+                          />
+
+                          {/* 3D Top Cap */}
+                          <div
+                            className={`absolute inset-x-0.5 top-0 h-9 rounded-[50%] border-t flex items-center justify-center transition-transform duration-100 ease-out ${
+                              palette.top
+                            } ${
+                              isThisPlaying
+                                ? `translate-y-2 ${palette.pressed}`
+                                : 'group-active:translate-y-2'
+                            }`}
+                          >
+                            {isThisPlaying && (
+                              <Pause className={`w-4 h-4 drop-shadow ${palette.icon}`} />
+                            )}
+                          </div>
+                        </button>
+                      </div>
+
+                      {/* Sound Title / Rename Row (Below Button) */}
                       {editingId === sound.id ? (
                         <div className="w-full space-y-2">
                           <input
@@ -703,7 +796,7 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
                           <div className="flex gap-1">
                             <button
                               onClick={() => handleUpdateName(sound)}
-                              className="flex-1 py-1 px-2 rounded-lg bg-emerald-500 text-black font-black text-[10px] uppercase flex items-center justify-center gap-1"
+                              className="flex-1 py-1 px-2 rounded-lg bg-[#38BDF8] hover:bg-[#56C8FA] text-slate-950 font-black text-[10px] uppercase flex items-center justify-center gap-1"
                             >
                               <Check className="w-3 h-3" /> Save
                             </button>
@@ -718,74 +811,46 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
                           </div>
                         </div>
                       ) : (
-                        <div className="w-full flex items-center justify-between gap-1">
-                          <span className="font-black text-xs uppercase tracking-tight truncate flex-1 text-center" title={sound.name}>
+                        <div className="w-full flex items-center justify-center gap-1 min-h-[1.75rem]">
+                          <span
+                            className="font-bold text-xs tracking-tight underline underline-offset-4 decoration-white/35 line-clamp-2 text-center"
+                            title={sound.name}
+                          >
                             {sound.name}
                           </span>
-                          {isOwner && (
+                        </div>
+                      )}
+
+                      {/* Action Buttons Row */}
+                      <div className="w-full flex items-center justify-between gap-1 pt-1.5 border-t border-white/10">
+                        <button
+                          onClick={() => handlePlayBoost(sound)}
+                          className="flex-1 py-1 px-2 rounded-xl bg-[#38BDF8]/15 hover:bg-[#38BDF8]/25 text-[#38BDF8] border border-[#38BDF8]/35 font-black text-[10px] uppercase flex items-center justify-center gap-1 transition-all active:scale-95"
+                          title={`Play sound ${activeMultiplier}x in rapid fire`}
+                        >
+                          <Zap className="w-3 h-3 fill-[#38BDF8]" /> {activeMultiplier}X
+                        </button>
+
+                        {isOwner && (
+                          <div className="flex items-center gap-1">
                             <button
                               onClick={() => {
                                 setEditingId(sound.id);
                                 setEditedName(sound.name);
                               }}
-                              className="p-1 rounded-lg opacity-60 hover:opacity-100 transition-opacity"
+                              className="p-1.5 rounded-xl bg-white/5 hover:bg-[#38BDF8]/15 hover:text-[#38BDF8] opacity-75 hover:opacity-100 transition-all"
                               title="Edit Name"
                             >
                               <Pencil className="w-3.5 h-3.5" />
                             </button>
-                          )}
-                        </div>
-                      )}
-
-                      {/* 3D Push Button Component */}
-                      <div className="relative my-2 flex items-center justify-center w-full h-16">
-                        {/* Base Oval Ring */}
-                        <div className="absolute bottom-1 w-24 h-6 bg-zinc-400 dark:bg-zinc-700 border-2 border-zinc-600 dark:border-zinc-500 rounded-[50%] shadow-md pointer-events-none" />
-
-                        {/* Interactive 3D Cylinder Button */}
-                        <button
-                          onClick={() => handleSoundToggle(sound)}
-                          className="relative group w-20 h-10 focus:outline-none cursor-pointer select-none"
-                          title={isThisPlaying ? "Pause Sound" : "Play Sound"}
-                        >
-                          {/* 3D Dark Purple Side Wall (Depth) */}
-                          <div className="absolute inset-0 top-1.5 rounded-[50%] bg-purple-900 border-b-2 border-purple-950 shadow-md" />
-
-                          {/* 3D Light Purple Top Face */}
-                          <div
-                            className={`absolute inset-0 rounded-[50%] bg-purple-600 border-t border-purple-400 flex items-center justify-center transition-transform duration-100 ease-out ${
-                              isThisPlaying
-                                ? 'translate-y-1.5 bg-purple-700'
-                                : 'group-hover:bg-purple-500 group-active:translate-y-1.5'
-                            }`}
-                          >
-                            {isThisPlaying ? (
-                              <Pause className="w-5 h-5 text-white fill-white drop-shadow" />
-                            ) : (
-                              <Play className="w-5 h-5 text-white fill-white drop-shadow ml-0.5" />
-                            )}
+                            <button
+                              onClick={() => handleDelete(sound)}
+                              className="p-1.5 rounded-xl bg-red-500/20 hover:bg-red-500/30 text-red-400 transition-colors"
+                              title="Delete Sound for Everyone"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
                           </div>
-                        </button>
-                      </div>
-
-                      {/* Action Buttons Row */}
-                      <div className="w-full flex items-center justify-between gap-1 pt-1 border-t border-white/5">
-                        <button
-                          onClick={() => handlePlayBoost(sound)}
-                          className="flex-1 py-1 px-2 rounded-xl bg-purple-500/20 hover:bg-purple-500/30 text-purple-300 border border-purple-500/30 font-black text-[10px] uppercase flex items-center justify-center gap-1 transition-all active:scale-95"
-                          title={`Play sound ${activeMultiplier}x in rapid fire`}
-                        >
-                          <Zap className="w-3 h-3 fill-purple-300" /> {activeMultiplier}X
-                        </button>
-
-                        {isOwner && (
-                          <button
-                            onClick={() => handleDelete(sound)}
-                            className="p-1.5 rounded-xl bg-red-500/20 hover:bg-red-500/30 text-red-400 transition-colors"
-                            title="Delete Sound for Everyone"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
                         )}
                       </div>
                     </div>
@@ -860,3 +925,4 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
 }
 
 export default SoundboardCard;
+```[cite: 13, 14]
