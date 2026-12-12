@@ -13,27 +13,6 @@ const SETTINGS_UPDATED_EVENT = 'capy-settings-updated';
 
 const BUTTON_PALETTES = [
   {
-    top: 'bg-yellow-400 border-yellow-200 group-hover:bg-yellow-300',
-    pressed: 'bg-yellow-500',
-    wall: 'bg-amber-600 border-amber-700',
-    glow: 'border-[#38BDF8]/60 bg-[#38BDF8]/10 shadow-[0_0_16px_rgba(56,189,248,0.2)]',
-    icon: 'text-zinc-950 fill-zinc-950',
-  },
-  {
-    top: 'bg-orange-500 border-orange-300 group-hover:bg-orange-400',
-    pressed: 'bg-orange-600',
-    wall: 'bg-orange-800 border-orange-900',
-    glow: 'border-[#38BDF8]/60 bg-[#38BDF8]/10 shadow-[0_0_16px_rgba(56,189,248,0.2)]',
-    icon: 'text-white fill-white',
-  },
-  {
-    top: 'bg-blue-600 border-blue-400 group-hover:bg-blue-500',
-    pressed: 'bg-blue-700',
-    wall: 'bg-blue-900 border-blue-950',
-    glow: 'border-[#38BDF8]/60 bg-[#38BDF8]/10 shadow-[0_0_16px_rgba(56,189,248,0.2)]',
-    icon: 'text-white fill-white',
-  },
-  {
     top: 'bg-red-600 border-red-400 group-hover:bg-red-500',
     pressed: 'bg-red-700',
     wall: 'bg-red-900 border-red-950',
@@ -46,27 +25,6 @@ const BUTTON_PALETTES = [
     wall: 'bg-green-950 border-black',
     glow: 'border-[#38BDF8]/60 bg-[#38BDF8]/10 shadow-[0_0_16px_rgba(56,189,248,0.2)]',
     icon: 'text-white fill-white',
-  },
-  {
-    top: 'bg-[#38BDF8] border-sky-200 group-hover:bg-sky-300',
-    pressed: 'bg-[#0EA5E9]',
-    wall: 'bg-sky-700 border-sky-900',
-    glow: 'border-[#38BDF8]/70 bg-[#38BDF8]/10 shadow-[0_0_16px_rgba(56,189,248,0.25)]',
-    icon: 'text-slate-950 fill-slate-950',
-  },
-  {
-    top: 'bg-emerald-500 border-emerald-300 group-hover:bg-emerald-400',
-    pressed: 'bg-emerald-600',
-    wall: 'bg-emerald-800 border-emerald-950',
-    glow: 'border-[#38BDF8]/60 bg-[#38BDF8]/10 shadow-[0_0_16px_rgba(56,189,248,0.2)]',
-    icon: 'text-zinc-950 fill-zinc-950',
-  },
-  {
-    top: 'bg-amber-100 border-white group-hover:bg-amber-50',
-    pressed: 'bg-amber-200',
-    wall: 'bg-stone-400 border-stone-500',
-    glow: 'border-[#38BDF8]/60 bg-[#38BDF8]/10 shadow-[0_0_16px_rgba(56,189,248,0.2)]',
-    icon: 'text-zinc-900 fill-zinc-900',
   },
 ];
 
