@@ -925,4 +925,3 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
 }
 
 export default SoundboardCard;
-```[cite: 13, 14]
