@@ -54,18 +54,11 @@ const BUTTON_PALETTES = [
     icon: 'text-zinc-950 fill-zinc-950',
   },
   {
-    top: 'bg-sky-400 border-sky-200 group-hover:bg-sky-300',
-    pressed: 'bg-sky-500',
+    top: 'bg-[#38BDF8] border-sky-200 group-hover:bg-[#56C8FA]',
+    pressed: 'bg-[#0EA5E9]',
     wall: 'bg-sky-700 border-sky-950',
-    glow: 'border-sky-400/50 bg-sky-500/5 shadow-[0_0_18px_rgba(56,189,248,0.16)]',
-    icon: 'text-zinc-950 fill-zinc-950',
-  },
-  {
-    top: 'bg-purple-600 border-purple-400 group-hover:bg-purple-500',
-    pressed: 'bg-purple-700',
-    wall: 'bg-purple-900 border-purple-950',
-    glow: 'border-purple-500/50 bg-purple-500/5 shadow-[0_0_18px_rgba(147,51,234,0.18)]',
-    icon: 'text-white fill-white',
+    glow: 'border-[#38BDF8]/55 bg-[#38BDF8]/10 shadow-[0_0_18px_rgba(56,189,248,0.22)]',
+    icon: 'text-slate-950 fill-slate-950',
   },
   {
     top: 'bg-emerald-500 border-emerald-300 group-hover:bg-emerald-400',
@@ -585,7 +578,7 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
       className={`w-full max-w-4xl p-6 rounded-3xl border shadow-2xl backdrop-blur-xl flex flex-col max-h-[88vh] ${
         isLightMode
           ? 'bg-white/95 border-zinc-200 text-zinc-900'
-          : 'bg-[#121320]/95 border-indigo-400/15 text-zinc-100'
+          : 'bg-[#121320]/95 border-[#38BDF8]/15 text-zinc-100'
       }`}
     >
       {/* Header */}
@@ -595,8 +588,8 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
         }`}
       >
         <div className="flex items-center gap-2.5">
-          <div className="p-2 rounded-xl bg-purple-500/15 border border-purple-400/25">
-            <Volume2 className="w-5 h-5 text-purple-400" />
+          <div className="p-2 rounded-xl bg-[#38BDF8]/15 border border-[#38BDF8]/30 shadow-[0_0_14px_rgba(56,189,248,0.18)]">
+            <Volume2 className="w-5 h-5 text-[#38BDF8]" />
           </div>
           <h2 className="text-lg sm:text-xl font-black uppercase tracking-wide">
             Community Soundboard
@@ -608,10 +601,10 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
               stopTtsSpeech();
               onClose();
             }}
-            className={`p-2 rounded-xl border transition-colors ${
+            className={`p-2 rounded-xl border transition-all active:scale-95 ${
               isLightMode
                 ? 'hover:bg-zinc-100 border-zinc-200 text-zinc-700'
-                : 'hover:bg-white/10 border-white/10 text-zinc-300'
+                : 'bg-white/[0.03] hover:bg-[#38BDF8]/15 hover:border-[#38BDF8]/40 hover:text-[#38BDF8] border-white/10 text-zinc-300'
             }`}
             title="Close Soundboard"
           >
@@ -631,12 +624,12 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
             stopTtsSpeech();
             setActiveTab('library');
           }}
-          className={`px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider border flex items-center gap-2 transition-all ${
+          className={`px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider border flex items-center gap-2 transition-all active:scale-[0.98] ${
             activeTab === 'library'
-              ? 'bg-purple-600/25 text-purple-200 border-purple-400/50 shadow-[0_0_12px_rgba(147,51,234,0.2)]'
+              ? 'bg-[#38BDF8]/20 text-[#38BDF8] border-[#38BDF8]/55 shadow-[0_0_16px_rgba(56,189,248,0.24)]'
               : isLightMode
                 ? 'bg-zinc-100 border-zinc-200 text-zinc-600 hover:bg-zinc-200/70'
-                : 'bg-white/[0.03] border-white/10 text-zinc-400 hover:text-zinc-200'
+                : 'bg-white/[0.03] border-white/10 text-zinc-400 hover:text-[#38BDF8] hover:border-[#38BDF8]/30'
           }`}
         >
           <Library className="w-3.5 h-3.5" />
@@ -647,12 +640,12 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
             stopTtsSpeech();
             setActiveTab('upload');
           }}
-          className={`px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider border flex items-center gap-2 transition-all ${
+          className={`px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider border flex items-center gap-2 transition-all active:scale-[0.98] ${
             activeTab === 'upload'
-              ? 'bg-purple-600/25 text-purple-200 border-purple-400/50 shadow-[0_0_12px_rgba(147,51,234,0.2)]'
+              ? 'bg-[#38BDF8]/20 text-[#38BDF8] border-[#38BDF8]/55 shadow-[0_0_16px_rgba(56,189,248,0.24)]'
               : isLightMode
                 ? 'bg-zinc-100 border-zinc-200 text-zinc-600 hover:bg-zinc-200/70'
-                : 'bg-white/[0.03] border-white/10 text-zinc-400 hover:text-zinc-200'
+                : 'bg-white/[0.03] border-white/10 text-zinc-400 hover:text-[#38BDF8] hover:border-[#38BDF8]/30'
           }`}
         >
           <Upload className="w-3.5 h-3.5" />
@@ -660,12 +653,12 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
         </button>
         <button
           onClick={() => setActiveTab('tts')}
-          className={`px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider border flex items-center gap-2 transition-all ${
+          className={`px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider border flex items-center gap-2 transition-all active:scale-[0.98] ${
             activeTab === 'tts'
-              ? 'bg-purple-600/25 text-purple-200 border-purple-400/50 shadow-[0_0_12px_rgba(147,51,234,0.2)]'
+              ? 'bg-[#38BDF8]/20 text-[#38BDF8] border-[#38BDF8]/55 shadow-[0_0_16px_rgba(56,189,248,0.24)]'
               : isLightMode
                 ? 'bg-zinc-100 border-zinc-200 text-zinc-600 hover:bg-zinc-200/70'
-                : 'bg-white/[0.03] border-white/10 text-zinc-400 hover:text-zinc-200'
+                : 'bg-white/[0.03] border-white/10 text-zinc-400 hover:text-[#38BDF8] hover:border-[#38BDF8]/30'
           }`}
         >
           <Type className="w-3.5 h-3.5" />
@@ -689,7 +682,7 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
       <div className="flex-1 overflow-y-auto pr-1">
         {activeTab === 'tts' ? (
           <div className="w-full max-w-2xl mx-auto py-4 space-y-4">
-            <label className="block text-xs font-black uppercase tracking-wider opacity-75">
+            <label className="block text-xs font-black uppercase tracking-wider opacity-80">
               Type Message to Speak
             </label>
 
@@ -707,7 +700,7 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
               className={`w-full p-3.5 rounded-xl border text-xs font-medium outline-none resize-none transition-all ${
                 isLightMode
                   ? 'bg-zinc-100 border-zinc-200 focus:border-[#38BDF8] text-zinc-900'
-                  : 'bg-white/5 border-white/10 focus:border-[#38BDF8] text-white'
+                  : 'bg-[#1a1c2e]/80 border-white/10 focus:border-[#38BDF8] text-white'
               }`}
             />
 
@@ -715,7 +708,7 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
               <button
                 type="button"
                 onClick={() => playTtsMessage(ttsText)}
-                className="flex-1 py-3.5 px-5 rounded-xl bg-[#38BDF8] hover:bg-[#56C8FA] active:bg-[#0EA5E9] text-slate-950 font-black text-xs uppercase tracking-wider border border-sky-200/60 shadow-[0_6px_20px_rgba(56,189,248,0.3)] flex items-center justify-center gap-2 transition-all active:scale-[0.98]"
+                className="flex-1 py-3.5 px-5 rounded-xl bg-[#38BDF8] hover:bg-[#56C8FA] active:bg-[#0EA5E9] text-slate-950 font-black text-xs uppercase tracking-wider border border-sky-200/70 shadow-[0_0_24px_rgba(56,189,248,0.35)] flex items-center justify-center gap-2 transition-all active:scale-[0.98]"
               >
                 <Play className="w-4 h-4 fill-slate-950" />
                 {isSpeakingTts ? 'Replay Voice' : 'Play Voice'}
@@ -736,7 +729,7 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
         ) : activeTab === 'upload' ? (
           <form onSubmit={handleUpload} className="w-full max-w-xl mx-auto py-4 space-y-4">
             <div>
-              <label className="block text-xs font-black uppercase tracking-wider mb-2 opacity-75">
+              <label className="block text-xs font-black uppercase tracking-wider mb-2 opacity-80">
                 Sound Name
               </label>
               <input
@@ -747,29 +740,29 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
                 className={`w-full p-3.5 rounded-xl border text-xs font-bold outline-none transition-all ${
                   isLightMode
                     ? 'bg-zinc-100 border-zinc-200 focus:border-[#38BDF8] text-zinc-900'
-                    : 'bg-white/5 border-white/10 focus:border-[#38BDF8] text-white'
+                    : 'bg-[#1a1c2e]/80 border-white/10 focus:border-[#38BDF8] text-white'
                 }`}
               />
             </div>
             <div>
-              <label className="block text-xs font-black uppercase tracking-wider mb-2 opacity-75">
+              <label className="block text-xs font-black uppercase tracking-wider mb-2 opacity-80">
                 Audio File (MP3)
               </label>
               <input
                 type="file"
                 accept="audio/mp3,audio/*"
                 onChange={(e) => setFile(e.target.files[0])}
-                className={`w-full p-3 rounded-xl border text-xs file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border file:border-sky-200/60 file:text-xs file:font-black file:bg-[#38BDF8] hover:file:bg-[#56C8FA] file:text-slate-950 file:transition-colors cursor-pointer ${
+                className={`w-full p-3 rounded-xl border text-xs file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border file:border-sky-200/70 file:text-xs file:font-black file:bg-[#38BDF8] hover:file:bg-[#56C8FA] active:file:bg-[#0EA5E9] file:text-slate-950 file:shadow-[0_0_14px_rgba(56,189,248,0.28)] file:transition-all cursor-pointer ${
                   isLightMode
                     ? 'bg-zinc-100 border-zinc-200 text-zinc-700'
-                    : 'bg-white/5 border-white/10 text-zinc-300'
+                    : 'bg-[#1a1c2e]/80 border-white/10 text-zinc-300'
                 }`}
               />
             </div>
             <button
               type="submit"
               disabled={uploading}
-              className="w-full py-3.5 px-5 rounded-xl bg-[#38BDF8] hover:bg-[#56C8FA] active:bg-[#0EA5E9] text-slate-950 font-black text-xs uppercase tracking-wider border border-sky-200/60 shadow-[0_6px_20px_rgba(56,189,248,0.3)] flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-50"
+              className="w-full py-3.5 px-5 rounded-xl bg-[#38BDF8] hover:bg-[#56C8FA] active:bg-[#0EA5E9] text-slate-950 font-black text-xs uppercase tracking-wider border border-sky-200/70 shadow-[0_0_24px_rgba(56,189,248,0.35)] flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-50"
             >
               {uploading ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -801,7 +794,7 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
                           ? palette.glow
                           : isLightMode
                             ? 'bg-zinc-50 border-zinc-200 hover:bg-zinc-100'
-                            : 'bg-[#1a1c2e]/85 border-white/10 hover:border-white/20 hover:bg-[#1f2238]'
+                            : 'bg-[#1a1c2e]/85 border-white/10 hover:border-[#38BDF8]/30 hover:bg-[#1f2238]'
                       }`}
                     >
                       {/* Sound Title / Rename Row */}
@@ -814,22 +807,22 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
                             className={`w-full p-2 rounded-xl border text-xs font-bold outline-none ${
                               isLightMode
                                 ? 'bg-white border-zinc-300 text-zinc-900'
-                                : 'bg-black/40 border-white/20 text-white'
+                                : 'bg-black/40 border-[#38BDF8]/40 text-white'
                             }`}
                           />
                           <div className="flex gap-1">
                             <button
                               onClick={() => handleUpdateName(sound)}
-                              className="flex-1 py-1 px-2 rounded-lg bg-emerald-500 text-black font-black text-[10px] uppercase flex items-center justify-center gap-1"
+                              className="flex-1 py-1 px-2 rounded-lg bg-[#38BDF8] hover:bg-[#56C8FA] text-slate-950 font-black text-[10px] uppercase flex items-center justify-center gap-1 transition-all active:scale-95"
                             >
                               <Check className="w-3 h-3" /> Save
                             </button>
                             <button
                               onClick={() => setEditingId(null)}
-                              className={`flex-1 py-1 px-2 rounded-lg font-black text-[10px] uppercase ${
+                              className={`flex-1 py-1 px-2 rounded-lg font-black text-[10px] uppercase transition-all active:scale-95 ${
                                 isLightMode
                                   ? 'bg-zinc-200 text-zinc-700'
-                                  : 'bg-white/10 text-zinc-300'
+                                  : 'bg-white/10 hover:bg-white/15 text-zinc-300'
                               }`}
                             >
                               Cancel
@@ -888,10 +881,10 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
                       >
                         <button
                           onClick={() => handlePlayBoost(sound)}
-                          className="py-1 px-2.5 rounded-lg bg-purple-500/15 hover:bg-purple-500/25 text-purple-300 border border-purple-400/25 font-black text-[10px] uppercase flex items-center justify-center gap-1 transition-all active:scale-95"
+                          className="py-1 px-2.5 rounded-lg bg-[#38BDF8]/15 hover:bg-[#38BDF8]/25 text-[#38BDF8] border border-[#38BDF8]/35 font-black text-[10px] uppercase flex items-center justify-center gap-1 transition-all active:scale-95"
                           title={`Play sound ${activeMultiplier}x in rapid fire`}
                         >
-                          <Zap className="w-3 h-3 fill-purple-300" /> {activeMultiplier}X
+                          <Zap className="w-3 h-3 fill-[#38BDF8]" /> {activeMultiplier}X
                         </button>
 
                         <div className="flex items-center gap-1">
@@ -902,14 +895,14 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
                                   setEditingId(sound.id);
                                   setEditedName(sound.name);
                                 }}
-                                className="p-1.5 rounded-lg bg-white/5 hover:bg-white/15 opacity-75 hover:opacity-100 transition-all"
+                                className="p-1.5 rounded-lg bg-white/5 hover:bg-[#38BDF8]/15 hover:text-[#38BDF8] opacity-80 hover:opacity-100 transition-all active:scale-95"
                                 title="Edit Name"
                               >
                                 <Pencil className="w-3.5 h-3.5" />
                               </button>
                               <button
                                 onClick={() => handleDelete(sound)}
-                                className="p-1.5 rounded-lg bg-red-500/15 hover:bg-red-500/25 text-red-400 transition-colors"
+                                className="p-1.5 rounded-lg bg-red-500/15 hover:bg-red-500/25 text-red-400 transition-all active:scale-95"
                                 title="Delete Sound for Everyone"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
@@ -968,7 +961,7 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
             <div className="flex gap-2 justify-end">
               <button
                 onClick={closeDisclaimerModal}
-                className={`px-3 py-2 rounded-xl text-xs font-black uppercase ${
+                className={`px-3 py-2 rounded-xl text-xs font-black uppercase transition-all active:scale-95 ${
                   isLightMode
                     ? 'bg-zinc-200 text-zinc-800'
                     : 'bg-white/10 text-zinc-200 hover:bg-white/15'
@@ -990,7 +983,7 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
                     executeSoundToggle(actionToRun.sound);
                   }
                 }}
-                className="px-3 py-2 rounded-xl text-xs font-black uppercase bg-[#38BDF8] hover:bg-[#56C8FA] text-slate-950"
+                className="px-3 py-2 rounded-xl text-xs font-black uppercase bg-[#38BDF8] hover:bg-[#56C8FA] text-slate-950 shadow-[0_0_16px_rgba(56,189,248,0.3)] transition-all active:scale-95"
               >
                 Play Anyway
               </button>
