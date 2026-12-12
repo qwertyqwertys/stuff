@@ -90,7 +90,8 @@
   --text-main: #f4f4f5; 
   --card-bg: #18181b;    
   --border-main: rgba(255, 255, 255, 0.1);
-  --theme: #38bdf8; 
+  --theme: #38bdf8;
+  --theme-secondary: #22c55e;
 }
 
 .light-mode {
@@ -280,3 +281,36 @@
 .control-group button {
   border-radius: 4px;
 }
+
+/* --- CHRISTMAS THEME (RED & GREEN) --- */
+html.christmas-theme {
+  --theme: #dc2626;
+  --theme-secondary: #16a34a;
+  --border-main: rgba(22, 163, 74, 0.35);
+}
+
+html.christmas-theme .game-card {
+  border-color: rgba(22, 163, 74, 0.25);
+}
+
+html.christmas-theme .game-card:hover {
+  border-color: #dc2626;
+  box-shadow:
+    0 10px 30px rgba(0, 0, 0, 0.5),
+    0 0 22px rgba(22, 163, 74, 0.35);
+}
+
+html.christmas-theme.light-mode {
+  --bg-main: #fffafa !important;
+  --text-main: #14532d !important;
+  --card-bg: #fef2f2 !important;
+  --border-main: rgba(220, 38, 38, 0.25) !important;
+  background-color: #fffafa !important;
+  color: #14532d !important;
+}
+
+html.christmas-theme.light-mode .game-card {
+  background-color: #ffffff !important;
+  border-color: rgba(22, 163, 74, 0.3) !important;
+}
+```[cite: 10]
