@@ -9,7 +9,7 @@ export function readChristmasTheme() {
   }
 }
 
-export function applyChristmasThemeToDom(enabled) {
+export function applyChristmasTheme(enabled) {
   if (typeof document === 'undefined') return;
   document.documentElement.classList.toggle('christmas-theme', Boolean(enabled));
 }
@@ -20,7 +20,7 @@ export function setChristmasTheme(enabled) {
     localStorage.setItem(CHRISTMAS_THEME_STORAGE_KEY, String(next));
   } catch {}
 
-  applyChristmasThemeToDom(next);
+  applyChristmasTheme(next);
 
   if (typeof window !== 'undefined') {
     window.dispatchEvent(
