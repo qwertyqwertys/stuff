@@ -166,6 +166,7 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
   const boostStepMsRef = useRef(15);
   const boostSoundRef = useRef(null);
   const boostPausedRef = useRef(false);
+  const boostCooldownUntilRef = useRef(0);
 
   const clearBoostInterval = useCallback(() => {
     if (boostIntervalRef.current) {
@@ -186,18 +187,21 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
     boostAudiosRef.current.clear();
   }, []);
 
-  const resetBoostState = useCallback(() => {
+  const resetBoostState = useCallback((withCooldown = false) => {
     clearBoostInterval();
     stopBoostAudiosOnly();
     boostSoundRef.current = null;
     boostRemainingRef.current = 0;
     boostPausedRef.current = false;
+    if (withCooldown) {
+      boostCooldownUntilRef.current = Date.now() + 400;
+    }
     setBoostingSoundId(null);
     setIsBoostPaused(false);
   }, [clearBoostInterval, stopBoostAudiosOnly]);
 
   const stopBoostPlayback = useCallback(() => {
-    resetBoostState();
+    resetBoostState(false);
   }, [resetBoostState]);
 
   const triggerNextBoostHit = useCallback((sound) => {
@@ -214,7 +218,7 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
         boostRemainingRef.current <= 0 &&
         boostAudiosRef.current.size === 0
       ) {
-        resetBoostState();
+        resetBoostState(true);
       }
     };
 
@@ -237,7 +241,7 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
       if (boostRemainingRef.current <= 0) {
         clearBoostInterval();
         if (boostAudiosRef.current.size === 0) {
-          resetBoostState();
+          resetBoostState(true);
         }
       }
     }, stepMs);
@@ -281,7 +285,7 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
       triggerNextBoostHit(sound);
       startBoostLoop(sound, boostStepMsRef.current);
     } else if (boostAudiosRef.current.size === 0) {
-      resetBoostState();
+      resetBoostState(true);
     }
   }, [triggerNextBoostHit, startBoostLoop, resetBoostState]);
 
@@ -573,8 +577,12 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
         return;
       }
 
+      if (Date.now() < boostCooldownUntilRef.current) {
+        return;
+      }
+
       stopTtsSpeech();
-      resetBoostState();
+      resetBoostState(false);
 
       const count = activeMultiplier === 100 ? 100 : 1000;
       const stepMs = count >= 1000 ? 15 : 25;
