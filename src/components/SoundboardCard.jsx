@@ -162,6 +162,12 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
   const [isPlaying, setIsPlaying] = useState(false);
   const audioRef = useRef(null);
 
+  // Boost (100x / 1000x) playback state so it can be paused/stopped mid-burst
+  const [boostingSoundId, setBoostingSoundId] = useState(null);
+  const boostTimeoutsRef = useRef([]);
+  const boostAudiosRef = useRef(new Set());
+  const boostFinishTimeoutRef = useRef(null);
+
   // Disclaimer confirmation state for flagged sound
   const [pendingAction, setPendingAction] = useState(null); // { type: 'toggle' | 'boost', sound }
   const [dontShowAgain, setDontShowAgain] = useState(false);
@@ -170,6 +176,25 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
   // Editing state
   const [editingId, setEditingId] = useState(null);
   const [editedName, setEditedName] = useState('');
+
+  const stopBoostPlayback = useCallback(() => {
+    boostTimeoutsRef.current.forEach((id) => clearTimeout(id));
+    boostTimeoutsRef.current = [];
+
+    if (boostFinishTimeoutRef.current) {
+      clearTimeout(boostFinishTimeoutRef.current);
+      boostFinishTimeoutRef.current = null;
+    }
+
+    boostAudiosRef.current.forEach((aud) => {
+      try {
+        aud.pause();
+        aud.src = '';
+      } catch {}
+    });
+    boostAudiosRef.current.clear();
+    setBoostingSoundId(null);
+  }, []);
 
   const stopTtsSpeech = useCallback(() => {
     ttsSessionRef.current += 1;
@@ -200,6 +225,7 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
 
       setErrorMsg(null);
       stopTtsSpeech();
+      stopBoostPlayback();
 
       if (audioRef.current) {
         audioRef.current.pause();
@@ -256,7 +282,7 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
 
       playNextChunk();
     },
-    [stopTtsSpeech]
+    [stopTtsSpeech, stopBoostPlayback]
   );
 
   useEffect(() => {
@@ -288,12 +314,13 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
     // Clean up audio on unmount
     return () => {
       stopTtsSpeech();
+      stopBoostPlayback();
       if (audioRef.current) {
         audioRef.current.pause();
         audioRef.current = null;
       }
     };
-  }, [stopTtsSpeech]);
+  }, [stopTtsSpeech, stopBoostPlayback]);
 
   const fetchSounds = async () => {
     try {
@@ -411,6 +438,7 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
   // Play, Pause, and Resume Toggle Logic
   const executeSoundToggle = (sound) => {
     stopTtsSpeech();
+    stopBoostPlayback();
 
     // If user clicked the currently loaded sound
     if (currentSoundId === sound.id && audioRef.current) {
@@ -448,20 +476,42 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
     };
   };
 
-  // Play sound in rapid staggered burst using selected multiplier (100x or 1000x)
+  // Play sound in rapid staggered burst using selected multiplier (100x or 1000x), or pause if active
   const executePlayBoost = useCallback(
     (sound) => {
+      if (boostingSoundId === sound.id) {
+        stopBoostPlayback();
+        return;
+      }
+
       stopTtsSpeech();
+      stopBoostPlayback();
+
       const count = activeMultiplier === 100 ? 100 : 1000;
       const stepMs = count >= 1000 ? 5 : 15;
+      setBoostingSoundId(sound.id);
+
       for (let i = 0; i < count; i++) {
-        setTimeout(() => {
+        const timeoutId = setTimeout(() => {
           const rapidAudio = new Audio(sound.file_url);
-          rapidAudio.play().catch(() => {});
+          boostAudiosRef.current.add(rapidAudio);
+          rapidAudio.onended = () => {
+            boostAudiosRef.current.delete(rapidAudio);
+          };
+          rapidAudio.play().catch(() => {
+            boostAudiosRef.current.delete(rapidAudio);
+          });
         }, i * stepMs);
+        boostTimeoutsRef.current.push(timeoutId);
       }
+
+      boostFinishTimeoutRef.current = setTimeout(() => {
+        boostTimeoutsRef.current = [];
+        boostFinishTimeoutRef.current = null;
+        setBoostingSoundId(null);
+      }, count * stepMs + 1500);
     },
-    [activeMultiplier, stopTtsSpeech]
+    [activeMultiplier, boostingSoundId, stopBoostPlayback, stopTtsSpeech]
   );
 
   const handleSoundToggle = (sound) => {
@@ -474,6 +524,10 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
   };
 
   const handlePlayBoost = (sound) => {
+    if (boostingSoundId === sound.id) {
+      stopBoostPlayback();
+      return;
+    }
     if (needsDisclaimer(sound)) {
       setDontShowAgain(false);
       setPendingAction({ type: 'boost', sound });
@@ -484,6 +538,10 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
 
   const handleDelete = async (sound) => {
     if (!window.confirm('Are you sure you want to delete this sound for everyone?')) return;
+
+    if (boostingSoundId === sound.id) {
+      stopBoostPlayback();
+    }
 
     // Stop playback if deleting active sound
     if (currentSoundId === sound.id && audioRef.current) {
@@ -537,6 +595,7 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
           <button
             onClick={() => {
               stopTtsSpeech();
+              stopBoostPlayback();
               onClose();
             }}
             className="p-2 rounded-full hover:bg-white/10 transition-colors"
@@ -551,6 +610,7 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
         <button
           onClick={() => {
             stopTtsSpeech();
+            stopBoostPlayback();
             setActiveTab('library');
           }}
           className={`flex-1 py-2 rounded-xl text-xs font-black uppercase tracking-wider border transition-all ${
@@ -564,6 +624,7 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
         <button
           onClick={() => {
             stopTtsSpeech();
+            stopBoostPlayback();
             setActiveTab('upload');
           }}
           className={`flex-1 py-2 rounded-xl text-xs font-black uppercase tracking-wider border transition-all ${
@@ -575,7 +636,10 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
           Upload Sound
         </button>
         <button
-          onClick={() => setActiveTab('tts')}
+          onClick={() => {
+            stopBoostPlayback();
+            setActiveTab('tts');
+          }}
           className={`flex-1 py-2 rounded-xl text-xs font-black uppercase tracking-wider border transition-all ${
             activeTab === 'tts'
               ? 'bg-[var(--theme)] text-black border-[var(--theme)]'
@@ -694,13 +758,14 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
                   const isOwner = myUploads.includes(sound.id);
                   const isThisSelected = currentSoundId === sound.id;
                   const isThisPlaying = isThisSelected && isPlaying;
+                  const isThisBoosting = boostingSoundId === sound.id;
                   const palette = BUTTON_PALETTES[index % BUTTON_PALETTES.length];
 
                   return (
                     <div
                       key={sound.id}
                       className={`p-3 rounded-2xl border flex flex-col justify-between items-center gap-2.5 transition-all ${
-                        isThisSelected
+                        isThisSelected || isThisBoosting
                           ? palette.glow
                           : isLightMode
                             ? 'bg-zinc-50 border-zinc-200 hover:bg-zinc-100'
@@ -783,10 +848,26 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
                       <div className="w-full flex items-center justify-between gap-1 pt-1.5 border-t border-white/10">
                         <button
                           onClick={() => handlePlayBoost(sound)}
-                          className="flex-1 py-1 px-2 rounded-xl bg-[#38BDF8]/15 hover:bg-[#38BDF8]/25 text-[#38BDF8] border border-[#38BDF8]/35 font-black text-[10px] uppercase flex items-center justify-center gap-1 transition-all active:scale-95"
-                          title={`Play sound ${activeMultiplier}x in rapid fire`}
+                          className={`flex-1 py-1 px-2 rounded-xl border font-black text-[10px] uppercase flex items-center justify-center gap-1 transition-all active:scale-95 ${
+                            isThisBoosting
+                              ? 'bg-[#38BDF8] text-slate-950 border-sky-200 shadow-[0_0_14px_rgba(56,189,248,0.35)]'
+                              : 'bg-[#38BDF8]/15 hover:bg-[#38BDF8]/25 text-[#38BDF8] border-[#38BDF8]/35'
+                          }`}
+                          title={
+                            isThisBoosting
+                              ? `Pause ${activeMultiplier}x burst`
+                              : `Play sound ${activeMultiplier}x in rapid fire`
+                          }
                         >
-                          <Zap className="w-3 h-3 fill-[#38BDF8]" /> {activeMultiplier}X
+                          {isThisBoosting ? (
+                            <>
+                              <Pause className="w-3 h-3 fill-slate-950" /> Pause {activeMultiplier}X
+                            </>
+                          ) : (
+                            <>
+                              <Zap className="w-3 h-3 fill-[#38BDF8]" /> {activeMultiplier}X
+                            </>
+                          )}
                         </button>
 
                         {isOwner && (
