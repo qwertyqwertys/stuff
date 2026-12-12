@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { createClient } from '@supabase/supabase-js';
-import { Volume2, X, Upload, Trash2, Play, Pause, Loader2, Pencil, Check, Zap, Square, Library, Type, } from 'lucide-react';
+import { createClient } from '@supabase/supabase-js';import { Volume2, X, Upload, Trash2, Play, Pause, Loader2, Pencil, Check, Zap, Square, Library, Type, } from 'lucide-react';
 
 // Initialize Supabase client
 const supabaseUrl = 'https://nilgxfmcwljqhawdrsot.supabase.co';
@@ -602,15 +601,6 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
           <h2 className="text-lg sm:text-xl font-black uppercase tracking-wide">
             Community Soundboard
           </h2>
-          <span
-            className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider border ${
-              isLightMode
-                ? 'bg-purple-100 text-purple-700 border-purple-200'
-                : 'bg-purple-500/15 text-purple-300 border-purple-400/25'
-            }`}
-          >
-            v2.0
-          </span>
         </div>
         {onClose && (
           <button
@@ -698,8 +688,8 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
       {/* Main Content Body */}
       <div className="flex-1 overflow-y-auto pr-1">
         {activeTab === 'tts' ? (
-          <div className="space-y-4 max-w-2xl">
-            <label className="block text-xs font-black uppercase tracking-wider opacity-70">
+          <div className="w-full max-w-2xl mx-auto py-4 space-y-4">
+            <label className="block text-xs font-black uppercase tracking-wider opacity-75">
               Type Message to Speak
             </label>
 
@@ -714,20 +704,20 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
                 }
               }}
               placeholder="Type anything here and press Play Voice..."
-              className={`w-full p-3 rounded-xl border text-xs font-medium outline-none resize-none transition-all ${
+              className={`w-full p-3.5 rounded-xl border text-xs font-medium outline-none resize-none transition-all ${
                 isLightMode
-                  ? 'bg-zinc-100 border-zinc-200 focus:border-[var(--theme)] text-zinc-900'
-                  : 'bg-white/5 border-white/10 focus:border-[var(--theme)] text-white'
+                  ? 'bg-zinc-100 border-zinc-200 focus:border-[#38BDF8] text-zinc-900'
+                  : 'bg-white/5 border-white/10 focus:border-[#38BDF8] text-white'
               }`}
             />
 
-            <div className="flex gap-2">
+            <div className="flex items-center justify-center gap-2.5">
               <button
                 type="button"
                 onClick={() => playTtsMessage(ttsText)}
-                className="flex-1 py-3 rounded-xl bg-[var(--theme)] text-black font-black text-xs uppercase tracking-wider shadow-lg flex items-center justify-center gap-2 transition-transform active:scale-95"
+                className="flex-1 py-3.5 px-5 rounded-xl bg-[#38BDF8] hover:bg-[#56C8FA] active:bg-[#0EA5E9] text-slate-950 font-black text-xs uppercase tracking-wider border border-sky-200/60 shadow-[0_6px_20px_rgba(56,189,248,0.3)] flex items-center justify-center gap-2 transition-all active:scale-[0.98]"
               >
-                <Play className="w-4 h-4 fill-black" />
+                <Play className="w-4 h-4 fill-slate-950" />
                 {isSpeakingTts ? 'Replay Voice' : 'Play Voice'}
               </button>
 
@@ -735,18 +725,18 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
                 <button
                   type="button"
                   onClick={stopTtsSpeech}
-                  className="px-4 py-3 rounded-xl bg-red-500/20 hover:bg-red-500/30 text-red-400 border border-red-500/30 font-black text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all"
+                  className="px-4 py-3.5 rounded-xl bg-[#38BDF8]/15 hover:bg-[#38BDF8]/25 text-[#38BDF8] border border-[#38BDF8]/40 font-black text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all active:scale-[0.98]"
                 >
-                  <Square className="w-3.5 h-3.5 fill-red-400" />
+                  <Square className="w-3.5 h-3.5 fill-[#38BDF8]" />
                   Stop
                 </button>
               )}
             </div>
           </div>
         ) : activeTab === 'upload' ? (
-          <form onSubmit={handleUpload} className="space-y-4 max-w-xl">
+          <form onSubmit={handleUpload} className="w-full max-w-xl mx-auto py-4 space-y-4">
             <div>
-              <label className="block text-xs font-black uppercase tracking-wider mb-2 opacity-70">
+              <label className="block text-xs font-black uppercase tracking-wider mb-2 opacity-75">
                 Sound Name
               </label>
               <input
@@ -754,22 +744,22 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
                 placeholder="e.g. Epic Win, Airhorn..."
                 value={soundName}
                 onChange={(e) => setSoundName(e.target.value)}
-                className={`w-full p-3 rounded-xl border text-xs font-bold outline-none transition-all ${
+                className={`w-full p-3.5 rounded-xl border text-xs font-bold outline-none transition-all ${
                   isLightMode
-                    ? 'bg-zinc-100 border-zinc-200 focus:border-[var(--theme)] text-zinc-900'
-                    : 'bg-white/5 border-white/10 focus:border-[var(--theme)] text-white'
+                    ? 'bg-zinc-100 border-zinc-200 focus:border-[#38BDF8] text-zinc-900'
+                    : 'bg-white/5 border-white/10 focus:border-[#38BDF8] text-white'
                 }`}
               />
             </div>
             <div>
-              <label className="block text-xs font-black uppercase tracking-wider mb-2 opacity-70">
+              <label className="block text-xs font-black uppercase tracking-wider mb-2 opacity-75">
                 Audio File (MP3)
               </label>
               <input
                 type="file"
                 accept="audio/mp3,audio/*"
                 onChange={(e) => setFile(e.target.files[0])}
-                className={`w-full p-3 rounded-xl border text-xs file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-black file:bg-[var(--theme)] file:text-black cursor-pointer ${
+                className={`w-full p-3 rounded-xl border text-xs file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border file:border-sky-200/60 file:text-xs file:font-black file:bg-[#38BDF8] hover:file:bg-[#56C8FA] file:text-slate-950 file:transition-colors cursor-pointer ${
                   isLightMode
                     ? 'bg-zinc-100 border-zinc-200 text-zinc-700'
                     : 'bg-white/5 border-white/10 text-zinc-300'
@@ -779,7 +769,7 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
             <button
               type="submit"
               disabled={uploading}
-              className="w-full py-3 rounded-xl bg-[var(--theme)] text-black font-black text-xs uppercase tracking-wider shadow-lg flex items-center justify-center gap-2 transition-transform active:scale-95 disabled:opacity-50"
+              className="w-full py-3.5 px-5 rounded-xl bg-[#38BDF8] hover:bg-[#56C8FA] active:bg-[#0EA5E9] text-slate-950 font-black text-xs uppercase tracking-wider border border-sky-200/60 shadow-[0_6px_20px_rgba(56,189,248,0.3)] flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-50"
             >
               {uploading ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -971,7 +961,7 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
                 type="checkbox"
                 checked={dontShowAgain}
                 onChange={(e) => setDontShowAgain(e.target.checked)}
-                className="rounded border-zinc-400 accent-[var(--theme)] cursor-pointer"
+                className="rounded border-zinc-400 accent-[#38BDF8] cursor-pointer"
               />
               <span>Don't show again</span>
             </label>
@@ -1000,7 +990,7 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
                     executeSoundToggle(actionToRun.sound);
                   }
                 }}
-                className="px-3 py-2 rounded-xl text-xs font-black uppercase bg-[var(--theme)] text-black"
+                className="px-3 py-2 rounded-xl text-xs font-black uppercase bg-[#38BDF8] hover:bg-[#56C8FA] text-slate-950"
               >
                 Play Anyway
               </button>
