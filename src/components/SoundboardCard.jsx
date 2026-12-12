@@ -162,11 +162,15 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
   const [isPlaying, setIsPlaying] = useState(false);
   const audioRef = useRef(null);
 
-  // Boost (100x / 1000x) playback state so it can be paused/stopped mid-burst
+  // Boost (100x / 1000x) pause/resume state
   const [boostingSoundId, setBoostingSoundId] = useState(null);
-  const boostTimeoutsRef = useRef([]);
+  const [isBoostPaused, setIsBoostPaused] = useState(false);
+  const boostIntervalRef = useRef(null);
+  const boostIdleCheckRef = useRef(null);
   const boostAudiosRef = useRef(new Set());
-  const boostFinishTimeoutRef = useRef(null);
+  const boostFiredCountRef = useRef(0);
+  const boostTargetCountRef = useRef(0);
+  const boostSoundRef = useRef(null);
 
   // Disclaimer confirmation state for flagged sound
   const [pendingAction, setPendingAction] = useState(null); // { type: 'toggle' | 'boost', sound }
@@ -177,15 +181,33 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
   const [editingId, setEditingId] = useState(null);
   const [editedName, setEditedName] = useState('');
 
-  const stopBoostPlayback = useCallback(() => {
-    boostTimeoutsRef.current.forEach((id) => clearTimeout(id));
-    boostTimeoutsRef.current = [];
-
-    if (boostFinishTimeoutRef.current) {
-      clearTimeout(boostFinishTimeoutRef.current);
-      boostFinishTimeoutRef.current = null;
+  const clearBoostTimers = useCallback(() => {
+    if (boostIntervalRef.current) {
+      clearInterval(boostIntervalRef.current);
+      boostIntervalRef.current = null;
     }
+    if (boostIdleCheckRef.current) {
+      clearInterval(boostIdleCheckRef.current);
+      boostIdleCheckRef.current = null;
+    }
+  }, []);
 
+  const finishBoostIfDone = useCallback(() => {
+    if (
+      boostFiredCountRef.current >= boostTargetCountRef.current &&
+      boostAudiosRef.current.size === 0
+    ) {
+      clearBoostTimers();
+      boostSoundRef.current = null;
+      boostFiredCountRef.current = 0;
+      boostTargetCountRef.current = 0;
+      setBoostingSoundId(null);
+      setIsBoostPaused(false);
+    }
+  }, [clearBoostTimers]);
+
+  const stopBoostPlayback = useCallback(() => {
+    clearBoostTimers();
     boostAudiosRef.current.forEach((aud) => {
       try {
         aud.pause();
@@ -193,8 +215,101 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
       } catch {}
     });
     boostAudiosRef.current.clear();
+    boostSoundRef.current = null;
+    boostFiredCountRef.current = 0;
+    boostTargetCountRef.current = 0;
     setBoostingSoundId(null);
-  }, []);
+    setIsBoostPaused(false);
+  }, [clearBoostTimers]);
+
+  const startBoostScheduler = useCallback(
+    (sound, stepMs) => {
+      clearBoostTimers();
+
+      const spawnOne = () => {
+        const currentBoostSound = boostSoundRef.current;
+        if (!currentBoostSound) return;
+        const rapidAudio = new Audio(currentBoostSound.file_url);
+        boostAudiosRef.current.add(rapidAudio);
+
+        const cleanupAudio = () => {
+          boostAudiosRef.current.delete(rapidAudio);
+          finishBoostIfDone();
+        };
+
+        rapidAudio.onended = cleanupAudio;
+        rapidAudio.onerror = cleanupAudio;
+        rapidAudio.play().catch(cleanupAudio);
+      };
+
+      if (boostFiredCountRef.current < boostTargetCountRef.current) {
+        boostFiredCountRef.current += 1;
+        spawnOne();
+      }
+
+      if (boostFiredCountRef.current < boostTargetCountRef.current) {
+        boostIntervalRef.current = setInterval(() => {
+          if (boostFiredCountRef.current >= boostTargetCountRef.current) {
+            if (boostIntervalRef.current) {
+              clearInterval(boostIntervalRef.current);
+              boostIntervalRef.current = null;
+            }
+            finishBoostIfDone();
+            return;
+          }
+          boostFiredCountRef.current += 1;
+          spawnOne();
+        }, stepMs);
+      }
+
+      boostIdleCheckRef.current = setInterval(() => {
+        finishBoostIfDone();
+      }, 250);
+    },
+    [clearBoostTimers, finishBoostIfDone]
+  );
+
+  const pauseBoostPlayback = useCallback(() => {
+    if (!boostingSoundId || isBoostPaused) return;
+    if (boostIntervalRef.current) {
+      clearInterval(boostIntervalRef.current);
+      boostIntervalRef.current = null;
+    }
+    if (boostIdleCheckRef.current) {
+      clearInterval(boostIdleCheckRef.current);
+      boostIdleCheckRef.current = null;
+    }
+    boostAudiosRef.current.forEach((aud) => {
+      try {
+        if (!aud.paused && !aud.ended) {
+          aud.pause();
+        }
+      } catch {}
+    });
+    setIsBoostPaused(true);
+  }, [boostingSoundId, isBoostPaused]);
+
+  const resumeBoostPlayback = useCallback(() => {
+    if (!boostingSoundId || !isBoostPaused || !boostSoundRef.current) return;
+    setIsBoostPaused(false);
+
+    boostAudiosRef.current.forEach((aud) => {
+      try {
+        if (aud.paused && !aud.ended) {
+          aud.play().catch(() => {
+            boostAudiosRef.current.delete(aud);
+            finishBoostIfDone();
+          });
+        }
+      } catch {
+        boostAudiosRef.current.delete(aud);
+      }
+    });
+
+    const stepMs = boostTargetCountRef.current >= 1000 ? 5 : 15;
+    startBoostScheduler(boostSoundRef.current, stepMs);
+    finishBoostIfDone();
+  }, [boostingSoundId, isBoostPaused, finishBoostIfDone, startBoostScheduler]);
 
   const stopTtsSpeech = useCallback(() => {
     ttsSessionRef.current += 1;
@@ -438,7 +553,6 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
   // Play, Pause, and Resume Toggle Logic
   const executeSoundToggle = (sound) => {
     stopTtsSpeech();
-    stopBoostPlayback();
 
     // If user clicked the currently loaded sound
     if (currentSoundId === sound.id && audioRef.current) {
@@ -476,11 +590,15 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
     };
   };
 
-  // Play sound in rapid staggered burst using selected multiplier (100x or 1000x), or pause if active
+  // Start, pause, or resume rapid burst using selected multiplier (100x or 1000x)
   const executePlayBoost = useCallback(
     (sound) => {
       if (boostingSoundId === sound.id) {
-        stopBoostPlayback();
+        if (isBoostPaused) {
+          resumeBoostPlayback();
+        } else {
+          pauseBoostPlayback();
+        }
         return;
       }
 
@@ -489,29 +607,25 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
 
       const count = activeMultiplier === 100 ? 100 : 1000;
       const stepMs = count >= 1000 ? 5 : 15;
+
+      boostSoundRef.current = sound;
+      boostFiredCountRef.current = 0;
+      boostTargetCountRef.current = count;
       setBoostingSoundId(sound.id);
+      setIsBoostPaused(false);
 
-      for (let i = 0; i < count; i++) {
-        const timeoutId = setTimeout(() => {
-          const rapidAudio = new Audio(sound.file_url);
-          boostAudiosRef.current.add(rapidAudio);
-          rapidAudio.onended = () => {
-            boostAudiosRef.current.delete(rapidAudio);
-          };
-          rapidAudio.play().catch(() => {
-            boostAudiosRef.current.delete(rapidAudio);
-          });
-        }, i * stepMs);
-        boostTimeoutsRef.current.push(timeoutId);
-      }
-
-      boostFinishTimeoutRef.current = setTimeout(() => {
-        boostTimeoutsRef.current = [];
-        boostFinishTimeoutRef.current = null;
-        setBoostingSoundId(null);
-      }, count * stepMs + 1500);
+      startBoostScheduler(sound, stepMs);
     },
-    [activeMultiplier, boostingSoundId, stopBoostPlayback, stopTtsSpeech]
+    [
+      activeMultiplier,
+      boostingSoundId,
+      isBoostPaused,
+      pauseBoostPlayback,
+      resumeBoostPlayback,
+      startBoostScheduler,
+      stopBoostPlayback,
+      stopTtsSpeech,
+    ]
   );
 
   const handleSoundToggle = (sound) => {
@@ -525,7 +639,11 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
 
   const handlePlayBoost = (sound) => {
     if (boostingSoundId === sound.id) {
-      stopBoostPlayback();
+      if (isBoostPaused) {
+        resumeBoostPlayback();
+      } else {
+        pauseBoostPlayback();
+      }
       return;
     }
     if (needsDisclaimer(sound)) {
@@ -759,6 +877,7 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
                   const isThisSelected = currentSoundId === sound.id;
                   const isThisPlaying = isThisSelected && isPlaying;
                   const isThisBoosting = boostingSoundId === sound.id;
+                  const isThisBoostPaused = isThisBoosting && isBoostPaused;
                   const palette = BUTTON_PALETTES[index % BUTTON_PALETTES.length];
 
                   return (
@@ -849,17 +968,25 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
                         <button
                           onClick={() => handlePlayBoost(sound)}
                           className={`flex-1 py-1 px-2 rounded-xl border font-black text-[10px] uppercase flex items-center justify-center gap-1 transition-all active:scale-95 ${
-                            isThisBoosting
+                            isThisBoosting && !isThisBoostPaused
                               ? 'bg-[#38BDF8] text-slate-950 border-sky-200 shadow-[0_0_14px_rgba(56,189,248,0.35)]'
-                              : 'bg-[#38BDF8]/15 hover:bg-[#38BDF8]/25 text-[#38BDF8] border-[#38BDF8]/35'
+                              : isThisBoostPaused
+                                ? 'bg-[#38BDF8]/25 text-[#38BDF8] border-[#38BDF8]/60'
+                                : 'bg-[#38BDF8]/15 hover:bg-[#38BDF8]/25 text-[#38BDF8] border-[#38BDF8]/35'
                           }`}
                           title={
-                            isThisBoosting
-                              ? `Pause ${activeMultiplier}x burst`
-                              : `Play sound ${activeMultiplier}x in rapid fire`
+                            isThisBoostPaused
+                              ? `Unpause ${activeMultiplier}x burst`
+                              : isThisBoosting
+                                ? `Pause ${activeMultiplier}x burst`
+                                : `Play sound ${activeMultiplier}x in rapid fire`
                           }
                         >
-                          {isThisBoosting ? (
+                          {isThisBoostPaused ? (
+                            <>
+                              <Play className="w-3 h-3 fill-[#38BDF8]" /> Resume {activeMultiplier}X
+                            </>
+                          ) : isThisBoosting ? (
                             <>
                               <Pause className="w-3 h-3 fill-slate-950" /> Pause {activeMultiplier}X
                             </>
