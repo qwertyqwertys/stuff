@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { createClient } from '@supabase/supabase-js';
-import { Volume2, X, Upload, Trash2, Play, Pause, Loader2, Pencil, Check, Zap, Square, Search } from 'lucide-react';
+import { Volume2, X, Upload, Trash2, Play, Pause, Loader2, Pencil, Check, Zap, Square, Heart } from 'lucide-react';
 
 // Initialize Supabase client
 const supabaseUrl = 'https://nilgxfmcwljqhawdrsot.supabase.co';
@@ -9,6 +9,7 @@ const supabase = createClient(supabaseUrl, supabaseKey);
 
 const DISCLAIMER_STORAGE_KEY = 'hide_connie_disclaimer';
 const SOUNDBOARD_BOOST_STORAGE_KEY = 'capy-soundboard-boost';
+const FAVORITES_STORAGE_KEY = 'capy-soundboard-favorites';
 const SETTINGS_UPDATED_EVENT = 'capy-settings-updated';
 
 const BUTTON_PALETTES = [
@@ -34,6 +35,15 @@ const readSoundboardBoost = () => {
     return saved === '100' ? 100 : 1000;
   } catch {
     return 1000;
+  }
+};
+
+const readFavoriteSoundIds = () => {
+  try {
+    const raw = JSON.parse(localStorage.getItem(FAVORITES_STORAGE_KEY) || '[]');
+    return Array.isArray(raw) ? raw.map(String) : [];
+  } catch {
+    return [];
   }
 };
 
@@ -157,7 +167,7 @@ function speakWithBrowserFallback(text) {
 
 export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier, currentUserId }) {
   const [sounds, setSounds] = useState([]);
-  const [searchQuery, setSearchQuery] = useState('');
+  const [favoriteIds, setFavoriteIds] = useState(readFavoriteSoundIds);
   const [uploading, setUploading] = useState(false);
   const [file, setFile] = useState(null);
   const [soundName, setSoundName] = useState('');
@@ -169,13 +179,25 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier, cur
 
   const currentOwnerId = useMemo(() => resolveOwnerId(currentUserId), [currentUserId]);
 
-  const filteredSounds = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return sounds;
-    return sounds.filter((sound) =>
-      String(sound?.name || '').toLowerCase().includes(q)
-    );
-  }, [sounds, searchQuery]);
+  const favoriteSet = useMemo(() => new Set(favoriteIds.map(String)), [favoriteIds]);
+
+  const favoriteSounds = useMemo(
+    () => sounds.filter((sound) => favoriteSet.has(String(sound.id))),
+    [sounds, favoriteSet]
+  );
+
+  const toggleFavoriteSound = useCallback((soundId) => {
+    const key = String(soundId);
+    setFavoriteIds((prev) => {
+      const next = prev.includes(key)
+        ? prev.filter((id) => id !== key)
+        : [...prev, key];
+      try {
+        localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  }, []);
 
   // Google Translate TTS state
   const [ttsText, setTtsText] = useState('');
@@ -731,12 +753,200 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier, cur
       setMyUploads(updatedUploads);
       localStorage.setItem('my_soundboard_uploads', JSON.stringify(updatedUploads));
 
+      setFavoriteIds((prev) => {
+        const next = prev.filter((id) => String(id) !== String(sound.id));
+        try {
+          localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(next));
+        } catch {}
+        return next;
+      });
+
       setSuccessMsg('Sound deleted successfully.');
       fetchSounds();
     } catch (error) {
       console.error('Delete error:', error.message);
       setErrorMsg(`Error deleting sound: ${error.message}`);
     }
+  };
+
+  const renderSoundGrid = (items, emptyMessage) => {
+    if (items.length === 0) {
+      return (
+        <div className="text-center py-16 text-xs uppercase tracking-widest opacity-40">
+          {emptyMessage}
+        </div>
+      );
+    }
+
+    return (
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+        {items.map((sound, index) => {
+          const isOwner = canManageSound(sound);
+          const isFavorite = favoriteSet.has(String(sound.id));
+          const isThisSelected = currentSoundId === sound.id;
+          const isThisPlaying = isThisSelected && isPlaying;
+          const isThisBoosting = boostingSoundId === sound.id;
+          const isThisBoostPaused = isThisBoosting && isBoostPaused;
+          const palette = BUTTON_PALETTES[index % BUTTON_PALETTES.length];
+
+          return (
+            <div
+              key={sound.id}
+              className={`relative p-3 rounded-2xl border flex flex-col justify-between items-center gap-2.5 transition-all ${
+                isThisSelected || isThisBoosting
+                  ? palette.glow
+                  : isLightMode
+                    ? 'bg-zinc-50 border-zinc-200 hover:bg-zinc-100'
+                    : 'bg-white/5 border-white/10 hover:bg-white/10'
+              }`}
+            >
+              {/* Top-Right Heart Favorite Button */}
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleFavoriteSound(sound.id);
+                }}
+                aria-label={isFavorite ? `Remove ${sound.name} from favorites` : `Add ${sound.name} to favorites`}
+                title={isFavorite ? 'Remove from Favorites' : 'Add to Favorites'}
+                className="absolute top-2 right-2 z-10 w-7 h-7 rounded-full bg-zinc-900/90 hover:bg-zinc-800 border border-white/15 flex items-center justify-center shadow-md transition-transform active:scale-90 cursor-pointer"
+              >
+                <Heart
+                  className={`w-3.5 h-3.5 text-red-500 transition-all ${
+                    isFavorite ? 'fill-red-500 scale-105' : 'fill-transparent opacity-90'
+                  }`}
+                />
+              </button>
+
+              {/* 3D Push Button Component */}
+              <div className="relative mt-2 flex items-center justify-center w-full h-20">
+                <div className="absolute bottom-0.5 w-24 h-8 bg-gradient-to-b from-zinc-300 to-zinc-500 border-2 border-zinc-500/80 rounded-[50%] shadow-[0_6px_12px_rgba(0,0,0,0.45)] pointer-events-none" />
+
+                <button
+                  onClick={() => handleSoundToggle(sound)}
+                  className="relative group w-20 h-12 focus:outline-none cursor-pointer select-none"
+                  title={isThisPlaying ? 'Pause Sound' : 'Play Sound'}
+                >
+                  <div
+                    className={`absolute inset-x-0.5 top-2.5 bottom-0 rounded-[50%] border-b-2 shadow-md ${palette.wall}`}
+                  />
+
+                  <div
+                    className={`absolute inset-x-0.5 top-0 h-9 rounded-[50%] border-t flex items-center justify-center transition-transform duration-100 ease-out ${
+                      palette.top
+                    } ${
+                      isThisPlaying
+                        ? `translate-y-2 ${palette.pressed}`
+                        : 'group-active:translate-y-2'
+                    }`}
+                  >
+                    {isThisPlaying && (
+                      <Pause className={`w-4 h-4 drop-shadow ${palette.icon}`} />
+                    )}
+                  </div>
+                </button>
+              </div>
+
+              {/* Sound Title / Rename Row */}
+              {editingId === sound.id ? (
+                <div className="w-full space-y-2">
+                  <input
+                    type="text"
+                    value={editedName}
+                    onChange={(e) => setEditedName(e.target.value)}
+                    className={`w-full p-2 rounded-xl border text-xs font-bold outline-none ${
+                      isLightMode ? 'bg-white border-zinc-300 text-zinc-900' : 'bg-black/40 border-white/20 text-white'
+                    }`}
+                  />
+                  <div className="flex gap-1">
+                    <button
+                      onClick={() => handleUpdateName(sound)}
+                      className="flex-1 py-1 px-2 rounded-lg bg-[#38BDF8] hover:bg-[#56C8FA] text-slate-950 font-black text-[10px] uppercase flex items-center justify-center gap-1"
+                    >
+                      <Check className="w-3 h-3" /> Save
+                    </button>
+                    <button
+                      onClick={() => setEditingId(null)}
+                      className={`flex-1 py-1 px-2 rounded-lg font-black text-[10px] uppercase ${
+                        isLightMode ? 'bg-zinc-200 text-zinc-700' : 'bg-white/10 text-zinc-300'
+                      }`}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="w-full flex items-center justify-center gap-1 min-h-[1.75rem]">
+                  <span
+                    className="font-bold text-xs tracking-tight underline underline-offset-4 decoration-white/35 line-clamp-2 text-center"
+                    title={sound.name}
+                  >
+                    {sound.name}
+                  </span>
+                </div>
+              )}
+
+              {/* Action Buttons Row */}
+              <div className="w-full flex items-center justify-between gap-1 pt-1.5 border-t border-white/10">
+                <button
+                  onClick={() => handlePlayBoost(sound)}
+                  className={`flex-1 py-1 px-2 rounded-xl border font-black text-[10px] uppercase flex items-center justify-center gap-1 transition-all active:scale-95 ${
+                    isThisBoosting && !isThisBoostPaused
+                      ? 'bg-[#38BDF8] text-slate-950 border-sky-200 shadow-[0_0_14px_rgba(56,189,248,0.35)]'
+                      : isThisBoostPaused
+                        ? 'bg-[#38BDF8]/25 text-[#38BDF8] border-[#38BDF8]/60'
+                        : 'bg-[#38BDF8]/15 hover:bg-[#38BDF8]/25 text-[#38BDF8] border-[#38BDF8]/35'
+                  }`}
+                  title={
+                    isThisBoostPaused
+                      ? `Unpause ${activeMultiplier}x burst`
+                      : isThisBoosting
+                        ? `Pause ${activeMultiplier}x burst`
+                        : `Play sound ${activeMultiplier}x in rapid fire`
+                  }
+                >
+                  {isThisBoostPaused ? (
+                    <>
+                      <Play className="w-3 h-3 fill-[#38BDF8]" /> Resume {activeMultiplier}X
+                    </>
+                  ) : isThisBoosting ? (
+                    <>
+                      <Pause className="w-3 h-3 fill-slate-950" /> Pause {activeMultiplier}X
+                    </>
+                  ) : (
+                    <>
+                      <Zap className="w-3 h-3 fill-[#38BDF8]" /> {activeMultiplier}X
+                    </>
+                  )}
+                </button>
+
+                {isOwner && (
+                  <div className="flex items-center gap-1">
+                    <button
+                      onClick={() => {
+                        setEditingId(sound.id);
+                        setEditedName(sound.name);
+                      }}
+                      className="p-1.5 rounded-xl bg-white/5 hover:bg-[#38BDF8]/15 hover:text-[#38BDF8] opacity-75 hover:opacity-100 transition-all"
+                      title="Edit Name"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      onClick={() => handleDelete(sound)}
+                      className="p-1.5 rounded-xl bg-red-500/20 hover:bg-red-500/30 text-red-400 transition-colors"
+                      title="Delete Sound for Everyone"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    );
   };
 
   return (
@@ -762,44 +972,70 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier, cur
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-2 mb-4">
+      <div className="flex flex-wrap gap-2 mb-4">
         <button
           onClick={() => {
             stopTtsSpeech();
             stopBoostPlayback();
             setActiveTab('library');
           }}
-          className={`flex-1 py-2 rounded-xl text-xs font-black uppercase tracking-wider border transition-all ${
+          className={`flex-1 min-w-[110px] py-2 px-3 rounded-full text-xs font-black uppercase tracking-wider border transition-all ${
             activeTab === 'library'
               ? 'bg-[var(--theme)] text-black border-[var(--theme)]'
-              : isLightMode ? 'bg-zinc-100 border-zinc-200 text-zinc-600' : 'bg-white/5 border-white/10 text-zinc-400'
+              : isLightMode ? 'bg-zinc-100 border-zinc-200 text-zinc-600' : 'bg-zinc-900/90 border-white/15 text-zinc-400 hover:bg-zinc-800'
           }`}
         >
           Library ({sounds.length})
         </button>
+
+        <button
+          onClick={() => {
+            stopTtsSpeech();
+            stopBoostPlayback();
+            setActiveTab('favorites');
+          }}
+          className={`flex-1 min-w-[125px] py-2 px-4 rounded-full text-xs font-black uppercase tracking-wider border transition-all flex items-center justify-center gap-1.5 ${
+            activeTab === 'favorites'
+              ? isLightMode
+                ? 'bg-emerald-500/15 border-emerald-500/60 text-emerald-700'
+                : 'bg-[#171a19] border-white/20 text-[#22c55e]'
+              : isLightMode
+                ? 'bg-zinc-100 border-zinc-200 text-emerald-600 hover:bg-zinc-200'
+                : 'bg-[#171a19]/90 border-white/15 text-[#22c55e] hover:bg-[#1e2220]'
+          }`}
+        >
+          <span>FAVORITES</span>
+          <span className={activeTab === 'favorites' ? 'text-[#22c55e]' : 'text-[#16a34a]'}>
+            {favoriteSounds.length}
+          </span>
+        </button>
+
         <button
           onClick={() => {
             stopTtsSpeech();
             stopBoostPlayback();
             setActiveTab('upload');
           }}
-          className={`flex-1 py-2 rounded-xl text-xs font-black uppercase tracking-wider border transition-all ${
+          className={`flex-1 min-w-[125px] py-2 px-4 rounded-full text-xs font-black uppercase tracking-wider border transition-all ${
             activeTab === 'upload'
               ? 'bg-[var(--theme)] text-black border-[var(--theme)]'
-              : isLightMode ? 'bg-zinc-100 border-zinc-200 text-zinc-600' : 'bg-white/5 border-white/10 text-zinc-400'
+              : isLightMode
+                ? 'bg-zinc-100 border-zinc-200 text-emerald-600 hover:bg-zinc-200'
+                : 'bg-[#171a19]/90 border-white/15 text-[#22c55e] hover:bg-[#1e2220]'
           }`}
         >
-          Upload Sound
+          UPLOAD SOUND
         </button>
+
         <button
           onClick={() => {
             stopBoostPlayback();
             setActiveTab('tts');
           }}
-          className={`flex-1 py-2 rounded-xl text-xs font-black uppercase tracking-wider border transition-all ${
+          className={`flex-1 min-w-[115px] py-2 px-3 rounded-full text-xs font-black uppercase tracking-wider border transition-all ${
             activeTab === 'tts'
               ? 'bg-[var(--theme)] text-black border-[var(--theme)]'
-              : isLightMode ? 'bg-zinc-100 border-zinc-200 text-zinc-600' : 'bg-white/5 border-white/10 text-zinc-400'
+              : isLightMode ? 'bg-zinc-100 border-zinc-200 text-zinc-600' : 'bg-zinc-900/90 border-white/15 text-zinc-400 hover:bg-zinc-800'
           }`}
         >
           Text-to-Speech
@@ -902,196 +1138,16 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier, cur
               {uploading ? 'Uploading...' : 'Upload to Community'}
             </button>
           </form>
+        ) : activeTab === 'favorites' ? (
+          renderSoundGrid(
+            favoriteSounds,
+            'No favorite sounds yet. Tap the heart on any sound card to save it here!'
+          )
         ) : (
-          <div className="space-y-3">
-            {/* Search Bar */}
-            <div className="relative">
-              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 opacity-50 pointer-events-none" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search sounds..."
-                className={`w-full pl-9 pr-8 py-2.5 rounded-xl border text-xs font-bold outline-none transition-all ${
-                  isLightMode
-                    ? 'bg-zinc-100 border-zinc-200 focus:border-[var(--theme)] text-zinc-900 placeholder:text-zinc-400'
-                    : 'bg-white/5 border-white/10 focus:border-[var(--theme)] text-white placeholder:text-zinc-500'
-                }`}
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  aria-label="Clear search"
-                  className="p-1 rounded-lg hover:bg-white/10 opacity-70 hover:opacity-100 absolute right-2 top-1/2 -translate-y-1/2 transition-all"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-
-            {sounds.length === 0 ? (
-              <div className="text-center py-16 text-xs uppercase tracking-widest opacity-40">
-                No sounds available yet. Upload one using the upload tab!
-              </div>
-            ) : filteredSounds.length === 0 ? (
-              <div className="text-center py-14 text-xs uppercase tracking-widest opacity-50">
-                No sounds match "{searchQuery}".
-              </div>
-            ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                {filteredSounds.map((sound, index) => {
-                  const isOwner = canManageSound(sound);
-                  const isThisSelected = currentSoundId === sound.id;
-                  const isThisPlaying = isThisSelected && isPlaying;
-                  const isThisBoosting = boostingSoundId === sound.id;
-                  const isThisBoostPaused = isThisBoosting && isBoostPaused;
-                  const palette = BUTTON_PALETTES[index % BUTTON_PALETTES.length];
-                  const showUnderline = index % 3 !== 1;
-
-                  return (
-                    <div
-                      key={sound.id}
-                      className={`p-3 rounded-2xl border flex flex-col justify-between items-center gap-2.5 transition-all ${
-                        isThisSelected || isThisBoosting
-                          ? palette.glow
-                          : isLightMode
-                            ? 'bg-zinc-50 border-zinc-200 hover:bg-zinc-100'
-                            : 'bg-white/5 border-white/10 hover:bg-white/10'
-                      }`}
-                    >
-                      {/* 3D Push Button Component */}
-                      <div className="relative mt-1 flex items-center justify-center w-full h-20">
-                        <div className="absolute bottom-0.5 w-24 h-8 bg-gradient-to-b from-zinc-300 to-zinc-500 border-2 border-zinc-500/80 rounded-[50%] shadow-[0_6px_12px_rgba(0,0,0,0.45)] pointer-events-none" />
-
-                        <button
-                          onClick={() => handleSoundToggle(sound)}
-                          className="relative group w-20 h-12 focus:outline-none cursor-pointer select-none"
-                          title={isThisPlaying ? 'Pause Sound' : 'Play Sound'}
-                        >
-                          <div
-                            className={`absolute inset-x-0.5 top-2.5 bottom-0 rounded-[50%] border-b-2 shadow-md ${palette.wall}`}
-                          />
-
-                          <div
-                            className={`absolute inset-x-0.5 top-0 h-9 rounded-[50%] border-t flex items-center justify-center transition-transform duration-100 ease-out ${
-                              palette.top
-                            } ${
-                              isThisPlaying
-                                ? `translate-y-2 ${palette.pressed}`
-                                : 'group-active:translate-y-2'
-                            }`}
-                          >
-                            {isThisPlaying && (
-                              <Pause className={`w-4 h-4 drop-shadow ${palette.icon}`} />
-                            )}
-                          </div>
-                        </button>
-                      </div>
-
-                      {/* Sound Title / Rename Row */}
-                      {editingId === sound.id ? (
-                        <div className="w-full space-y-2">
-                          <input
-                            type="text"
-                            value={editedName}
-                            onChange={(e) => setEditedName(e.target.value)}
-                            className={`w-full p-2 rounded-xl border text-xs font-bold outline-none ${
-                              isLightMode ? 'bg-white border-zinc-300 text-zinc-900' : 'bg-black/40 border-white/20 text-white'
-                            }`}
-                          />
-                          <div className="flex gap-1">
-                            <button
-                              onClick={() => handleUpdateName(sound)}
-                              className="flex-1 py-1 px-2 rounded-lg bg-[#38BDF8] hover:bg-[#56C8FA] text-slate-950 font-black text-[10px] uppercase flex items-center justify-center gap-1"
-                            >
-                              <Check className="w-3 h-3" /> Save
-                            </button>
-                            <button
-                              onClick={() => setEditingId(null)}
-                              className={`flex-1 py-1 px-2 rounded-lg font-black text-[10px] uppercase ${
-                                isLightMode ? 'bg-zinc-200 text-zinc-700' : 'bg-white/10 text-zinc-300'
-                              }`}
-                            >
-                              Cancel
-                            </button>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="w-full flex items-center justify-center gap-1 min-h-[1.75rem]">
-                          <span
-                            className={`font-bold text-xs tracking-tight line-clamp-2 text-center ${
-                              showUnderline ? 'underline underline-offset-4 decoration-white/35' : ''
-                            }`}
-                            title={sound.name}
-                          >
-                            {sound.name}
-                          </span>
-                        </div>
-                      )}
-
-                      {/* Action Buttons Row */}
-                      <div className="w-full flex items-center justify-between gap-1 pt-1.5 border-t border-white/10">
-                        <button
-                          onClick={() => handlePlayBoost(sound)}
-                          className={`flex-1 py-1 px-2 rounded-xl border font-black text-[10px] uppercase flex items-center justify-center gap-1 transition-all active:scale-95 ${
-                            isThisBoosting && !isThisBoostPaused
-                              ? 'bg-[#38BDF8] text-slate-950 border-sky-200 shadow-[0_0_14px_rgba(56,189,248,0.35)]'
-                              : isThisBoostPaused
-                                ? 'bg-[#38BDF8]/25 text-[#38BDF8] border-[#38BDF8]/60'
-                                : 'bg-[#38BDF8]/15 hover:bg-[#38BDF8]/25 text-[#38BDF8] border-[#38BDF8]/35'
-                          }`}
-                          title={
-                            isThisBoostPaused
-                              ? `Unpause ${activeMultiplier}x burst`
-                              : isThisBoosting
-                                ? `Pause ${activeMultiplier}x burst`
-                                : `Play sound ${activeMultiplier}x in rapid fire`
-                          }
-                        >
-                          {isThisBoostPaused ? (
-                            <>
-                              <Play className="w-3 h-3 fill-[#38BDF8]" /> Resume {activeMultiplier}X
-                            </>
-                          ) : isThisBoosting ? (
-                            <>
-                              <Pause className="w-3 h-3 fill-slate-950" /> Pause {activeMultiplier}X
-                            </>
-                          ) : (
-                            <>
-                              <Zap className="w-3 h-3 fill-[#38BDF8]" /> {activeMultiplier}X
-                            </>
-                          )}
-                        </button>
-
-                        {isOwner && (
-                          <div className="flex items-center gap-1">
-                            <button
-                              onClick={() => {
-                                setEditingId(sound.id);
-                                setEditedName(sound.name);
-                              }}
-                              className="p-1.5 rounded-xl bg-white/5 hover:bg-[#38BDF8]/15 hover:text-[#38BDF8] opacity-75 hover:opacity-100 transition-all"
-                              title="Edit Name"
-                            >
-                              <Pencil className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              onClick={() => handleDelete(sound)}
-                              className="p-1.5 rounded-xl bg-red-500/20 hover:bg-red-500/30 text-red-400 transition-colors"
-                              title="Delete Sound for Everyone"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+          renderSoundGrid(
+            sounds,
+            'No sounds available yet. Upload one using the upload tab!'
+          )
         )}
       </div>
 
