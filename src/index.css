@@ -332,24 +332,14 @@ html.christmas-theme svg .lucide-battery-medium {
   fill: #dc2626 !important;
 }
 
-/* Keep play icon / triangle visible against red button background in Christmas mode */
-html.christmas-theme button[aria-label*="play" i] svg,
-html.christmas-theme button[aria-label*="play" i] svg *,
-html.christmas-theme button[title*="play" i] svg,
-html.christmas-theme button[title*="play" i] svg *,
-html.christmas-theme [class*="play"] svg,
-html.christmas-theme [class*="play"] svg *,
-html.christmas-theme svg.lucide-play,
-html.christmas-theme svg.lucide-play * {
+/* Only the game card hover play icon stays black in Christmas mode */
+html.christmas-theme .game-card svg.lucide-play,
+html.christmas-theme .game-card svg.lucide-play *,
+html.christmas-theme .game-card button[aria-label*="play" i] svg,
+html.christmas-theme .game-card button[aria-label*="play" i] svg * {
   color: #09090b !important;
   stroke: #09090b !important;
   fill: #09090b !important;
-}
-
-html.christmas-theme [class*="play"]::before,
-html.christmas-theme [class*="play"]::after {
-  border-left-color: #09090b !important;
-  background-color: #09090b !important;
 }
 
 html.christmas-theme input::placeholder,
