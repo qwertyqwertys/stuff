@@ -20,6 +20,7 @@ import { ChatCard } from './components/ChatCard';
 import { SoundboardCard } from './components/SoundboardCard';
 import { MusicModal } from './components/MusicModal';
 import VoiceRoom from './components/VoiceRoom';
+import ChristmasSnow from './components/ChristmasSnow';
 import { applyCloak } from './utils';
 import { applyFontById, getSavedFontId } from './utils/fontSwitcher';
 import { resolveDisplayName } from "./utils/chatIdentity";
@@ -1414,6 +1415,8 @@ function MainDashboard({ christmasTheme, onToggleChristmasTheme }) {
           ) : null}
         </div>
       )}
+
+      <ChristmasSnow active={christmasTheme} performanceMode={performanceMode} />
 
       {bgMusic && (
         <audio 
