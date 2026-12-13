@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { createClient } from '@supabase/supabase-js';
-import { Volume2, X, Upload, Trash2, Play, Pause, Loader2, Pencil, Check, Zap, Square } from 'lucide-react';
+import { Volume2, X, Upload, Trash2, Play, Pause, Loader2, Pencil, Check, Zap, Square, Search } from 'lucide-react';
 
 // Initialize Supabase client
 const supabaseUrl = 'https://nilgxfmcwljqhawdrsot.supabase.co';
@@ -157,6 +157,7 @@ function speakWithBrowserFallback(text) {
 
 export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier, currentUserId }) {
   const [sounds, setSounds] = useState([]);
+  const [searchQuery, setSearchQuery] = useState('');
   const [uploading, setUploading] = useState(false);
   const [file, setFile] = useState(null);
   const [soundName, setSoundName] = useState('');
@@ -167,6 +168,14 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier, cur
   const [internalBoost, setInternalBoost] = useState(readSoundboardBoost);
 
   const currentOwnerId = useMemo(() => resolveOwnerId(currentUserId), [currentUserId]);
+
+  const filteredSounds = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return sounds;
+    return sounds.filter((sound) =>
+      String(sound?.name || '').toLowerCase().includes(q)
+    );
+  }, [sounds, searchQuery]);
 
   // Google Translate TTS state
   const [ttsText, setTtsText] = useState('');
@@ -894,20 +903,51 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier, cur
             </button>
           </form>
         ) : (
-          <div>
+          <div className="space-y-3">
+            {/* Search Bar */}
+            <div className="relative">
+              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 opacity-50 pointer-events-none" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search sounds..."
+                className={`w-full pl-9 pr-8 py-2.5 rounded-xl border text-xs font-bold outline-none transition-all ${
+                  isLightMode
+                    ? 'bg-zinc-100 border-zinc-200 focus:border-[var(--theme)] text-zinc-900 placeholder:text-zinc-400'
+                    : 'bg-white/5 border-white/10 focus:border-[var(--theme)] text-white placeholder:text-zinc-500'
+                }`}
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Clear search"
+                  className="p-1 rounded-lg hover:bg-white/10 opacity-70 hover:opacity-100 absolute right-2 top-1/2 -translate-y-1/2 transition-all"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
             {sounds.length === 0 ? (
               <div className="text-center py-16 text-xs uppercase tracking-widest opacity-40">
                 No sounds available yet. Upload one using the upload tab!
               </div>
+            ) : filteredSounds.length === 0 ? (
+              <div className="text-center py-14 text-xs uppercase tracking-widest opacity-50">
+                No sounds match "{searchQuery}".
+              </div>
             ) : (
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                {sounds.map((sound, index) => {
+                {filteredSounds.map((sound, index) => {
                   const isOwner = canManageSound(sound);
                   const isThisSelected = currentSoundId === sound.id;
                   const isThisPlaying = isThisSelected && isPlaying;
                   const isThisBoosting = boostingSoundId === sound.id;
                   const isThisBoostPaused = isThisBoosting && isBoostPaused;
                   const palette = BUTTON_PALETTES[index % BUTTON_PALETTES.length];
+                  const showUnderline = index % 3 !== 1;
 
                   return (
                     <div
@@ -980,7 +1020,9 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier, cur
                       ) : (
                         <div className="w-full flex items-center justify-center gap-1 min-h-[1.75rem]">
                           <span
-                            className="font-bold text-xs tracking-tight underline underline-offset-4 decoration-white/35 line-clamp-2 text-center"
+                            className={`font-bold text-xs tracking-tight line-clamp-2 text-center ${
+                              showUnderline ? 'underline underline-offset-4 decoration-white/35' : ''
+                            }`}
                             title={sound.name}
                           >
                             {sound.name}
