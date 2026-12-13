@@ -28,6 +28,7 @@ import {
   readChristmasTheme,
   applyChristmasThemeDom,
   setChristmasTheme,
+  isPastChristmasCutoff,
   CHRISTMAS_THEME_EVENT,
   CHRISTMAS_RED,
 } from './utils/christmasTheme';
@@ -1859,6 +1860,20 @@ export default function App() {
 
   useEffect(() => {
     applyChristmasThemeDom(christmasTheme);
+  }, [christmasTheme]);
+
+  useEffect(() => {
+    const checkCutoff = () => {
+      if (isPastChristmasCutoff() && christmasTheme) {
+        const savedColor = localStorage.getItem('capy-theme') || DEFAULT_COLOR;
+        const nextState = setChristmasTheme(false, savedColor);
+        setChristmasThemeState(nextState);
+      }
+    };
+
+    checkCutoff();
+    const interval = setInterval(checkCutoff, 60 * 1000);
+    return () => clearInterval(interval);
   }, [christmasTheme]);
 
   useEffect(() => {
