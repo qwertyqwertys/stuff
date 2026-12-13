@@ -286,7 +286,33 @@
 html.christmas-theme {
   --theme: #dc2626;
   --theme-secondary: #16a34a;
+  --text-main: #22c55e;
   --border-main: rgba(22, 163, 74, 0.35);
+}
+
+html.christmas-theme,
+html.christmas-theme body,
+html.christmas-theme h1,
+html.christmas-theme h2,
+html.christmas-theme h3,
+html.christmas-theme h4,
+html.christmas-theme h5,
+html.christmas-theme h6,
+html.christmas-theme p,
+html.christmas-theme span,
+html.christmas-theme a,
+html.christmas-theme label,
+html.christmas-theme li,
+html.christmas-theme input,
+html.christmas-theme textarea,
+html.christmas-theme select,
+html.christmas-theme button {
+  color: #22c55e !important;
+}
+
+html.christmas-theme input::placeholder,
+html.christmas-theme textarea::placeholder {
+  color: rgba(34, 197, 94, 0.65) !important;
 }
 
 html.christmas-theme .game-card {
@@ -302,11 +328,11 @@ html.christmas-theme .game-card:hover {
 
 html.christmas-theme.light-mode {
   --bg-main: #fffafa !important;
-  --text-main: #14532d !important;
+  --text-main: #16a34a !important;
   --card-bg: #fef2f2 !important;
   --border-main: rgba(220, 38, 38, 0.25) !important;
   background-color: #fffafa !important;
-  color: #14532d !important;
+  color: #16a34a !important;
 }
 
 html.christmas-theme.light-mode .game-card {
