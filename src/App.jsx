@@ -1617,6 +1617,7 @@ function MainDashboard({ christmasTheme, onToggleChristmasTheme }) {
           <SoundboardCard 
             isLightMode={isLightMode} 
             onClose={() => setIsSoundboardOpen(false)} 
+            currentUserId={uniqueId}
           />
         </div>
       )}
@@ -1933,3 +1934,4 @@ export default function App() {
     </>
   );
 }
+```[cite: 8]
