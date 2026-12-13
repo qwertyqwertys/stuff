@@ -332,11 +332,9 @@ html.christmas-theme svg .lucide-battery-medium {
   fill: #dc2626 !important;
 }
 
-/* Only the game card hover play icon stays black in Christmas mode */
-html.christmas-theme .game-card svg.lucide-play,
-html.christmas-theme .game-card svg.lucide-play *,
-html.christmas-theme .game-card button[aria-label*="play" i] svg,
-html.christmas-theme .game-card button[aria-label*="play" i] svg * {
+/* Keep the hover play triangle black against the red circle without affecting other icons */
+html.christmas-theme svg.lucide-play,
+html.christmas-theme svg.lucide-play * {
   color: #09090b !important;
   stroke: #09090b !important;
   fill: #09090b !important;
