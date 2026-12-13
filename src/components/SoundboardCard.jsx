@@ -496,6 +496,13 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
   };
 
   const handleUpdateName = async (sound) => {
+    if (!myUploads.includes(sound.id)) {
+      setErrorMsg('Only the uploader can rename this sound.');
+      setEditingId(null);
+      setEditedName('');
+      return;
+    }
+
     if (!editedName.trim()) {
       setErrorMsg('Sound name cannot be empty.');
       return;
@@ -969,18 +976,18 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
                           )}
                         </button>
 
-                        <div className="flex items-center gap-1">
-                          <button
-                            onClick={() => {
-                              setEditingId(sound.id);
-                              setEditedName(sound.name);
-                            }}
-                            className="p-1.5 rounded-xl bg-white/5 hover:bg-[#38BDF8]/15 hover:text-[#38BDF8] opacity-75 hover:opacity-100 transition-all"
-                            title="Edit Name"
-                          >
-                            <Pencil className="w-3.5 h-3.5" />
-                          </button>
-                          {isOwner && (
+                        {isOwner && (
+                          <div className="flex items-center gap-1">
+                            <button
+                              onClick={() => {
+                                setEditingId(sound.id);
+                                setEditedName(sound.name);
+                              }}
+                              className="p-1.5 rounded-xl bg-white/5 hover:bg-[#38BDF8]/15 hover:text-[#38BDF8] opacity-75 hover:opacity-100 transition-all"
+                              title="Edit Name"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
                             <button
                               onClick={() => handleDelete(sound)}
                               className="p-1.5 rounded-xl bg-red-500/20 hover:bg-red-500/30 text-red-400 transition-colors"
@@ -988,8 +995,8 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
-                          )}
-                        </div>
+                          </div>
+                        )}
                       </div>
                     </div>
                   );
