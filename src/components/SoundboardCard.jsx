@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { createClient } from '@supabase/supabase-js';
-import { Volume2, X, Upload, Trash2, Play, Pause, Loader2, Pencil, Check, Zap, Square, Heart } from 'lucide-react';
+import { Volume2, X, Upload, Trash2, Play, Pause, Loader2, Pencil, Check, Zap, Square, Heart, Search } from 'lucide-react';
 
 // Initialize Supabase client
 const supabaseUrl = 'https://nilgxfmcwljqhawdrsot.supabase.co';
@@ -167,6 +167,7 @@ function speakWithBrowserFallback(text) {
 
 export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier, currentUserId }) {
   const [sounds, setSounds] = useState([]);
+  const [searchQuery, setSearchQuery] = useState('');
   const [favoriteIds, setFavoriteIds] = useState(readFavoriteSoundIds);
   const [uploading, setUploading] = useState(false);
   const [file, setFile] = useState(null);
@@ -184,6 +185,27 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier, cur
   const favoriteSounds = useMemo(
     () => sounds.filter((sound) => favoriteSet.has(String(sound.id))),
     [sounds, favoriteSet]
+  );
+
+  const filterBySearch = useCallback(
+    (list) => {
+      const q = searchQuery.trim().toLowerCase();
+      if (!q) return list;
+      return list.filter((sound) =>
+        String(sound?.name || '').toLowerCase().includes(q)
+      );
+    },
+    [searchQuery]
+  );
+
+  const filteredLibrarySounds = useMemo(
+    () => filterBySearch(sounds),
+    [filterBySearch, sounds]
+  );
+
+  const filteredFavoriteSounds = useMemo(
+    () => filterBySearch(favoriteSounds),
+    [filterBySearch, favoriteSounds]
   );
 
   const toggleFavoriteSound = useCallback((soundId) => {
@@ -769,11 +791,38 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier, cur
     }
   };
 
-  const renderSoundGrid = (items, emptyMessage) => {
+  const renderSearchBar = () => (
+    <div className="relative mb-3">
+      <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 opacity-50 pointer-events-none" />
+      <input
+        type="text"
+        value={searchQuery}
+        onChange={(e) => setSearchQuery(e.target.value)}
+        placeholder="Search sounds..."
+        className={`w-full pl-9 pr-8 py-2.5 rounded-xl border text-xs font-bold outline-none transition-all ${
+          isLightMode
+            ? 'bg-zinc-100 border-zinc-200 focus:border-[var(--theme)] text-zinc-900 placeholder:text-zinc-400'
+            : 'bg-white/5 border-white/10 focus:border-[var(--theme)] text-white placeholder:text-zinc-500'
+        }`}
+      />
+      {searchQuery && (
+        <button
+          type="button"
+          onClick={() => setSearchQuery('')}
+          aria-label="Clear search"
+          className="p-1 rounded-lg hover:bg-white/10 opacity-70 hover:opacity-100 absolute right-2 top-1/2 -translate-y-1/2 transition-all cursor-pointer"
+        >
+          <X className="w-3.5 h-3.5" />
+        </button>
+      )}
+    </div>
+  );
+
+  const renderSoundGrid = (items, emptyMessage, noMatchMessage) => {
     if (items.length === 0) {
       return (
-        <div className="text-center py-16 text-xs uppercase tracking-widest opacity-40">
-          {emptyMessage}
+        <div className="text-center py-14 text-xs uppercase tracking-widest opacity-50">
+          {searchQuery.trim() ? noMatchMessage : emptyMessage}
         </div>
       );
     }
@@ -1139,15 +1188,23 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier, cur
             </button>
           </form>
         ) : activeTab === 'favorites' ? (
-          renderSoundGrid(
-            favoriteSounds,
-            'No favorite sounds yet. Tap the heart on any sound card to save it here!'
-          )
+          <div>
+            {renderSearchBar()}
+            {renderSoundGrid(
+              filteredFavoriteSounds,
+              'No favorite sounds yet. Tap the heart on any sound card to save it here!',
+              `No favorite sounds match "${searchQuery}".`
+            )}
+          </div>
         ) : (
-          renderSoundGrid(
-            sounds,
-            'No sounds available yet. Upload one using the upload tab!'
-          )
+          <div>
+            {renderSearchBar()}
+            {renderSoundGrid(
+              filteredLibrarySounds,
+              'No sounds available yet. Upload one using the upload tab!',
+              `No sounds match "${searchQuery}".`
+            )}
+          </div>
         )}
       </div>
 
