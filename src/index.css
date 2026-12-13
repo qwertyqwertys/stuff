@@ -282,7 +282,7 @@
   border-radius: 4px;
 }
 
-/* --- CHRISTMAS THEME (RED & GREEN) --- */
+/* --- CHRISTMAS THEME (GREEN FONTS + RED ICONS) --- */
 html.christmas-theme {
   --theme: #dc2626;
   --theme-secondary: #22c55e;
@@ -318,13 +318,18 @@ html.christmas-theme button {
 
 html.christmas-theme svg,
 html.christmas-theme svg * {
-  color: #22c55e !important;
-  stroke: #22c55e !important;
+  color: #dc2626 !important;
+  stroke: #dc2626 !important;
 }
 
 html.christmas-theme svg[data-filled="true"],
-html.christmas-theme svg[data-filled="true"] path {
-  fill: #22c55e !important;
+html.christmas-theme svg[data-filled="true"] path,
+html.christmas-theme svg .lucide-battery-charging,
+html.christmas-theme svg .lucide-battery,
+html.christmas-theme svg .lucide-battery-full,
+html.christmas-theme svg .lucide-battery-low,
+html.christmas-theme svg .lucide-battery-medium {
+  fill: #dc2626 !important;
 }
 
 html.christmas-theme input::placeholder,
