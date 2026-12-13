@@ -23,6 +23,13 @@ import VoiceRoom from './components/VoiceRoom';
 import { applyCloak } from './utils';
 import { applyFontById, getSavedFontId } from './utils/fontSwitcher';
 import { resolveDisplayName } from "./utils/chatIdentity";
+import {
+  readChristmasTheme,
+  applyChristmasThemeDom,
+  setChristmasTheme,
+  CHRISTMAS_THEME_EVENT,
+  CHRISTMAS_RED,
+} from './utils/christmasTheme';
 
 // --- CONSTANTS & CONFIGS ---
 
@@ -376,7 +383,7 @@ export function UrlCloakBox({ onCloakChange, onNotify }) {
 }
 
 // Main App Layout & Dashboard Component
-function MainDashboard() {
+function MainDashboard({ christmasTheme, onToggleChristmasTheme }) {
   const [playtimes, setPlaytimes] = useState(() => JSON.parse(localStorage.getItem('capy-playtimes') || '{}'));
   const [favorites, setFavorites] = useState(() => JSON.parse(localStorage.getItem('capy-favs') || '[]'));
   const [removedGames, setRemovedGames] = useState(() => JSON.parse(localStorage.getItem('capy-removed-games') || '[]'));
@@ -906,9 +913,14 @@ function MainDashboard() {
     return btoa(unescape(encodeURIComponent(JSON.stringify(data)))).replace(/=/g, '');
   }, [displayName, uniqueId, profilePic, theme, glowIntensity, favorites, achievements]);
 
+  const effectiveThemeColor = christmasTheme ? CHRISTMAS_RED : theme;
+
   useEffect(() => {
     const savedTheme = localStorage.getItem('capy-theme') || DEFAULT_COLOR;
-    document.documentElement.style.setProperty('--theme', savedTheme);
+    document.documentElement.style.setProperty(
+      '--theme',
+      readChristmasTheme() ? CHRISTMAS_RED : savedTheme
+    );
   }, []);
 
   useEffect(() => {
@@ -1254,7 +1266,8 @@ function MainDashboard() {
   };
 
   const applyTheme = (t) => {
-    document.documentElement.style.setProperty('--theme', t.color);
+    const activeColor = christmasTheme ? CHRISTMAS_RED : t.color;
+    document.documentElement.style.setProperty('--theme', activeColor);
     setTheme(t.color);
     setGlowIntensity(t.glow);
     localStorage.setItem('capy-theme', t.color);
@@ -1267,7 +1280,7 @@ function MainDashboard() {
     });
     
     if (!performanceMode) {
-        updateThemeVariables(t.color, t.glow);
+      updateThemeVariables(activeColor, t.glow);
     }
   };
 
@@ -1366,7 +1379,7 @@ function MainDashboard() {
       data-disclaimer-sync={disclaimerTick}
       className={`min-h-screen pb-20 antialiased relative ${performanceMode ? '' : 'transition-all'} ${isLightMode ? 'light-mode text-zinc-900' : 'text-zinc-100'}`} 
       style={{ 
-        '--theme': theme, 
+        '--theme': effectiveThemeColor, 
         '--glow': `${performanceMode ? 0 : glowIntensity}px`
       }}
     >
@@ -1468,7 +1481,7 @@ function MainDashboard() {
             profilePic={profilePic}
             setShowSettings={setShowSettings}
             DEFAULT_ICON={CAPY_LOGO}
-            theme={theme} 
+            theme={effectiveThemeColor} 
             onViewProfile={() => setSelectedFriendId('me')} 
             onRandomGame={() => {
               const playable = (filteredGames || []).filter(g => !['request', 'report', 'blooket-cheats', 'html-viewer'].includes(g?.id));
@@ -1669,6 +1682,8 @@ function MainDashboard() {
       <SettingsModal 
         show={showSettings} 
         onClose={() => setShowSettings(false)}
+        christmasTheme={christmasTheme}
+        onToggleChristmasTheme={onToggleChristmasTheme}
         cardDensity={cardDensity}
         setCardDensity={updateCardDensity}
         tracklist={tracklist} 
@@ -1830,6 +1845,7 @@ function NotFound() {
 
 // --- APP ENTRY ROUTER ---
 export default function App() {
+  const [christmasTheme, setChristmasThemeState] = useState(() => readChristmasTheme());
   const [showPerfHud, setShowPerfHud] = useState(() => {
     try {
       return localStorage.getItem(PERF_HUD_STORAGE_KEY) === 'true';
@@ -1837,6 +1853,35 @@ export default function App() {
       return false;
     }
   });
+
+  useEffect(() => {
+    applyChristmasThemeDom(christmasTheme);
+  }, [christmasTheme]);
+
+  useEffect(() => {
+    const syncChristmas = (e) => {
+      if (typeof e.detail?.enabled === 'boolean') {
+        setChristmasThemeState(e.detail.enabled);
+      } else {
+        setChristmasThemeState(readChristmasTheme());
+      }
+    };
+    window.addEventListener(CHRISTMAS_THEME_EVENT, syncChristmas);
+    window.addEventListener('storage', syncChristmas);
+    return () => {
+      window.removeEventListener(CHRISTMAS_THEME_EVENT, syncChristmas);
+      window.removeEventListener('storage', syncChristmas);
+    };
+  }, []);
+
+  const handleToggleChristmasTheme = useCallback(() => {
+    setChristmasThemeState((prev) => {
+      const next = !prev;
+      const savedColor = localStorage.getItem('capy-theme') || DEFAULT_COLOR;
+      setChristmasTheme(next, savedColor);
+      return next;
+    });
+  }, []);
 
   useEffect(() => {
     const syncPerfHud = () => {
@@ -1856,7 +1901,15 @@ export default function App() {
     <>
       <FpsPingHud enabled={showPerfHud} />
       <Routes>
-        <Route path="/" element={<MainDashboard />} />
+        <Route
+          path="/"
+          element={
+            <MainDashboard
+              christmasTheme={christmasTheme}
+              onToggleChristmasTheme={handleToggleChristmasTheme}
+            />
+          }
+        />
         <Route path="*" element={<NotFound />} />
       </Routes>
     </>
