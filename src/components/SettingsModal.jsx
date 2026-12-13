@@ -8,6 +8,11 @@ import {
 
 import gamesData from '../games.json';
 import { LOCAL_FONTS, GOOGLE_FONTS } from '../utils/fontSwitcher';
+import {
+  readChristmasTheme,
+  setChristmasTheme,
+  CHRISTMAS_THEME_EVENT,
+} from '../utils/christmasTheme';
 
 const PERF_HUD_STORAGE_KEY = 'capy-show-perf-hud';
 const CARD_DENSITY_STORAGE_KEY = 'capy-card-density';
@@ -589,6 +594,8 @@ function SettingsModalContent({
   handleReset, confirmReset = false,
   onViewOwnProfile,
   isLightMode = false, setIsLightMode,
+  christmasTheme: christmasThemeProp,
+  onToggleChristmasTheme,
   activeCloak = '', setActiveCloak,
   selectedFrame = '', setSelectedFrame,
   selectedEffect = '', setSelectedEffect,
@@ -602,6 +609,38 @@ function SettingsModalContent({
   const [hasBackground, setHasBackground] = useState(Boolean(bgEnabled));
   const [searchQuery, setSearchQuery] = useState('');
   const deferredSearchQuery = useDeferredValue(searchQuery);
+
+  const [internalChristmasTheme, setInternalChristmasTheme] = useState(readChristmasTheme);
+  const activeChristmasTheme = typeof christmasThemeProp === 'boolean'
+    ? christmasThemeProp
+    : internalChristmasTheme;
+
+  useEffect(() => {
+    const syncChristmasTheme = (e) => {
+      if (typeof e.detail?.enabled === 'boolean') {
+        setInternalChristmasTheme(e.detail.enabled);
+      } else {
+        setInternalChristmasTheme(readChristmasTheme());
+      }
+    };
+    window.addEventListener(CHRISTMAS_THEME_EVENT, syncChristmasTheme);
+    window.addEventListener('storage', syncChristmasTheme);
+    return () => {
+      window.removeEventListener(CHRISTMAS_THEME_EVENT, syncChristmasTheme);
+      window.removeEventListener('storage', syncChristmasTheme);
+    };
+  }, []);
+
+  const handleToggleChristmas = useCallback(() => {
+    if (typeof onToggleChristmasTheme === 'function') {
+      onToggleChristmasTheme();
+      return;
+    }
+    const next = !activeChristmasTheme;
+    setInternalChristmasTheme(next);
+    const savedColor = localStorage.getItem('capy-theme') || DEFAULT_ACCENT_COLOR;
+    setChristmasTheme(next, savedColor);
+  }, [onToggleChristmasTheme, activeChristmasTheme]);
 
   const [internalCardDensity, setInternalCardDensity] = useState(readCardDensity);
   const activeCardDensity = cardDensityProp === 'compact' || cardDensityProp === 'wide'
@@ -2136,7 +2175,7 @@ function SettingsModalContent({
               )}
 
               {/* THEMES */}
-              {matchesSearch(['themes', 'color', 'palette', 'light mode', 'dark mode', 'background', 'reset']) && (
+              {matchesSearch(['themes', 'color', 'palette', 'light mode', 'dark mode', 'background', 'reset', 'christmas', 'red', 'green', 'holiday']) && (
                 <section className="space-y-3">
                   <label className={`text-[10px] uppercase font-black tracking-widest flex items-center gap-2 ${isLightMode ? 'text-zinc-700' : 'text-zinc-300'}`}>
                     <Palette className="w-3 h-3" /> Themes
@@ -2150,6 +2189,45 @@ function SettingsModalContent({
                     {isLightMode ? <Sun className="w-3.5 h-3.5 text-yellow-500" /> : <Moon className="w-3.5 h-3.5 text-blue-400" />} 
                     {isLightMode ? 'Switch to Dark Mode' : 'Switch to Light Mode'}
                   </button>
+
+                  {/* CHRISTMAS THEME TOGGLE (RED & GREEN) */}
+                  <div className={`p-3 border rounded-xl flex items-center justify-between transition-all ${
+                    activeChristmasTheme
+                      ? isLightMode
+                        ? 'bg-red-50 border-green-600/40 text-zinc-900'
+                        : 'bg-red-950/30 border-green-500/40 text-white'
+                      : isLightMode
+                        ? 'bg-white border-zinc-200 text-zinc-900'
+                        : 'bg-white/5 border-white/10 text-white'
+                  }`}>
+                    <div className="flex items-center gap-2.5">
+                      <span className="inline-flex items-center gap-1" aria-hidden="true">
+                        <span className="w-2.5 h-2.5 rounded-full bg-red-600" />
+                        <span className="w-2.5 h-2.5 rounded-full bg-green-600" />
+                      </span>
+                      <div>
+                        <span className="text-[10px] font-black uppercase block">Christmas Theme</span>
+                        <span className={`text-[8px] uppercase font-medium block ${isLightMode ? 'text-zinc-600' : 'text-zinc-400'}`}>
+                          {activeChristmasTheme ? 'Active (Red & Green)' : 'Off (Default Accent)'}
+                        </span>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={activeChristmasTheme}
+                      onClick={handleToggleChristmas}
+                      className={`px-3 py-1.5 rounded-lg text-[9px] font-black uppercase transition-all cursor-pointer outline-none focus:ring-2 focus:ring-green-500 ${
+                        activeChristmasTheme
+                          ? 'bg-red-600 text-white border border-green-500 shadow-sm hover:bg-red-500'
+                          : isLightMode
+                            ? 'bg-zinc-200 text-zinc-800 hover:bg-zinc-300'
+                            : 'bg-white/10 text-zinc-300 hover:bg-white/20'
+                      }`}
+                    >
+                      {activeChristmasTheme ? 'ON' : 'OFF'}
+                    </button>
+                  </div>
 
                   <div className="grid grid-cols-2 gap-2">
                     {Object.entries(themes || {}).map(([id, t]) => (
