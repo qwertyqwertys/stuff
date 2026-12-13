@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { createClient } from '@supabase/supabase-js';
 import { Volume2, X, Upload, Trash2, Play, Pause, Loader2, Pencil, Check, Zap, Square } from 'lucide-react';
 
@@ -34,6 +34,26 @@ const readSoundboardBoost = () => {
     return saved === '100' ? 100 : 1000;
   } catch {
     return 1000;
+  }
+};
+
+const resolveOwnerId = (propId) => {
+  if (propId && String(propId).trim()) return String(propId).trim();
+  try {
+    const fromStorage =
+      localStorage.getItem('capy-unique-id') ||
+      localStorage.getItem('capy-uid') ||
+      '';
+    if (fromStorage.trim()) return fromStorage.trim();
+
+    const generated =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID().substring(0, 8)
+        : Math.random().toString(36).substring(2, 10);
+    localStorage.setItem('capy-unique-id', generated);
+    return generated;
+  } catch {
+    return '';
   }
 };
 
@@ -135,7 +155,7 @@ function speakWithBrowserFallback(text) {
   } catch {}
 }
 
-export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
+export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier, currentUserId }) {
   const [sounds, setSounds] = useState([]);
   const [uploading, setUploading] = useState(false);
   const [file, setFile] = useState(null);
@@ -145,6 +165,8 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
   const [successMsg, setSuccessMsg] = useState(null);
   const [activeTab, setActiveTab] = useState('library');
   const [internalBoost, setInternalBoost] = useState(readSoundboardBoost);
+
+  const currentOwnerId = useMemo(() => resolveOwnerId(currentUserId), [currentUserId]);
 
   // Google Translate TTS state
   const [ttsText, setTtsText] = useState('');
@@ -297,6 +319,19 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
   // Editing state
   const [editingId, setEditingId] = useState(null);
   const [editedName, setEditedName] = useState('');
+
+  const canManageSound = useCallback(
+    (sound) => {
+      if (!sound) return false;
+      const matchesOwnerId =
+        Boolean(currentOwnerId) &&
+        Boolean(sound.owner_id) &&
+        String(sound.owner_id).trim() === currentOwnerId;
+      const matchesLocalUpload = myUploads.includes(sound.id);
+      return matchesOwnerId || matchesLocalUpload;
+    },
+    [currentOwnerId, myUploads]
+  );
 
   const stopTtsSpeech = useCallback(() => {
     ttsSessionRef.current += 1;
@@ -469,6 +504,7 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
           {
             name: soundName.trim(),
             file_url: audioUrl,
+            owner_id: currentOwnerId || null,
           },
         ])
         .select();
@@ -496,7 +532,7 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
   };
 
   const handleUpdateName = async (sound) => {
-    if (!myUploads.includes(sound.id)) {
+    if (!canManageSound(sound)) {
       setErrorMsg('Only the uploader can rename this sound.');
       setEditingId(null);
       setEditedName('');
@@ -512,9 +548,14 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
     setSuccessMsg(null);
 
     try {
+      const updates = { name: editedName.trim() };
+      if (!sound.owner_id && currentOwnerId) {
+        updates.owner_id = currentOwnerId;
+      }
+
       const { error } = await supabase
         .from('community_sounds')
-        .update({ name: editedName.trim() })
+        .update(updates)
         .eq('id', sound.id);
 
       if (error) throw error;
@@ -642,6 +683,11 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
   };
 
   const handleDelete = async (sound) => {
+    if (!canManageSound(sound)) {
+      setErrorMsg('Only the uploader can delete this sound.');
+      return;
+    }
+
     if (!window.confirm('Are you sure you want to delete this sound for everyone?')) return;
 
     if (boostingSoundId === sound.id) {
@@ -856,7 +902,7 @@ export function SoundboardCard({ isLightMode, onClose, soundboardMultiplier }) {
             ) : (
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                 {sounds.map((sound, index) => {
-                  const isOwner = myUploads.includes(sound.id);
+                  const isOwner = canManageSound(sound);
                   const isThisSelected = currentSoundId === sound.id;
                   const isThisPlaying = isThisSelected && isPlaying;
                   const isThisBoosting = boostingSoundId === sound.id;
