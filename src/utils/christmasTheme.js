@@ -1,5 +1,7 @@
 export const CHRISTMAS_THEME_STORAGE_KEY = 'capy-christmas-theme';
 export const CHRISTMAS_THEME_EVENT = 'capy-christmas-theme-changed';
+export const CHRISTMAS_RED = '#dc2626';
+export const CHRISTMAS_GREEN = '#16a34a';
 
 export function readChristmasTheme() {
   try {
@@ -9,18 +11,31 @@ export function readChristmasTheme() {
   }
 }
 
-export function applyChristmasTheme(enabled) {
+export function applyChristmasThemeDom(enabled) {
   if (typeof document === 'undefined') return;
-  document.documentElement.classList.toggle('christmas-theme', Boolean(enabled));
+  const active = Boolean(enabled);
+  document.documentElement.classList.toggle('christmas-theme', active);
+  if (active) {
+    document.documentElement.style.setProperty('--theme', CHRISTMAS_RED);
+    document.documentElement.style.setProperty('--theme-secondary', CHRISTMAS_GREEN);
+  }
 }
 
-export function setChristmasTheme(enabled) {
+export function setChristmasTheme(enabled, fallbackThemeColor) {
   const next = Boolean(enabled);
   try {
     localStorage.setItem(CHRISTMAS_THEME_STORAGE_KEY, String(next));
   } catch {}
 
-  applyChristmasTheme(next);
+  if (typeof document !== 'undefined') {
+    document.documentElement.classList.toggle('christmas-theme', next);
+    if (next) {
+      document.documentElement.style.setProperty('--theme', CHRISTMAS_RED);
+      document.documentElement.style.setProperty('--theme-secondary', CHRISTMAS_GREEN);
+    } else if (fallbackThemeColor) {
+      document.documentElement.style.setProperty('--theme', fallbackThemeColor);
+    }
+  }
 
   if (typeof window !== 'undefined') {
     window.dispatchEvent(
