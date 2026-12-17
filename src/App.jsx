@@ -45,6 +45,7 @@ const CUSTOM_CLOAK_STORAGE_KEY = 'capy_custom_tab_cloak_v1';
 const PERF_HUD_STORAGE_KEY = 'capy-show-perf-hud';
 const CARD_DENSITY_STORAGE_KEY = 'capy-card-density';
 const SOUNDBOARD_BOOST_STORAGE_KEY = 'capy-soundboard-boost';
+const CHRISTMAS_SNOW_STORAGE_KEY = 'capy-christmas-snow';
 const SETTINGS_UPDATED_EVENT = 'capy-settings-updated';
 
 const readSavedCardDensity = () => {
@@ -52,6 +53,15 @@ const readSavedCardDensity = () => {
     return localStorage.getItem(CARD_DENSITY_STORAGE_KEY) === 'compact' ? 'compact' : 'wide';
   } catch {
     return 'wide';
+  }
+};
+
+const readSavedChristmasSnow = () => {
+  try {
+    const saved = localStorage.getItem(CHRISTMAS_SNOW_STORAGE_KEY);
+    return saved === null ? true : saved === 'true';
+  } catch {
+    return true;
   }
 };
 
@@ -385,7 +395,12 @@ export function UrlCloakBox({ onCloakChange, onNotify }) {
 }
 
 // Main App Layout & Dashboard Component
-function MainDashboard({ christmasTheme, onToggleChristmasTheme }) {
+function MainDashboard({
+  christmasTheme,
+  onToggleChristmasTheme,
+  christmasSnowEnabled,
+  onToggleChristmasSnow,
+}) {
   const [playtimes, setPlaytimes] = useState(() => JSON.parse(localStorage.getItem('capy-playtimes') || '{}'));
   const [favorites, setFavorites] = useState(() => JSON.parse(localStorage.getItem('capy-favs') || '[]'));
   const [removedGames, setRemovedGames] = useState(() => JSON.parse(localStorage.getItem('capy-removed-games') || '[]'));
@@ -1306,6 +1321,7 @@ function MainDashboard({ christmasTheme, onToggleChristmasTheme }) {
         'capy-bg-enabled', 'capy-recent', 'capy-pfp', 'capy-light-mode', 'capy-achievements', 'capy-theme-changes', 'capy-removed-games',
         'capy-selected-frame', 'capy-selected-effect', 'capy-unemployed-biggie-games',
         CARD_DENSITY_STORAGE_KEY,
+        CHRISTMAS_SNOW_STORAGE_KEY,
         SOUNDBOARD_BOOST_STORAGE_KEY,
         PERF_HUD_STORAGE_KEY,
         CUSTOM_CLOAK_STORAGE_KEY
@@ -1417,7 +1433,7 @@ function MainDashboard({ christmasTheme, onToggleChristmasTheme }) {
         </div>
       )}
 
-      <ChristmasSnow active={christmasTheme} performanceMode={performanceMode} />
+      <ChristmasSnow active={christmasTheme && christmasSnowEnabled} performanceMode={performanceMode} />
 
       {bgMusic && (
         <audio 
@@ -1689,6 +1705,8 @@ function MainDashboard({ christmasTheme, onToggleChristmasTheme }) {
         onClose={() => setShowSettings(false)}
         christmasTheme={christmasTheme}
         onToggleChristmasTheme={onToggleChristmasTheme}
+        christmasSnowEnabled={christmasSnowEnabled}
+        onToggleChristmasSnow={onToggleChristmasSnow}
         cardDensity={cardDensity}
         setCardDensity={updateCardDensity}
         tracklist={tracklist} 
@@ -1851,6 +1869,7 @@ function NotFound() {
 // --- APP ENTRY ROUTER ---
 export default function App() {
   const [christmasTheme, setChristmasThemeState] = useState(() => readChristmasTheme());
+  const [christmasSnowEnabled, setChristmasSnowEnabledState] = useState(() => readSavedChristmasSnow());
   const [showPerfHud, setShowPerfHud] = useState(() => {
     try {
       return localStorage.getItem(PERF_HUD_STORAGE_KEY) === 'true';
@@ -1893,11 +1912,34 @@ export default function App() {
     };
   }, []);
 
+  useEffect(() => {
+    const syncSnow = () => {
+      setChristmasSnowEnabledState(readSavedChristmasSnow());
+    };
+    window.addEventListener(SETTINGS_UPDATED_EVENT, syncSnow);
+    window.addEventListener('storage', syncSnow);
+    return () => {
+      window.removeEventListener(SETTINGS_UPDATED_EVENT, syncSnow);
+      window.removeEventListener('storage', syncSnow);
+    };
+  }, []);
+
   const handleToggleChristmasTheme = useCallback(() => {
     setChristmasThemeState((prev) => {
       const next = !prev;
       const savedColor = localStorage.getItem('capy-theme') || DEFAULT_COLOR;
       setChristmasTheme(next, savedColor);
+      return next;
+    });
+  }, []);
+
+  const handleToggleChristmasSnow = useCallback(() => {
+    setChristmasSnowEnabledState((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(CHRISTMAS_SNOW_STORAGE_KEY, String(next));
+      } catch {}
+      window.dispatchEvent(new Event(SETTINGS_UPDATED_EVENT));
       return next;
     });
   }, []);
@@ -1926,6 +1968,8 @@ export default function App() {
             <MainDashboard
               christmasTheme={christmasTheme}
               onToggleChristmasTheme={handleToggleChristmasTheme}
+              christmasSnowEnabled={christmasSnowEnabled}
+              onToggleChristmasSnow={handleToggleChristmasSnow}
             />
           }
         />
