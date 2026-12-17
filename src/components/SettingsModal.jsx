@@ -17,6 +17,7 @@ import {
 const PERF_HUD_STORAGE_KEY = 'capy-show-perf-hud';
 const CARD_DENSITY_STORAGE_KEY = 'capy-card-density';
 const SOUNDBOARD_BOOST_STORAGE_KEY = 'capy-soundboard-boost';
+const CHRISTMAS_SNOW_STORAGE_KEY = 'capy-christmas-snow';
 const SETTINGS_UPDATED_EVENT = 'capy-settings-updated';
 const DEFAULT_ACCENT_COLOR = '#38b2f6';
 const ACCENT_COLOR_STORAGE_KEY = 'capy-custom-theme-color';
@@ -38,6 +39,15 @@ export const readSoundboardBoost = () => {
     return saved === '100' ? '100' : '1000';
   } catch (e) {
     return '1000';
+  }
+};
+
+const readChristmasSnow = () => {
+  try {
+    const saved = localStorage.getItem(CHRISTMAS_SNOW_STORAGE_KEY);
+    return saved === null ? true : saved === 'true';
+  } catch (e) {
+    return true;
   }
 };
 
@@ -596,6 +606,8 @@ function SettingsModalContent({
   isLightMode = false, setIsLightMode,
   christmasTheme: christmasThemeProp,
   onToggleChristmasTheme,
+  christmasSnowEnabled: christmasSnowEnabledProp,
+  onToggleChristmasSnow,
   activeCloak = '', setActiveCloak,
   selectedFrame = '', setSelectedFrame,
   selectedEffect = '', setSelectedEffect,
@@ -614,6 +626,11 @@ function SettingsModalContent({
   const activeChristmasTheme = typeof christmasThemeProp === 'boolean'
     ? christmasThemeProp
     : internalChristmasTheme;
+
+  const [internalChristmasSnow, setInternalChristmasSnow] = useState(readChristmasSnow);
+  const activeChristmasSnow = typeof christmasSnowEnabledProp === 'boolean'
+    ? christmasSnowEnabledProp
+    : internalChristmasSnow;
 
   useEffect(() => {
     const syncChristmasTheme = (e) => {
@@ -641,6 +658,19 @@ function SettingsModalContent({
     const savedColor = localStorage.getItem('capy-theme') || DEFAULT_ACCENT_COLOR;
     setChristmasTheme(next, savedColor);
   }, [onToggleChristmasTheme, activeChristmasTheme]);
+
+  const handleToggleSnow = useCallback(() => {
+    if (typeof onToggleChristmasSnow === 'function') {
+      onToggleChristmasSnow();
+      return;
+    }
+    const next = !activeChristmasSnow;
+    setInternalChristmasSnow(next);
+    try {
+      localStorage.setItem(CHRISTMAS_SNOW_STORAGE_KEY, String(next));
+    } catch (e) {}
+    window.dispatchEvent(new Event(SETTINGS_UPDATED_EVENT));
+  }, [onToggleChristmasSnow, activeChristmasSnow]);
 
   const [internalCardDensity, setInternalCardDensity] = useState(readCardDensity);
   const activeCardDensity = cardDensityProp === 'compact' || cardDensityProp === 'wide'
@@ -819,6 +849,7 @@ function SettingsModalContent({
         setShowPerfHud(localStorage.getItem(PERF_HUD_STORAGE_KEY) === 'true');
         setInternalCardDensity(readCardDensity());
         setSoundboardBoost(readSoundboardBoost());
+        setInternalChristmasSnow(readChristmasSnow());
       } catch (e) {}
     };
     const syncBgColor = () => {
@@ -874,6 +905,7 @@ function SettingsModalContent({
         setShowPerfHud(localStorage.getItem(PERF_HUD_STORAGE_KEY) === 'true');
         setInternalCardDensity(readCardDensity());
         setSoundboardBoost(readSoundboardBoost());
+        setInternalChristmasSnow(readChristmasSnow());
       } catch (e) {}
       setGta3DisclaimerHidden(localStorage.getItem('gta3_disclaimer_accepted') === 'true');
       setGta2DisclaimerHidden(localStorage.getItem('gta2_disclaimer_accepted') === 'true');
@@ -2175,7 +2207,7 @@ function SettingsModalContent({
               )}
 
               {/* THEMES */}
-              {matchesSearch(['themes', 'color', 'palette', 'light mode', 'dark mode', 'background', 'reset', 'christmas', 'red', 'green', 'holiday']) && (
+              {matchesSearch(['themes', 'color', 'palette', 'light mode', 'dark mode', 'background', 'reset', 'christmas', 'red', 'green', 'holiday', 'snow', 'snowfall', 'flakes']) && (
                 <section className="space-y-3">
                   <label className={`text-[10px] uppercase font-black tracking-widest flex items-center gap-2 ${isLightMode ? 'text-zinc-700' : 'text-zinc-300'}`}>
                     <Palette className="w-3 h-3" /> Themes
@@ -2226,6 +2258,42 @@ function SettingsModalContent({
                       }`}
                     >
                       {activeChristmasTheme ? 'ON' : 'OFF'}
+                    </button>
+                  </div>
+
+                  {/* FALLING SNOW TOGGLE */}
+                  <div className={`p-3 border rounded-xl flex items-center justify-between transition-all ${
+                    isLightMode
+                      ? 'bg-white border-zinc-200 text-zinc-900'
+                      : 'bg-white/5 border-white/10 text-white'
+                  }`}>
+                    <div className="flex items-center gap-2.5">
+                      <Sparkles className="w-3.5 h-3.5 text-[var(--theme)] flex-shrink-0" />
+                      <div>
+                        <span className="text-[10px] font-black uppercase block">Falling Snow</span>
+                        <span className={`text-[8px] uppercase font-medium block ${isLightMode ? 'text-zinc-600' : 'text-zinc-400'}`}>
+                          {activeChristmasSnow
+                            ? activeChristmasTheme
+                              ? 'Enabled (Showing with Christmas Theme)'
+                              : 'Enabled (Turns on with Christmas Theme)'
+                            : 'Disabled (Snow hidden during Christmas Theme)'}
+                        </span>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={activeChristmasSnow}
+                      onClick={handleToggleSnow}
+                      className={`px-3 py-1.5 rounded-lg text-[9px] font-black uppercase transition-all cursor-pointer outline-none focus:ring-2 focus:ring-[var(--theme)] ${
+                        activeChristmasSnow
+                          ? 'bg-[var(--theme)] text-black shadow-sm hover:opacity-90'
+                          : isLightMode
+                            ? 'bg-zinc-200 text-zinc-800 hover:bg-zinc-300'
+                            : 'bg-white/10 text-zinc-300 hover:bg-white/20'
+                      }`}
+                    >
+                      {activeChristmasSnow ? 'ON' : 'OFF'}
                     </button>
                   </div>
 
