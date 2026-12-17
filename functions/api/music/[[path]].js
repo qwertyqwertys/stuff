@@ -4,6 +4,8 @@ const CORS_HEADERS = {
   'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Owner-Id',
 };
 
+const MAX_INLINE_URL_LENGTH = 4096;
+
 function jsonResponse(data, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
@@ -33,11 +35,22 @@ function isInlineDataUrl(val) {
   return typeof val === 'string' && val.startsWith('data:');
 }
 
+function sanitizeMediaUrl(rawVal) {
+  const val = String(rawVal || '').trim();
+  if (!val) {
+    return { value: '', isInline: false };
+  }
+  if (isInlineDataUrl(val) || val.length > MAX_INLINE_URL_LENGTH) {
+    return { value: '', isInline: true };
+  }
+  return { value: val, isInline: false };
+}
+
 function toLightweightTrackMeta(row) {
-  const rawUrl = String(row?.url || '');
-  const rawCover = String(row?.coverUrl || '');
-  const hasInlineAudio = isInlineDataUrl(rawUrl);
-  const hasInlineCover = isInlineDataUrl(rawCover);
+  const hasInlineAudio = Boolean(row?.hasInlineAudio);
+  const hasInlineCover = Boolean(row?.hasInlineCover);
+  const cleanUrl = hasInlineAudio ? '' : String(row?.url || '');
+  const cleanCover = hasInlineCover ? '' : String(row?.coverUrl || '');
 
   return {
     id: row.id,
@@ -47,37 +60,123 @@ function toLightweightTrackMeta(row) {
     albumId: row.albumId,
     albumTitle: row.albumTitle,
     duration: row.duration,
-    coverUrl: hasInlineCover ? '' : rawCover,
+    coverUrl: cleanCover,
     hasInlineCover,
-    url: hasInlineAudio ? '' : rawUrl,
+    url: cleanUrl,
     hasInlineAudio,
   };
 }
 
-async function getLibraryPayload(db) {
-  const [albumsRes, tracksRes] = await Promise.all([
+function parsePagination(searchParams) {
+  const rawLimit = searchParams?.get('limit');
+  const rawOffset = searchParams?.get('offset');
+
+  const parsedLimit = rawLimit !== null && rawLimit !== '' ? Number(rawLimit) : null;
+  const parsedOffset = rawOffset !== null && rawOffset !== '' ? Number(rawOffset) : 0;
+
+  const limit =
+    parsedLimit !== null && Number.isFinite(parsedLimit) && parsedLimit > 0
+      ? Math.min(Math.floor(parsedLimit), 500)
+      : null;
+
+  const offset =
+    Number.isFinite(parsedOffset) && parsedOffset > 0
+      ? Math.floor(parsedOffset)
+      : 0;
+
+  return { limit, offset };
+}
+
+async function getLibraryPayload(db, { limit = null, offset = 0 } = {}) {
+  const tracksSelectBase = `
+    SELECT
+      id,
+      owner_id AS ownerId,
+      title,
+      artist,
+      album_id AS albumId,
+      album_title AS albumTitle,
+      duration,
+      CASE
+        WHEN cover_url LIKE 'data:%' OR LENGTH(COALESCE(cover_url, '')) > ${MAX_INLINE_URL_LENGTH}
+        THEN ''
+        ELSE COALESCE(cover_url, '')
+      END AS coverUrl,
+      CASE
+        WHEN cover_url LIKE 'data:%' OR LENGTH(COALESCE(cover_url, '')) > ${MAX_INLINE_URL_LENGTH}
+        THEN 1
+        ELSE 0
+      END AS hasInlineCover,
+      CASE
+        WHEN url LIKE 'data:%' OR LENGTH(COALESCE(url, '')) > ${MAX_INLINE_URL_LENGTH}
+        THEN ''
+        ELSE COALESCE(url, '')
+      END AS url,
+      CASE
+        WHEN url LIKE 'data:%' OR LENGTH(COALESCE(url, '')) > ${MAX_INLINE_URL_LENGTH}
+        THEN 1
+        ELSE 0
+      END AS hasInlineAudio
+    FROM tracks
+    ORDER BY rowid ASC
+  `;
+
+  const tracksQuery =
+    limit !== null
+      ? db.prepare(`${tracksSelectBase} LIMIT ?1 OFFSET ?2`).bind(limit, offset)
+      : db.prepare(tracksSelectBase);
+
+  const countPromise =
+    limit !== null
+      ? db.prepare('SELECT COUNT(*) AS total FROM tracks').first()
+      : Promise.resolve(null);
+
+  const [albumsRes, tracksRes, countRes] = await Promise.all([
     db.prepare(
-      'SELECT id, owner_id AS ownerId, title, artist, year, cover_url AS coverUrl, cover_gradient AS coverGradient FROM albums ORDER BY rowid ASC'
+      `SELECT
+         id,
+         owner_id AS ownerId,
+         title,
+         artist,
+         year,
+         CASE
+           WHEN cover_url LIKE 'data:%' OR LENGTH(COALESCE(cover_url, '')) > ${MAX_INLINE_URL_LENGTH}
+           THEN ''
+           ELSE COALESCE(cover_url, '')
+         END AS coverUrl,
+         cover_gradient AS coverGradient
+       FROM albums
+       ORDER BY rowid ASC`
     ).all(),
-    db.prepare(
-      'SELECT id, owner_id AS ownerId, title, artist, album_id AS albumId, album_title AS albumTitle, duration, cover_url AS coverUrl, url FROM tracks ORDER BY rowid ASC'
-    ).all(),
+    tracksQuery.all(),
+    countPromise,
   ]);
 
   const rawAlbums = Array.isArray(albumsRes?.results) ? albumsRes.results : [];
   const rawTracks = Array.isArray(tracksRes?.results) ? tracksRes.results : [];
 
   const albums = rawAlbums.map((album) => {
-    const rawCover = String(album?.coverUrl || '');
-    const hasInlineCover = isInlineDataUrl(rawCover);
+    const coverInfo = sanitizeMediaUrl(album?.coverUrl);
     return {
       ...album,
-      coverUrl: hasInlineCover ? '' : rawCover,
-      hasInlineCover,
+      coverUrl: coverInfo.value,
+      hasInlineCover: coverInfo.isInline,
     };
   });
 
   const tracks = rawTracks.map(toLightweightTrackMeta);
+
+  if (limit !== null) {
+    const totalTracks = Number(countRes?.total ?? tracks.length);
+    return {
+      albums,
+      tracks,
+      totalTracks,
+      limit,
+      offset,
+      hasMore: offset + tracks.length < totalTracks,
+    };
+  }
 
   return { albums, tracks };
 }
@@ -98,7 +197,8 @@ export async function onRequest(context) {
 
   try {
     if (request.method === 'GET' && path === '/api/music') {
-      const payload = await getLibraryPayload(env.DB);
+      const pagination = parsePagination(url.searchParams);
+      const payload = await getLibraryPayload(env.DB, pagination);
       return jsonResponse(payload, 200);
     }
 
