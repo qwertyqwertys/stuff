@@ -177,14 +177,14 @@
             id="game-iframe"
             title="Game Viewport"
             class="w-full h-full border-none hidden"
-            allow="autoplay; fullscreen; camera; microphone; clipboard-read; clipboard-write; gamepad"
+            allow="autoplay; fullscreen; pointer-lock; camera; microphone; clipboard-read; clipboard-write; gamepad"
             sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads"
           ></iframe>
 
           <!-- Exit Fullscreen Button Overlay (Visible only when expanded) -->
           <button 
             id="exit-fullscreen-overlay-btn"
-            onclick="launchFullscreen()" 
+            onclick="exitFullscreen()" 
             class="hidden fixed top-4 right-4 z-[999999] px-4 py-2 rounded-xl bg-black/80 hover:bg-black text-white font-bold text-xs border border-white/20 shadow-2xl backdrop-blur-md flex items-center gap-2 transition-all cursor-pointer"
           >
             <i data-lucide="minimize-2" class="w-4 h-4 text-sky-400"></i>
@@ -499,13 +499,38 @@
     const fileCount = document.getElementById('file-count');
     const tabFileCount = document.getElementById('tab-file-count');
     const liveEditorTextarea = document.getElementById('live-editor-textarea');
+    const exitFullscreenBtn = document.getElementById('exit-fullscreen-overlay-btn');
 
     window.addEventListener('DOMContentLoaded', () => {
       lucide.createIcons();
       setupDropzone();
+      setupViewportFocus();
       liveEditorTextarea.value = STARTER_HTML;
       loadSavedFiles();
     });
+
+    function focusGameIframe() {
+      if (!gameIframe || gameIframe.classList.contains('hidden')) return;
+      gameIframe.focus();
+      try {
+        gameIframe.contentWindow?.focus();
+      } catch (_) {}
+    }
+
+    function setupViewportFocus() {
+      const container = document.getElementById('viewport-frame-container');
+      gameIframe.addEventListener('load', () => {
+        setTimeout(focusGameIframe, 50);
+      });
+      container.addEventListener('mousedown', () => {
+        setTimeout(focusGameIframe, 0);
+      });
+      document.addEventListener('fullscreenchange', () => {
+        const isFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement || document.msFullscreenElement);
+        exitFullscreenBtn.classList.toggle('hidden', !isFs);
+        if (isFs) setTimeout(focusGameIframe, 50);
+      });
+    }
 
     // Tab Switching
     function switchTab(tabName) {
@@ -520,6 +545,9 @@
           btn.className = "px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 text-zinc-400 hover:text-white hover:bg-white/5 cursor-pointer";
         }
       });
+      if (tabName === 'viewport') {
+        setTimeout(focusGameIframe, 50);
+      }
     }
 
     // LocalStorage Management
@@ -618,6 +646,7 @@
 
       switchTab('viewport');
       updateFilesUI();
+      setTimeout(focusGameIframe, 50);
     }
 
     // Quick Launch Web URL
@@ -635,6 +664,7 @@
       iframePlaceholder.classList.add('hidden');
 
       switchTab('viewport');
+      setTimeout(focusGameIframe, 50);
     }
 
     // Live Code Editor Action
@@ -727,6 +757,7 @@
     function reloadViewer() {
       if (gameIframe.src && gameIframe.src !== 'about:blank') {
         gameIframe.contentWindow.location.reload();
+        setTimeout(focusGameIframe, 100);
       }
     }
 
@@ -738,9 +769,8 @@
     }
 
     function launchFullscreen() {
-      const iframe = document.getElementById('game-iframe');
       const container = document.getElementById('viewport-frame-container');
-      const target = (iframe && !iframe.classList.contains('hidden')) ? iframe : container;
+      const target = container || document.getElementById('game-iframe');
 
       if (target.requestFullscreen) {
         target.requestFullscreen();
@@ -748,6 +778,17 @@
         target.webkitRequestFullscreen();
       } else if (target.msRequestFullscreen) {
         target.msRequestFullscreen();
+      }
+      setTimeout(focusGameIframe, 100);
+    }
+
+    function exitFullscreen() {
+      if (document.exitFullscreen) {
+        document.exitFullscreen();
+      } else if (document.webkitExitFullscreen) {
+        document.webkitExitFullscreen();
+      } else if (document.msExitFullscreen) {
+        document.msExitFullscreen();
       }
     }
 
