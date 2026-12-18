@@ -41,6 +41,7 @@ const DEFAULT_ICON = GOOGLE_FAVICON;
 const DEFAULT_COLOR = '#38bdf8';
 const DEFAULT_GLOW = 50;
 const CAPY_LOGO = "https://img.icons8.com/color/32/capybara.png";
+const PROFILE_API_URL = 'https://capybara-science-backend.ljkl.workers.dev/api/profile';
 const CUSTOM_CLOAK_STORAGE_KEY = 'capy_custom_tab_cloak_v1';
 const PERF_HUD_STORAGE_KEY = 'capy-show-perf-hud';
 const CARD_DENSITY_STORAGE_KEY = 'capy-card-density';
@@ -421,6 +422,46 @@ function MainDashboard({
   const [isPlaying, setIsPlaying] = useState(true);
   const [customUrlCloak, setCustomUrlCloak] = useState(() => loadCustomTabCloak());
 
+  const [uniqueId] = useState(() => {
+    let id = localStorage.getItem('capy-unique-id');
+    if (!id) {
+      id = typeof crypto.randomUUID === 'function' 
+        ? crypto.randomUUID().substring(0, 8) 
+        : Math.random().toString(36).substring(2, 10);
+      localStorage.setItem('capy-unique-id', id);
+    }
+    return id;
+  });
+
+  const syncProfileToBackend = useCallback(async ({ username, avatarUrl, frameUrl, effectUrl }) => {
+    const userId = localStorage.getItem('capy-uid') || uniqueId || '';
+    const finalUsername = String(
+      username ??
+        localStorage.getItem('capy-username') ??
+        localStorage.getItem('capy-display-name') ??
+        localStorage.getItem('username') ??
+        ''
+    ).trim();
+
+    if (!userId && !finalUsername) return;
+
+    try {
+      await fetch(PROFILE_API_URL, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          user_id: userId,
+          username: finalUsername,
+          avatar_url: avatarUrl ?? null,
+          frame_url: frameUrl ?? null,
+          effect_url: effectUrl ?? null,
+        }),
+      });
+    } catch (err) {
+      console.error('[App] Profile sync failed:', err);
+    }
+  }, [uniqueId]);
+
   useEffect(() => {
     const syncCardDensity = () => setCardDensity(readSavedCardDensity());
     window.addEventListener(SETTINGS_UPDATED_EVENT, syncCardDensity);
@@ -487,13 +528,47 @@ function MainDashboard({
 
   // --- TOP-LEVEL DISPLAY NAME STATE WITH INSTANT EVENT SYNC ---
   const [displayName, setDisplayNameState] = useState(() => resolveDisplayName());
+  const [profilePic, setProfilePic] = useState(() => localStorage.getItem('capy-pfp') || localStorage.getItem('capy-avatar') || '');
 
   const setDisplayName = useCallback((val) => {
     const cleaned = (val || '').trim().slice(0, 25) || resolveDisplayName();
     setDisplayNameState(cleaned);
+    localStorage.setItem('capy-username', cleaned);
     localStorage.setItem('capy-display-name', cleaned);
     localStorage.setItem('username', cleaned);
     window.dispatchEvent(new Event('capy-username-updated'));
+
+    const currentAvatar = localStorage.getItem('capy-pfp') || localStorage.getItem('capy-avatar') || null;
+    const currentFrame = localStorage.getItem('capy-selected-frame') || null;
+    const currentEffect = localStorage.getItem('capy-selected-effect') || null;
+    void syncProfileToBackend({
+      username: cleaned,
+      avatarUrl: currentAvatar,
+      frameUrl: currentFrame,
+      effectUrl: currentEffect,
+    });
+  }, [syncProfileToBackend]);
+
+  useEffect(() => {
+    const syncIdentityFromStorage = () => {
+      setDisplayNameState(resolveDisplayName());
+      const nextPfp = localStorage.getItem('capy-pfp') || localStorage.getItem('capy-avatar') || '';
+      setProfilePic(nextPfp);
+      setSelectedFrame(localStorage.getItem('capy-selected-frame') || '');
+      setSelectedEffect(localStorage.getItem('capy-selected-effect') || '');
+    };
+
+    window.addEventListener('capy-username-updated', syncIdentityFromStorage);
+    window.addEventListener('capy-pfp-updated', syncIdentityFromStorage);
+    window.addEventListener('capy-profile-updated', syncIdentityFromStorage);
+    window.addEventListener('storage', syncIdentityFromStorage);
+
+    return () => {
+      window.removeEventListener('capy-username-updated', syncIdentityFromStorage);
+      window.removeEventListener('capy-pfp-updated', syncIdentityFromStorage);
+      window.removeEventListener('capy-profile-updated', syncIdentityFromStorage);
+      window.removeEventListener('storage', syncIdentityFromStorage);
+    };
   }, []);
 
   useEffect(() => {
@@ -681,22 +756,10 @@ function MainDashboard({
   });
   
   const [performanceMode, setPerformanceMode] = useState(() => localStorage.getItem('capy-perf-mode') === 'true');
-  const [profilePic, setProfilePic] = useState(() => localStorage.getItem('capy-pfp') || '');
   const [friends, setFriends] = useState(() => JSON.parse(localStorage.getItem('capy-friends') || '[]'));
   const [selectedFriendId, setSelectedFriendId] = useState(null);
   const [isSyncing, setIsSyncing] = useState(false);
   const [isLightMode, setIsLightMode] = useState(() => localStorage.getItem('capy-light-mode') === 'true');
-
-  const [uniqueId] = useState(() => {
-    let id = localStorage.getItem('capy-unique-id');
-    if (!id) {
-      id = typeof crypto.randomUUID === 'function' 
-        ? crypto.randomUUID().substring(0, 8) 
-        : Math.random().toString(36).substring(2, 10);
-      localStorage.setItem('capy-unique-id', id);
-    }
-    return id;
-  });
 
   const sessionId = useMemo(() => {
     return `${uniqueId}-${Math.random().toString(36).substring(2, 9)}`;
@@ -1222,27 +1285,45 @@ function MainDashboard({
   };
 
   const handlePfpUpload = (e) => {
-    const file = e.target.files[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = async () => {
-        const newPfp = reader.result;
-        setProfilePic(newPfp);
-        localStorage.setItem('capy-pfp', newPfp);
-        localStorage.setItem('capy-avatar', newPfp);
+    const file = e?.target?.files?.[0] || e?.file;
+    if (!file) return;
 
-        const myId = localStorage.getItem('capy-uid');
-        if (myId) {
-          await supabase
-            .from('messages')
-            .update({ avatar_url: newPfp })
-            .eq('user_id', myId);
-        }
+    const applyAvatar = async (newPfp) => {
+      setProfilePic(newPfp);
+      localStorage.setItem('capy-pfp', newPfp);
+      localStorage.setItem('capy-avatar', newPfp);
 
-        window.dispatchEvent(new Event('capy-pfp-updated'));
-      };
-      reader.readAsDataURL(file);
+      const myId = localStorage.getItem('capy-uid') || uniqueId;
+      if (myId) {
+        await supabase
+          .from('messages')
+          .update({ avatar_url: newPfp })
+          .eq('user_id', myId);
+      }
+
+      await syncProfileToBackend({
+        username: displayName,
+        avatarUrl: newPfp,
+        frameUrl: selectedFrame || null,
+        effectUrl: selectedEffect || null,
+      });
+
+      window.dispatchEvent(new Event('capy-pfp-updated'));
+      window.dispatchEvent(new Event('capy-profile-updated'));
+    };
+
+    if (typeof file === 'string') {
+      void applyAvatar(file);
+      return;
     }
+
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      if (typeof reader.result === 'string') {
+        void applyAvatar(reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
   };
 
   const handleResetPfp = async () => {
@@ -1250,7 +1331,7 @@ function MainDashboard({
     localStorage.removeItem('capy-pfp');
     localStorage.removeItem('capy-avatar');
 
-    const myId = localStorage.getItem('capy-uid');
+    const myId = localStorage.getItem('capy-uid') || uniqueId;
     if (myId) {
       await supabase
         .from('messages')
@@ -1258,7 +1339,15 @@ function MainDashboard({
         .eq('user_id', myId);
     }
 
+    await syncProfileToBackend({
+      username: displayName,
+      avatarUrl: null,
+      frameUrl: selectedFrame || null,
+      effectUrl: selectedEffect || null,
+    });
+
     window.dispatchEvent(new Event('capy-pfp-updated'));
+    window.dispatchEvent(new Event('capy-profile-updated'));
   };
   
   const toggleFavorite = (id) => {
