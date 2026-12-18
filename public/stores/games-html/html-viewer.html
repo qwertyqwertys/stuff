@@ -154,6 +154,10 @@
           </div>
 
           <div class="flex items-center gap-2 shrink-0">
+            <button id="unlock-mouse-btn" onclick="unlockMouse()" class="hidden px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-zinc-200 font-bold text-[10px] uppercase transition-colors cursor-pointer" title="Release Mouse Lock">
+              Unlock Mouse
+            </button>
+
             <button onclick="reloadViewer()" class="p-1.5 rounded-lg hover:bg-white/10 text-zinc-400 hover:text-white transition-colors cursor-pointer" title="Reload Frame">
               <i data-lucide="rotate-cw" class="w-3.5 h-3.5"></i>
             </button>
@@ -207,7 +211,7 @@
 
         <!-- Viewport Footer Bar -->
         <div class="px-4 py-2 bg-[#0f0f11] border-t border-white/10 flex items-center justify-between text-[10px] font-mono text-zinc-400">
-          <div id="pointer-lock-status" class="text-zinc-500">Click inside game in fullscreen to lock mouse camera</div>
+          <div id="pointer-lock-status" class="text-zinc-500">Click inside game in fullscreen to lock mouse camera (right-click passes through for aiming)</div>
           <div>
             <button onclick="clearViewer()" class="hover:text-red-400 transition-colors cursor-pointer">Clear Viewport</button>
           </div>
@@ -498,6 +502,7 @@
     const tabFileCount = document.getElementById('tab-file-count');
     const liveEditorTextarea = document.getElementById('live-editor-textarea');
     const exitFullscreenBtn = document.getElementById('exit-fullscreen-overlay-btn');
+    const unlockMouseBtn = document.getElementById('unlock-mouse-btn');
     const pointerLockStatus = document.getElementById('pointer-lock-status');
 
     window.addEventListener('DOMContentLoaded', () => {
@@ -521,24 +526,66 @@
       } catch (_) {}
     }
 
+    function isPointerLocked() {
+      if (document.pointerLockElement) return true;
+      try {
+        return Boolean(gameIframe.contentDocument?.pointerLockElement);
+      } catch (_) {
+        return false;
+      }
+    }
+
+    function updateLockUI() {
+      const locked = isPointerLocked();
+      unlockMouseBtn.classList.toggle('hidden', !locked);
+      if (locked) {
+        pointerLockStatus.textContent = 'Mouse locked — right-click aiming active (ESC or Unlock Mouse to release)';
+      } else if (document.fullscreenElement) {
+        pointerLockStatus.textContent = 'Fullscreen active — click inside game to lock camera';
+      } else {
+        pointerLockStatus.textContent = 'Click inside game in fullscreen to lock mouse camera (right-click passes through for aiming)';
+      }
+    }
+
+    function unlockMouse() {
+      try {
+        if (document.exitPointerLock) document.exitPointerLock();
+      } catch (_) {}
+      try {
+        gameIframe.contentDocument?.exitPointerLock?.();
+      } catch (_) {}
+      updateLockUI();
+    }
+
     function setupViewportFocus() {
       const container = document.getElementById('viewport-frame-container');
       gameIframe.addEventListener('load', () => {
         setTimeout(focusGameIframe, 50);
       });
-      container.addEventListener('mousedown', () => {
-        setTimeout(focusGameIframe, 0);
+
+      // Only re-focus on left-click when not already pointer-locked; let right-click pass through for aiming
+      container.addEventListener('mousedown', (e) => {
+        if (e.button === 0 && !isPointerLocked()) {
+          setTimeout(focusGameIframe, 0);
+        }
       });
+
+      container.addEventListener('contextmenu', (e) => {
+        if (!gameIframe.classList.contains('hidden')) {
+          e.preventDefault();
+        }
+      });
+
       document.addEventListener('fullscreenchange', () => {
         const isFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement || document.msFullscreenElement);
         exitFullscreenBtn.classList.toggle('hidden', !isFs);
+        updateLockUI();
         if (isFs) {
-          pointerLockStatus.textContent = 'Fullscreen active — click the game canvas to lock mouse camera';
           setTimeout(focusGameIframe, 60);
-        } else {
-          pointerLockStatus.textContent = 'Click inside game in fullscreen to lock mouse camera';
         }
       });
+
+      document.addEventListener('pointerlockchange', updateLockUI);
       document.addEventListener('pointerlockerror', () => {
         pointerLockStatus.textContent = 'Pointer lock blocked by host/site permissions';
       });
@@ -763,6 +810,7 @@
     }
 
     function clearViewer() {
+      unlockMouse();
       gameIframe.src = 'about:blank';
       gameIframe.classList.add('hidden');
       iframePlaceholder.classList.remove('hidden');
@@ -774,6 +822,7 @@
 
     function reloadViewer() {
       if (!gameIframe.src || gameIframe.src === 'about:blank') return;
+      unlockMouse();
       try {
         gameIframe.contentWindow.location.reload();
       } catch (_) {
@@ -804,6 +853,7 @@
     }
 
     function exitFullscreen() {
+      unlockMouse();
       const exit = document.exitFullscreen
         ? document.exitFullscreen()
         : (document.webkitExitFullscreen || document.msExitFullscreen)?.call(document);
