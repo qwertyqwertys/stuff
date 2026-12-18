@@ -178,7 +178,7 @@
             title="Game Viewport"
             class="w-full h-full border-none hidden"
             allow="autoplay; fullscreen; pointer-lock; camera; microphone; clipboard-read; clipboard-write; gamepad"
-            sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads"
+            sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads allow-pointer-lock"
           ></iframe>
 
           <!-- Exit Fullscreen Button Overlay (Visible only when expanded) -->
@@ -207,7 +207,7 @@
 
         <!-- Viewport Footer Bar -->
         <div class="px-4 py-2 bg-[#0f0f11] border-t border-white/10 flex items-center justify-between text-[10px] font-mono text-zinc-400">
-          <div></div>
+          <div id="pointer-lock-status" class="text-zinc-500">Click inside game in fullscreen to lock mouse camera</div>
           <div>
             <button onclick="clearViewer()" class="hover:text-red-400 transition-colors cursor-pointer">Clear Viewport</button>
           </div>
@@ -394,7 +394,7 @@
 
         <div class="p-3 rounded-xl bg-white/5 border border-white/5 space-y-2 text-[11px] text-zinc-400">
           <div class="flex items-center justify-between">
-            <span>Sandbox Script Permissions</span>
+            <span>Sandbox Script & Pointer Lock</span>
             <span class="text-sky-400 font-bold">Enabled</span>
           </div>
           <div class="flex items-center justify-between">
@@ -482,7 +482,6 @@
 </body>
 </html>`;
 
-    // State
     const state = {
       uploadedFiles: [],
       activeFileId: null,
@@ -490,7 +489,6 @@
       isMuted: false
     };
 
-    // DOM Elements
     const gameIframe = document.getElementById('game-iframe');
     const iframePlaceholder = document.getElementById('iframe-placeholder');
     const activeGameTitle = document.getElementById('active-game-title');
@@ -500,18 +498,24 @@
     const tabFileCount = document.getElementById('tab-file-count');
     const liveEditorTextarea = document.getElementById('live-editor-textarea');
     const exitFullscreenBtn = document.getElementById('exit-fullscreen-overlay-btn');
+    const pointerLockStatus = document.getElementById('pointer-lock-status');
 
     window.addEventListener('DOMContentLoaded', () => {
       lucide.createIcons();
       setupDropzone();
       setupViewportFocus();
+      setupFilesListDelegation();
       liveEditorTextarea.value = STARTER_HTML;
       loadSavedFiles();
     });
 
     function focusGameIframe() {
       if (!gameIframe || gameIframe.classList.contains('hidden')) return;
-      gameIframe.focus();
+      try {
+        gameIframe.focus({ preventScroll: true });
+      } catch (_) {
+        gameIframe.focus();
+      }
       try {
         gameIframe.contentWindow?.focus();
       } catch (_) {}
@@ -528,11 +532,18 @@
       document.addEventListener('fullscreenchange', () => {
         const isFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement || document.msFullscreenElement);
         exitFullscreenBtn.classList.toggle('hidden', !isFs);
-        if (isFs) setTimeout(focusGameIframe, 50);
+        if (isFs) {
+          pointerLockStatus.textContent = 'Fullscreen active — click the game canvas to lock mouse camera';
+          setTimeout(focusGameIframe, 60);
+        } else {
+          pointerLockStatus.textContent = 'Click inside game in fullscreen to lock mouse camera';
+        }
+      });
+      document.addEventListener('pointerlockerror', () => {
+        pointerLockStatus.textContent = 'Pointer lock blocked by host/site permissions';
       });
     }
 
-    // Tab Switching
     function switchTab(tabName) {
       ['viewport', 'files', 'editor'].forEach(t => {
         const sec = document.getElementById(`tab-${t}`);
@@ -550,7 +561,6 @@
       }
     }
 
-    // LocalStorage Management
     function loadSavedFiles() {
       try {
         const saved = localStorage.getItem('capy-viewer-files');
@@ -558,7 +568,7 @@
           state.uploadedFiles = JSON.parse(saved);
           updateFilesUI();
         }
-      } catch(e) {
+      } catch (e) {
         console.error("Failed loading files", e);
       }
     }
@@ -566,12 +576,11 @@
     function saveFiles() {
       try {
         localStorage.setItem('capy-viewer-files', JSON.stringify(state.uploadedFiles));
-      } catch(e) {
+      } catch (e) {
         console.error("Failed saving files", e);
       }
     }
 
-    // Dropzone Setup
     function setupDropzone() {
       const dropZone = document.getElementById('drop-zone');
       ['dragenter', 'dragover'].forEach(name => {
@@ -589,8 +598,7 @@
       });
 
       dropZone.addEventListener('drop', (e) => {
-        const files = e.dataTransfer.files;
-        handleFiles(files);
+        handleFiles(e.dataTransfer.files);
       });
 
       dropZone.addEventListener('click', () => {
@@ -629,7 +637,6 @@
       });
     }
 
-    // Launch HTML Content into Viewport
     function launchHtmlContent(title, content, id = null) {
       if (state.activeBlobUrl && state.activeBlobUrl.startsWith('blob:')) {
         URL.revokeObjectURL(state.activeBlobUrl);
@@ -649,12 +656,11 @@
       setTimeout(focusGameIframe, 50);
     }
 
-    // Quick Launch Web URL
     function launchCustomUrl() {
       const urlInput = document.getElementById('custom-url-input').value.trim();
       if (!urlInput) return;
 
-      let finalUrl = urlInput.startsWith('http') ? urlInput : `https://${urlInput}`;
+      const finalUrl = urlInput.startsWith('http') ? urlInput : `https://${urlInput}`;
       state.activeFileId = null;
       state.activeBlobUrl = finalUrl;
 
@@ -667,17 +673,29 @@
       setTimeout(focusGameIframe, 50);
     }
 
-    // Live Code Editor Action
     function runLiveCode() {
-      const code = liveEditorTextarea.value;
-      launchHtmlContent('Live Code Session', code);
+      launchHtmlContent('Live Code Session', liveEditorTextarea.value);
     }
 
     function resetEditorTemplate() {
       liveEditorTextarea.value = STARTER_HTML;
     }
 
-    // File UI Updates
+    function setupFilesListDelegation() {
+      filesList.addEventListener('click', (e) => {
+        const runBtn = e.target.closest('[data-run-file-id]');
+        if (runBtn) {
+          const file = state.uploadedFiles.find(f => f.id === runBtn.dataset.runFileId);
+          if (file) launchHtmlContent(file.name, file.content, file.id);
+          return;
+        }
+        const delBtn = e.target.closest('[data-delete-file-id]');
+        if (delBtn) {
+          deleteFile(delBtn.dataset.deleteFileId);
+        }
+      });
+    }
+
     function updateFilesUI() {
       fileCount.textContent = `${state.uploadedFiles.length} File${state.uploadedFiles.length === 1 ? '' : 's'}`;
       if (state.uploadedFiles.length > 0) {
@@ -719,11 +737,11 @@
           </div>
 
           <div class="flex items-center gap-2">
-            <button onclick="launchHtmlContent('${file.name.replace(/'/g, "\\'")}', state.uploadedFiles.find(f => f.id === '${file.id}').content, '${file.id}')" class="px-3 py-1.5 rounded-lg bg-sky-400 text-black font-bold text-[10px] uppercase hover:bg-sky-300 transition-colors flex items-center gap-1 cursor-pointer font-fredoka">
+            <button data-run-file-id="${file.id}" class="px-3 py-1.5 rounded-lg bg-sky-400 text-black font-bold text-[10px] uppercase hover:bg-sky-300 transition-colors flex items-center gap-1 cursor-pointer font-fredoka">
               <i data-lucide="play" class="w-3 h-3 fill-black"></i>
               <span>Run</span>
             </button>
-            <button onclick="deleteFile('${file.id}')" class="p-1.5 rounded-lg hover:bg-white/10 text-zinc-400 hover:text-red-400 transition-colors cursor-pointer" title="Delete File">
+            <button data-delete-file-id="${file.id}" class="p-1.5 rounded-lg hover:bg-white/10 text-zinc-400 hover:text-red-400 transition-colors cursor-pointer" title="Delete File">
               <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
             </button>
           </div>
@@ -755,10 +773,13 @@
     }
 
     function reloadViewer() {
-      if (gameIframe.src && gameIframe.src !== 'about:blank') {
+      if (!gameIframe.src || gameIframe.src === 'about:blank') return;
+      try {
         gameIframe.contentWindow.location.reload();
-        setTimeout(focusGameIframe, 100);
+      } catch (_) {
+        gameIframe.src = gameIframe.src;
       }
+      setTimeout(focusGameIframe, 100);
     }
 
     function toggleMute() {
@@ -770,25 +791,25 @@
 
     function launchFullscreen() {
       const container = document.getElementById('viewport-frame-container');
-      const target = container || document.getElementById('game-iframe');
+      const target = container || gameIframe;
 
-      if (target.requestFullscreen) {
-        target.requestFullscreen();
-      } else if (target.webkitRequestFullscreen) {
-        target.webkitRequestFullscreen();
-      } else if (target.msRequestFullscreen) {
-        target.msRequestFullscreen();
+      const req = target.requestFullscreen
+        ? target.requestFullscreen({ navigationUI: 'hide' })
+        : (target.webkitRequestFullscreen || target.msRequestFullscreen)?.call(target);
+
+      if (req && typeof req.catch === 'function') {
+        req.catch(() => {});
       }
-      setTimeout(focusGameIframe, 100);
+      setTimeout(focusGameIframe, 120);
     }
 
     function exitFullscreen() {
-      if (document.exitFullscreen) {
-        document.exitFullscreen();
-      } else if (document.webkitExitFullscreen) {
-        document.webkitExitFullscreen();
-      } else if (document.msExitFullscreen) {
-        document.msExitFullscreen();
+      const exit = document.exitFullscreen
+        ? document.exitFullscreen()
+        : (document.webkitExitFullscreen || document.msExitFullscreen)?.call(document);
+
+      if (exit && typeof exit.catch === 'function') {
+        exit.catch(() => {});
       }
     }
 
