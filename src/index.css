@@ -340,6 +340,18 @@ html.christmas-theme svg.lucide-play * {
   fill: #09090b !important;
 }
 
+/* Keep category carousel arrows dark/visible inside the red Christmas circle */
+html.christmas-theme svg.lucide-chevron-right,
+html.christmas-theme svg.lucide-chevron-right *,
+html.christmas-theme svg.lucide-chevron-left,
+html.christmas-theme svg.lucide-chevron-left *,
+html.christmas-theme [data-category-arrow] svg,
+html.christmas-theme [data-category-arrow] svg * {
+  color: #09090b !important;
+  stroke: #09090b !important;
+  fill: none !important;
+}
+
 html.christmas-theme input::placeholder,
 html.christmas-theme textarea::placeholder {
   color: rgba(34, 197, 94, 0.65) !important;
