@@ -1701,6 +1701,13 @@
     "url": "/stores/games-html/808-royale.html",
     "thumbnail": "/assets/808royale.jpg",
     "category": "Action"
+  },
+  {
+    "id": "blumgi-rocket",
+    "title": "Blumgi Rocket",
+    "url": "/stores/games-html/blumgi-rocket.html",
+    "thumbnail": "https://external-content.duckduckgo.com/iu/?u=https%3A%2F%2Fimg.poki-cdn.com%2Fcdn-cgi%2Fimage%2Fq%3D78%2Cscq%3D50%2Cwidth%3D1200%2Cheight%3D1200%2Cfit%3Dcover%2Cf%3Dpng%2F672fb98802b00740e3c885cb2b31fc51%2Fblumgi-rocket-logo.png&f=1&nofb=1&ipt=1da00cb01324dcda62b414c7fa30f884b0f1cbba4fbe163426936f2eb45727cc&ipo=images",
+    "category": "Easy"
   }
 ]
     
