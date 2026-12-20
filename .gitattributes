@@ -1,3 +1,4 @@
 # Git LFS disabled for HTML files so they can be uploaded normally via the web UI.
 # If you ever want Git LFS back for a specific file later, add a line like:
 # path/to/file.html filter=lfs diff=lfs merge=lfs -text
+public/golf-orbit/aea9a879728b451553b7377ede5ae537.wasm.br filter=lfs diff=lfs merge=lfs -text
