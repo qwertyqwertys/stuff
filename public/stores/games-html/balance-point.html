@@ -902,6 +902,35 @@
           { id: 'bat_60w', name: '60V 28Ah Samsung pack', slot: 'battery', price: 1100, torque: 0.2, topMph: 7, desc: 'Sustained dual-motor pull' }
         ]
       }
+      ,
+      {
+        id: 'undertaker_chopper', name: "The Undertaker's Motorcycle", cat: 'Street cruiser', type: 'gas', price: 8500,
+        desc: 'Deadman-inspired stretched custom chopper with coffin details and red flame pinstriping', topMph: 76,
+        stats: { balance: 72, suspension: 78, tricks: 68 },
+        wheelbase: 98, rWheel: 25, fWheel: 26, seatH: 60, frameStyle: 'undertaker_chopper',
+        torque: 1.28, brakePow: 1.18, mass: 1.24, sweetMin: 51, sweetMax: 70, scrapeAng: 75,
+        factory: { frame: '#09090b', plastics: '#111827', rim: '#a3a3a3', rib: '#52525b', finish: 'metallic', decal: 'none' },
+        stockBrakes: 1, stockFootBrake: true, modes: ['CRUISE', 'POWER', 'DEADMAN'],
+        upgrades: [
+          { id: 'undertaker_pipe', name: 'Black chrome exhaust', slot: 'exhaust', price: 950, torque: 0.18, topMph: 5, desc: 'Deep, aggressive cruiser tone' },
+          { id: 'undertaker_susp', name: 'Reinforced cruiser suspension', slot: 'suspension', price: 1100, suspension: 18, desc: 'More control on big landings' },
+          { id: 'undertaker_tires', name: 'Wide touring tires', slot: 'wheels', price: 850, grip: 0.24, desc: 'Extra grip for the long wheelbase' }
+        ]
+      },
+      {
+        id: 'undertaker_american_badahh_fatboy', name: "Undertaker's American Badahh Harley", cat: 'Street cruiser', type: 'gas', price: 10500,
+        desc: 'Detailed American Badahh Fat Boy cruiser: teardrop tank, V-twin, twin chrome shotgun pipes, full fenders and moderate-rise ape-hanger handlebars', topMph: 82,
+        stats: { balance: 76, suspension: 82, tricks: 70 },
+        wheelbase: 98, rWheel: 25, fWheel: 26, seatH: 60, frameStyle: 'undertaker_american_badahh_fatboy',
+        torque: 1.34, brakePow: 1.22, mass: 1.28, sweetMin: 50, sweetMax: 71, scrapeAng: 76,
+        factory: { frame: '#080808', plastics: '#101010', rim: '#b8b8b8', rib: '#262626', finish: 'metallic', decal: 'none' },
+        stockBrakes: 1, stockFootBrake: true, modes: ['CRUISE', 'BADAHH', 'HIGHWAY'],
+        upgrades: [
+          { id: 'ab_fatboy_pipe', name: 'Blackout dual exhaust', slot: 'exhaust', price: 1050, torque: 0.2, topMph: 6, desc: 'Deep dual-exhaust cruiser sound' },
+          { id: 'ab_fatboy_susp', name: 'Heavy-duty cruiser suspension', slot: 'suspension', price: 1200, suspension: 20, desc: 'More composure over big ramps' },
+          { id: 'ab_fatboy_tires', name: 'Wide white-letter cruiser tires', slot: 'wheels', price: 900, grip: 0.25, desc: 'Wide planted cruiser rubber' }
+        ]
+      }
     ];
 
     const SHARED_MODS = [
@@ -1004,6 +1033,17 @@
         rider: { helmet: '#f8fafc', jersey: '#f1f5f9', pants: '#e2e8f0', shoes: '#cbd5e1', gloves: '#f97316', skin: '#f8fafc' },
         bikePaint: { frame: '#334155', plastics: '#f8fafc', rim: '#f97316', rib: '#38bdf8', finish: 'metallic' }
       }
+      ,
+      {
+        id: 'undertaker', name: 'The Undertaker', icon: '⚰️', decal: 'none', tag: 'Deadman era · black duster, pale face, long hair & wide-brim hat',
+        rider: { helmet: '#09090b', jersey: '#111111', pants: '#09090b', shoes: '#171717', gloves: '#09090b', skin: '#c7c2bb' },
+        bikePaint: { frame: '#09090b', plastics: '#111111', rim: '#a3a3a3', rib: '#52525b', finish: 'metallic' }
+      },
+      {
+        id: 'undertaker_american_badahh', name: 'The Undertaker – American Badahh', icon: '🏍️', decal: 'none', tag: 'American Badass era · bandana, shades, goatee, biker vest & tattoos',
+        rider: { helmet: '#111111', jersey: '#171717', pants: '#09090b', shoes: '#111111', gloves: '#09090b', skin: '#c9a58e' },
+        bikePaint: { frame: '#080808', plastics: '#101010', rim: '#b8b8b8', rib: '#262626', finish: 'metallic' }
+      }
     ];
 
     function getCharacter(id = save.rider.character) {
@@ -1042,11 +1082,11 @@
         cash: 500,
         bestScore: 0,
         bestDistFt: 0,
-        selectedBike: 'wasp_x',
+        selectedBike: 'hikeep_k6l',
         selectedMap: 'cliffs',
         presetSunsetV2: true,
         rueNight: true,
-        ownedBikes: ['wasp_x'],
+        ownedBikes: ['hikeep_k6l'],
         bikeMods: {},       // bikeId -> array of owned upgrade ids
         equippedMods: {},   // bikeId -> array of equipped upgrade ids
         sharedOwned: {},    // bikeId -> array of owned shared mod ids
@@ -1454,7 +1494,7 @@
     function resizeCanvas() {
       viewW = window.innerWidth;
       viewH = window.innerHeight;
-      const capDpr = save.settings.detail === 'fast' ? 1 : Math.min(2, window.devicePixelRatio || 1);
+      const capDpr = save.settings.detail === 'fast' ? 1 : Math.min(1.5, window.devicePixelRatio || 1);
       dpr = capDpr;
       canvas.width = Math.round(viewW * dpr);
       canvas.height = Math.round(viewH * dpr);
@@ -1667,6 +1707,7 @@
       // Scrape timer (1.5s official mechanic)
       scraping: false,
       scrapeClock: 1.5,
+      scrapeFxTimer: 0,
       handDrag: false,
       doubleHandDrag: false,
 
@@ -1957,6 +1998,10 @@
      */
     function createRagdollFromState(title) {
       const bike = getBike();
+      // Keep Undertaker-specific handlebar geometry local to the ragdoll setup.
+      // Without this declaration, a crash during a tail scrape threw a ReferenceError
+      // before the ragdoll could be created, leaving the ride frozen in the shake state.
+      const isABFatboy = bike.frameStyle === 'undertaker_american_badahh_fatboy';
       const wb = bike.wheelbase;
       const rW = bike.rWheel;
       const fW = bike.fWheel;
@@ -1980,7 +2025,7 @@
       const seatMidY = -bike.seatH + 5;
       const headY = -bike.seatH - 12;
       const barX = wb * 0.73 - 6;
-      const barY = headY - 19;
+      const barY = headY - (isABFatboy ? 38 : 19);
 
       const j = snap || {
         hip: fallbackWorld(seatMidX - 10, seatMidY - 7),
@@ -2600,7 +2645,55 @@
 
     // Shared head/helmet renderer reused cleanly by both riding character & ragdoll!
     function drawCharacterHead(chId, rider, warmRim) {
-      if (chId === 'santa') {
+      if (chId === 'undertaker_american_badahh') {
+        // American Badahh era: long dark hair, red bandana, dark shades and goatee.
+        ctx.fillStyle = '#090909';
+        ctx.beginPath(); ctx.moveTo(-10, -4); ctx.quadraticCurveTo(-15, 7, -12, 20); ctx.lineTo(-7, 15); ctx.lineTo(-3, 21); ctx.lineTo(2, 15); ctx.lineTo(7, 21); ctx.lineTo(11, 10); ctx.lineTo(10, -5); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#c9a58e'; ctx.strokeStyle = '#80695c'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.ellipse(0, 1, 8.8, 10.2, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#090909'; ctx.fillRect(-8, -3, 7, 3.2); ctx.fillRect(1, -3, 7, 3.2);
+        ctx.strokeStyle = '#9ca3af'; ctx.lineWidth = 0.75; ctx.strokeRect(-8.4,-3.4,7.8,4); ctx.strokeRect(0.7,-3.4,7.8,4);
+        ctx.strokeStyle = '#777'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(-1, -1.5); ctx.lineTo(1, -1.5); ctx.stroke();
+        ctx.fillStyle = '#17191d'; ctx.beginPath(); ctx.moveTo(-9, -7); ctx.quadraticCurveTo(0, -13, 9, -7); ctx.lineTo(8, -4); ctx.lineTo(-8, -4); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#111317'; ctx.fillRect(-9, -9, 18, 3.8); ctx.fillStyle = '#626a73'; ctx.fillRect(-8, -8, 16, 1.1); ctx.fillStyle='#17191d'; ctx.beginPath(); ctx.moveTo(8,-7); ctx.lineTo(13,-3); ctx.lineTo(10,1); ctx.lineTo(7,-3); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#171717'; ctx.beginPath(); ctx.moveTo(-4, 6); ctx.quadraticCurveTo(0,9,4,6); ctx.lineTo(2,12); ctx.lineTo(-2,12); ctx.closePath(); ctx.fill(); ctx.fillStyle='#3f3f46'; ctx.fillRect(-2.5,7,5,1);
+        // More defined American Badahh face: brows, nose highlight, goatee strands and bandana folds.
+        ctx.strokeStyle='#3b302c'; ctx.lineWidth=1.05; ctx.beginPath(); ctx.moveTo(-8,-4); ctx.lineTo(-2,-4.5); ctx.moveTo(2,-4.5); ctx.lineTo(8,-4); ctx.stroke();
+        ctx.strokeStyle='#e0b9a2'; ctx.lineWidth=.75; ctx.beginPath(); ctx.moveTo(1,-1); ctx.lineTo(2,4); ctx.lineTo(0,4.5); ctx.stroke();
+        ctx.fillStyle='#0b0b0b'; ctx.beginPath(); ctx.moveTo(-3,7); ctx.quadraticCurveTo(0,10,3,7); ctx.lineTo(2,13); ctx.lineTo(-2,13); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle='#52525b'; ctx.lineWidth=.55; ctx.beginPath(); ctx.moveTo(-1,9); ctx.lineTo(-1,12); ctx.moveTo(1,9); ctx.lineTo(1,12); ctx.stroke();
+        ctx.strokeStyle='#777f88'; ctx.lineWidth=.7; ctx.beginPath(); ctx.moveTo(-6,-8); ctx.lineTo(-2,-7); ctx.moveTo(2,-7); ctx.lineTo(6,-8); ctx.stroke();
+        // Extra biker-era likeness cues: bandana seam, tied tails, ear stud and hair highlights.
+        ctx.strokeStyle='#737b84';ctx.lineWidth=.65;ctx.beginPath();ctx.moveTo(-7,-6.5);ctx.quadraticCurveTo(0,-10,7,-6.5);ctx.stroke();
+        ctx.fillStyle='#17191d';ctx.beginPath();ctx.moveTo(8,-7);ctx.lineTo(15,-4);ctx.lineTo(13,3);ctx.lineTo(9,-2);ctx.closePath();ctx.fill();
+        ctx.strokeStyle='#252525';ctx.lineWidth=.75;ctx.beginPath();ctx.moveTo(-11,5);ctx.lineTo(-12,18);ctx.moveTo(10,5);ctx.lineTo(12,18);ctx.stroke();
+        ctx.fillStyle='#d1d5db';ctx.beginPath();ctx.arc(8,3,0.9,0,Math.PI*2);ctx.fill();
+      } else if (chId === 'undertaker') {
+        // Dark long hair, pale face, and broad black hat: stylized Deadman-inspired rider.
+        ctx.fillStyle = '#050505';
+        ctx.beginPath(); ctx.moveTo(-10, -3); ctx.quadraticCurveTo(-14, 8, -12, 20);
+        ctx.lineTo(-7, 15); ctx.lineTo(-3, 20); ctx.lineTo(1, 14); ctx.lineTo(7, 20);
+        ctx.lineTo(10, 12); ctx.lineTo(10, -4); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#c7c2bb'; ctx.strokeStyle = '#77716c'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.ellipse(1, 1, 8.8, 10.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#111111'; ctx.fillRect(-4.5, -1.5, 3, 2.2); ctx.fillRect(3, -1.5, 3, 2.2);
+        ctx.strokeStyle = '#4b5563'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(-2, 6); ctx.quadraticCurveTo(1, 8, 4, 6); ctx.stroke();
+        ctx.fillStyle = '#050505'; ctx.beginPath(); ctx.ellipse(0, -9.5, 14.5, 3.3, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillRect(-8, -18, 16, 8.8); ctx.fillStyle = '#242424'; ctx.fillRect(-8, -11, 16, 1.4);
+        ctx.strokeStyle = '#777777'; ctx.lineWidth = 0.7; ctx.beginPath(); ctx.moveTo(-5, -15); ctx.lineTo(5, -15); ctx.stroke();
+        // Hat band and stitching, stern eye shadows, cheek creases and long hair strands.
+        ctx.fillStyle='#292929'; ctx.fillRect(-7.9,-11.5,15.8,2.1);
+        ctx.strokeStyle='#777'; ctx.lineWidth=.55; ctx.beginPath(); ctx.moveTo(-6.5,-10.6); ctx.lineTo(6.5,-10.6); ctx.stroke();
+        ctx.strokeStyle='#4b4540'; ctx.lineWidth=.9; ctx.beginPath(); ctx.moveTo(-7,-2); ctx.lineTo(-2,-2.8); ctx.moveTo(3,-2.8); ctx.lineTo(7,-2); ctx.stroke();
+        ctx.fillStyle='#252525'; ctx.fillRect(-5,-1.5,2.5,1.3); ctx.fillRect(3,-1.5,2.5,1.3);
+        ctx.strokeStyle='#a8a29e'; ctx.lineWidth=.7; ctx.beginPath(); ctx.moveTo(-5,5); ctx.lineTo(-2,6); ctx.moveTo(4,5); ctx.lineTo(6,4); ctx.stroke();
+        ctx.strokeStyle='#292929'; ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(-10,1); ctx.lineTo(-11,15); ctx.moveTo(9,0); ctx.lineTo(11,14); ctx.moveTo(-6,13); ctx.lineTo(-5,19); ctx.stroke();
+        // More faithful Deadman face: deep eye sockets, pale highlights, hat brim piping and layered hair.
+        ctx.fillStyle='rgba(0,0,0,.72)';ctx.beginPath();ctx.ellipse(-3,-1,3.1,2.1,0,0,Math.PI*2);ctx.ellipse(5,-1,3.1,2.1,0,0,Math.PI*2);ctx.fill();
+        ctx.strokeStyle='#d6d3d1';ctx.lineWidth=.6;ctx.beginPath();ctx.moveTo(-5,3);ctx.lineTo(-2,4);ctx.moveTo(4,4);ctx.lineTo(7,3);ctx.stroke();
+        ctx.strokeStyle='#4b4540';ctx.lineWidth=.75;ctx.beginPath();ctx.moveTo(-9,-9);ctx.quadraticCurveTo(0,-12,9,-9);ctx.stroke();
+        ctx.strokeStyle='#3f3f46';ctx.lineWidth=.8;ctx.beginPath();ctx.moveTo(-12,7);ctx.lineTo(-13,19);ctx.moveTo(-7,14);ctx.lineTo(-8,21);ctx.moveTo(12,7);ctx.lineTo(13,19);ctx.stroke();
+      } else if (chId === 'santa') {
         drawSantaHead(rider);
       } else if (chId === 'elf') {
         ctx.fillStyle = rider.skin;
@@ -3419,6 +3512,7 @@
               if (!state.scraping) {
                 state.scraping = true;
                 state.scrapeClock = 1.5;
+                state.scrapeFxTimer = 0;
                 state.angVel = -Math.min(18, Math.max(0, state.angVel * 0.14));
               } else {
                 state.angVel = Math.min(0, state.angVel);
@@ -3428,15 +3522,21 @@
                 return;
               }
               state.scrapeClock -= dt;
-              state.shake = Math.max(state.shake, 3.2);
-              const sparkColor = eff.scrapeBlock ? '#fde047' : '#fb923c';
-              spawnSparkBurst(tailWX, tailWY, eff.scrapeBlock ? 4 : 2, sparkColor, eff.scrapeBlock ? 1.15 : 0.78);
+              // Scraping should not shake the whole camera. Emit small spark bursts
+              // at a controlled rate rather than on every fixed physics tick.
+              state.scrapeFxTimer -= dt;
+              if (state.scrapeFxTimer <= 0) {
+                const sparkColor = eff.scrapeBlock ? '#fde047' : '#fb923c';
+                spawnSparkBurst(tailWX, tailWY, eff.scrapeBlock ? 3 : 1, sparkColor, eff.scrapeBlock ? 0.95 : 0.68);
+                state.scrapeFxTimer = 0.085;
+              }
               if (state.scrapeClock <= 0) {
                 triggerCrash('Looped out', 'The 1.5 second scrape clock ran out!');
                 return;
               }
             } else {
               state.scraping = false;
+              state.scrapeFxTimer = 0;
               state.scrapeClock = Math.min(1.5, state.scrapeClock + dt * 1.45);
             }
 
@@ -3676,6 +3776,8 @@
     }
 
     function updateParticles(dt) {
+      // A hard ceiling prevents particle accumulation from overwhelming slower devices.
+      if (state.particles.length > 650) state.particles.splice(0, state.particles.length - 650);
       for (let i = state.particles.length - 1; i >= 0; i--) {
         const p = state.particles[i];
         p.life -= dt;
@@ -4619,6 +4721,9 @@
       const fat = !!bike.fatTire;
       const isK6 = bike.frameStyle === 'hikeep_k6l';
       const isScooter = bike.frameStyle === 'wolf_warrior';
+      const isABFatboy = bike.frameStyle === 'undertaker_american_badahh_fatboy';
+      const isDeadmanChopper = bike.frameStyle === 'undertaker_chopper';
+      const isUndertakerCruiser = isABFatboy || isDeadmanChopper;
       const isGas = bike.type === 'gas';
       const rad = rawRad !== null ? rawRad : (-angleDeg * Math.PI / 180);
       const tod = isGarage ? 0.45 : getCurrentTOD();
@@ -4704,7 +4809,7 @@
       const seatMidX = wb * 0.31;
       const seatMidY = -seatH + 5 + rearComp * 0.32;
       const barX = headX - 6;
-      const barY = headY - 19;
+      const barY = headY - (isABFatboy ? 38 : 19);
 
       // Wheel renderer
       const drawWheel = (wx, wy, radW, isRear) => {
@@ -5051,6 +5156,77 @@
           ctx.fillStyle = '#facc15';
           ctx.beginPath(); ctx.roundRect(-wb * 0.28, -seatH * 0.33, 6, 8, 1.5); ctx.fill();
         }
+      } else if (isDeadmanChopper) {
+        // Deadman-era custom chopper: stretched black hardtail silhouette, long raked fork,
+        // narrow coffin-style tank, dark V-twin, straight drag bars and subtle red flames.
+        const cChrome='#aeb4bc', cDark='#111216';
+        const cTube=(x1,y1,x2,y2,w,col='#17181c')=>{ctx.lineCap='round';ctx.strokeStyle='rgba(255,255,255,.13)';ctx.lineWidth=w+1.5;ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();ctx.strokeStyle=col;ctx.lineWidth=w;ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();};
+        // Extended fork legs and a long, low rigid frame.
+        cTube(headX+2,headY+7,frontAx-5,frontAy-3,5.2,'#202126');
+        cTube(headX+8,headY+8,frontAx+1,frontAy+2,3.2,cChrome);
+        cTube(5,-5,wb*.37,-seatH*.40,5.5); cTube(wb*.37,-seatH*.40,wb*.70,-seatH*.49,5.5);
+        cTube(7,-2,wb*.38,-seatH*.18,4); cTube(wb*.38,-seatH*.18,wb*.70,-seatH*.46,4);
+        cTube(wb*.70,-seatH*.48,wb*.91,-seatH*.20,3.5);
+        // Rear hardtail stays and chain/belt line.
+        cTube(wb*.08,-3,wb*.36,-seatH*.40,3.4,'#34363b');
+        ctx.strokeStyle='#555b63';ctx.lineWidth=1.4;ctx.setLineDash([3,2]);ctx.beginPath();ctx.moveTo(wb*.18,-seatH*.25);ctx.lineTo(5,-4);ctx.stroke();ctx.setLineDash([]);
+        // Compact black V-twin with cooling fins and polished covers.
+        ctx.fillStyle='#151619';ctx.strokeStyle=cChrome;ctx.lineWidth=1.2;ctx.beginPath();ctx.roundRect(wb*.39,-seatH*.55,25,29,4);ctx.fill();ctx.stroke();
+        for(let cy=0;cy<2;cy++){ctx.save();ctx.translate(wb*.46+cy*9,-seatH*.55+cy*8);ctx.rotate(cy?-.42:.42);ctx.fillStyle='#292c31';ctx.strokeStyle='#aeb4bc';ctx.lineWidth=.9;ctx.beginPath();ctx.roundRect(-4.7,-16,9.4,22,2.5);ctx.fill();ctx.stroke();for(let k=0;k<6;k++){ctx.strokeStyle='#858b93';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(-4.5,-13+k*2.8);ctx.lineTo(4.5,-13+k*2.8);ctx.stroke();}ctx.restore();}
+        ctx.fillStyle='#272b31';ctx.strokeStyle=cChrome;ctx.lineWidth=1.2;ctx.beginPath();ctx.ellipse(wb*.43,-seatH*.23,12,9,0,0,Math.PI*2);ctx.fill();ctx.stroke();
+        ctx.fillStyle='#08090b';ctx.beginPath();ctx.arc(wb*.43,-seatH*.23,4.2,0,Math.PI*2);ctx.fill();
+        // Narrow coffin-like tank with hand-painted red/gray flame striping.
+        ctx.fillStyle='#07080a';ctx.strokeStyle='#6b2026';ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(wb*.42,-seatH*.90);ctx.quadraticCurveTo(wb*.55,-seatH*1.02,wb*.70,-seatH*.86);ctx.lineTo(wb*.69,-seatH*.68);ctx.quadraticCurveTo(wb*.54,-seatH*.63,wb*.43,-seatH*.72);ctx.closePath();ctx.fill();ctx.stroke();
+        ctx.strokeStyle='#b33a42';ctx.lineWidth=1.4;ctx.beginPath();ctx.moveTo(wb*.47,-seatH*.84);ctx.lineTo(wb*.55,-seatH*.92);ctx.lineTo(wb*.53,-seatH*.81);ctx.lineTo(wb*.63,-seatH*.89);ctx.lineTo(wb*.59,-seatH*.77);ctx.lineTo(wb*.70,-seatH*.82);ctx.stroke();
+        ctx.strokeStyle='#d1d5db';ctx.lineWidth=.7;ctx.beginPath();ctx.moveTo(wb*.48,-seatH*.79);ctx.lineTo(wb*.56,-seatH*.86);ctx.lineTo(wb*.54,-seatH*.76);ctx.lineTo(wb*.64,-seatH*.83);ctx.stroke();
+        // Small coffin-shaped intake cover on the near side.
+        ctx.fillStyle='#090a0d';ctx.strokeStyle='#8b929a';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(wb*.39,-seatH*.37);ctx.lineTo(wb*.44,-seatH*.42);ctx.lineTo(wb*.49,-seatH*.37);ctx.lineTo(wb*.49,-seatH*.26);ctx.lineTo(wb*.44,-seatH*.22);ctx.lineTo(wb*.39,-seatH*.26);ctx.closePath();ctx.fill();ctx.stroke();
+        ctx.strokeStyle='#9ca3af';ctx.lineWidth=.6;ctx.beginPath();ctx.moveTo(wb*.42,-seatH*.35);ctx.lineTo(wb*.46,-seatH*.29);ctx.moveTo(wb*.46,-seatH*.35);ctx.lineTo(wb*.42,-seatH*.29);ctx.stroke();
+        // Slim leather solo seat, rear fender, and low dual exhausts.
+        ctx.fillStyle='#08090b';ctx.strokeStyle='#555b63';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(wb*.08,-seatH+1);ctx.quadraticCurveTo(wb*.20,-seatH-6,wb*.43,-seatH-3);ctx.lineTo(wb*.52,-seatH+3);ctx.quadraticCurveTo(wb*.29,-seatH+5,wb*.08,-seatH+5);ctx.closePath();ctx.fill();ctx.stroke();
+        ctx.strokeStyle='#4b2025';ctx.lineWidth=1;ctx.beginPath();ctx.arc(rearAx,rearAy,rW+4,Math.PI*1.05,Math.PI*1.95);ctx.stroke();
+        for(let q=0;q<2;q++){const yy=-seatH*.31+q*6;ctx.strokeStyle='#090a0c';ctx.lineWidth=5.2;ctx.beginPath();ctx.moveTo(wb*.50,yy);ctx.quadraticCurveTo(wb*.72,yy+8,wb*.91,yy+7+q*2);ctx.stroke();ctx.strokeStyle=cChrome;ctx.lineWidth=1.6;ctx.beginPath();ctx.moveTo(wb*.56,yy-1);ctx.quadraticCurveTo(wb*.73,yy+6,wb*.90,yy+6+q*2);ctx.stroke();}
+        // Chrome foot controls, belt bolts and small rear lamp.
+        ctx.fillStyle='#24272d';ctx.strokeStyle=cChrome;ctx.lineWidth=.9;ctx.beginPath();ctx.roundRect(wb*.42,-seatH*.17,17,4,1.8);ctx.fill();ctx.stroke();
+        ctx.fillStyle='#b91c1c';ctx.beginPath();ctx.roundRect(-3,-seatH+2,8,3,1);ctx.fill();
+      } else if (isABFatboy) {
+        // Dedicated American Badahh Fat Boy cruiser model: low steel frame, teardrop tank,
+        // exposed V-twin, twin shotgun pipes, broad fenders and classic Fat Boy silhouette.
+        const steel = '#25272b', chrome = '#cbd0d6', darkChrome = '#68717c';
+        const tube = (x1,y1,x2,y2,w,col=steel) => { ctx.lineCap='round'; ctx.strokeStyle='rgba(255,255,255,.16)'; ctx.lineWidth=w+1.8; ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke(); ctx.strokeStyle=col; ctx.lineWidth=w; ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke(); };
+        // Heavy double-cradle frame and low swingarm
+        tube(10,-8,wb*.36,-seatH*.44,7,'#17191d'); tube(wb*.36,-seatH*.44,wb*.70,-seatH*.56,7,'#17191d');
+        tube(8,-4,wb*.38,-seatH*.18,5,'#34383e'); tube(wb*.38,-seatH*.18,wb*.70,-seatH*.50,5,'#34383e');
+        tube(wb*.68,-seatH*.53,wb*.90,-seatH*.22,5,'#181a1e');
+        // Rear belt/drive housing and polished cover
+        ctx.fillStyle='#111317'; ctx.strokeStyle='#737b84'; ctx.lineWidth=1.3; ctx.beginPath(); ctx.roundRect(wb*.18,-seatH*.36,wb*.30,13,6); ctx.fill(); ctx.stroke();
+        ctx.fillStyle='#343941'; ctx.beginPath(); ctx.ellipse(wb*.34,-seatH*.29,13,9,0,0,Math.PI*2); ctx.fill(); ctx.stroke();
+        ctx.strokeStyle=chrome; ctx.lineWidth=1.1; ctx.beginPath(); ctx.ellipse(wb*.34,-seatH*.29,8,5.5,0,0,Math.PI*2); ctx.stroke();
+        // V-twin engine with cylinders, cooling fins, cases and pushrod detail
+        ctx.fillStyle='#15181d'; ctx.strokeStyle='#8b929a'; ctx.lineWidth=1.4; ctx.beginPath(); ctx.roundRect(wb*.39,-seatH*.54,25,31,5); ctx.fill(); ctx.stroke();
+        for(let c=0;c<2;c++){ const ex=wb*.47+c*9, ey=-seatH*.54+c*9; ctx.save(); ctx.translate(ex,ey); ctx.rotate(c?-.43:.43); ctx.fillStyle='#777f88'; ctx.strokeStyle='#d6d9dc'; ctx.lineWidth=1; ctx.beginPath(); ctx.roundRect(-5,-17,10,23,3); ctx.fill(); ctx.stroke(); for(let k=0;k<6;k++){ ctx.strokeStyle='#30353b'; ctx.lineWidth=1.6; ctx.beginPath(); ctx.moveTo(-5,-14+k*3.1); ctx.lineTo(5,-14+k*3.1); ctx.stroke(); } ctx.fillStyle='#c2c7cc'; ctx.beginPath(); ctx.arc(0,-13,2.2,0,Math.PI*2); ctx.fill(); ctx.restore(); }
+        ctx.fillStyle='#252a31'; ctx.strokeStyle=chrome; ctx.lineWidth=1.3; ctx.beginPath(); ctx.ellipse(wb*.43,-seatH*.24,14,10,0,0,Math.PI*2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle='#090b0e'; ctx.beginPath(); ctx.arc(wb*.43,-seatH*.24,5,0,Math.PI*2); ctx.fill();
+        for(let i=0;i<8;i++){ const a=i*Math.PI/4; ctx.fillStyle=chrome; ctx.beginPath(); ctx.arc(wb*.43+Math.cos(a)*10,-seatH*.24+Math.sin(a)*7,1.1,0,Math.PI*2); ctx.fill(); }
+        // Distinctive black teardrop fuel tank with chrome pinstripe and BADAHH badge
+        ctx.fillStyle='#050607'; ctx.strokeStyle='#737b83'; ctx.lineWidth=1.4; ctx.beginPath(); ctx.moveTo(wb*.43,-seatH*.91); ctx.quadraticCurveTo(wb*.54,-seatH*1.10,wb*.72,-seatH*.88); ctx.quadraticCurveTo(wb*.79,-seatH*.77,wb*.70,-seatH*.66); ctx.lineTo(wb*.48,-seatH*.66); ctx.quadraticCurveTo(wb*.39,-seatH*.74,wb*.43,-seatH*.91); ctx.fill(); ctx.stroke();
+        ctx.strokeStyle='#bfc4ca'; ctx.lineWidth=1.1; ctx.beginPath(); ctx.moveTo(wb*.46,-seatH*.88); ctx.quadraticCurveTo(wb*.58,-seatH*1.02,wb*.72,-seatH*.85); ctx.stroke();
+        ctx.fillStyle='#d1d5db'; ctx.font='bold 5.6px Arial'; ctx.textAlign='center'; ctx.fillText('BADAHH',wb*.60,-seatH*.78); ctx.textAlign='start';
+        // Low two-piece leather saddle with stitching and rear pillion pad
+        ctx.fillStyle='#08090b'; ctx.strokeStyle='#555b63'; ctx.lineWidth=1.2; ctx.beginPath(); ctx.moveTo(wb*.08,-seatH+1); ctx.quadraticCurveTo(wb*.18,-seatH-7,wb*.42,-seatH-5); ctx.lineTo(wb*.57,-seatH+1); ctx.quadraticCurveTo(wb*.39,-seatH+5,wb*.12,-seatH+5); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.strokeStyle='#777'; ctx.lineWidth=.7; ctx.setLineDash([2,2]); ctx.beginPath(); ctx.moveTo(wb*.14,-seatH+1); ctx.quadraticCurveTo(wb*.31,-seatH-2,wb*.51,-seatH+1); ctx.stroke(); ctx.setLineDash([]);
+        // Full-width front and rear steel fenders
+        for(const [wx,wy,rr,a0,a1] of [[rearAx,rearAy,rW+5,Math.PI*1.02,Math.PI*1.98],[frontAx,frontAy,fW+5,Math.PI*1.05,Math.PI*1.95]]){ ctx.lineCap='round'; ctx.strokeStyle='#050607'; ctx.lineWidth=9; ctx.beginPath(); ctx.arc(wx,wy,rr,a0,a1); ctx.stroke(); ctx.strokeStyle='#555b63'; ctx.lineWidth=1.1; ctx.beginPath(); ctx.arc(wx,wy,rr+3,a0+.08,a1-.08); ctx.stroke(); ctx.strokeStyle='rgba(255,255,255,.18)'; ctx.lineWidth=1; ctx.beginPath(); ctx.arc(wx,wy,rr-2,a0+.08,a1-.08); ctx.stroke(); }
+        // Twin low shotgun exhausts on the visible side with chrome heat shields
+        for(let j=0;j<2;j++){ const yy=-seatH*.34+j*7; ctx.strokeStyle='#08090b'; ctx.lineWidth=6.8; ctx.lineCap='round'; ctx.beginPath(); ctx.moveTo(wb*.53,yy); ctx.quadraticCurveTo(wb*.72,yy+9,wb*.91,yy+8+j*3); ctx.stroke(); ctx.strokeStyle=chrome; ctx.lineWidth=3.1; ctx.beginPath(); ctx.moveTo(wb*.54,yy-1); ctx.quadraticCurveTo(wb*.73,yy+7,wb*.91,yy+7+j*3); ctx.stroke(); ctx.strokeStyle='#343a42'; ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(wb*.73,yy+3); ctx.lineTo(wb*.84,yy+7+j*3); ctx.stroke(); ctx.fillStyle='#0a0b0d'; ctx.beginPath(); ctx.ellipse(wb*.92,yy+8+j*3,4,2.5,0,0,Math.PI*2); ctx.fill(); }
+        // Chrome footboards, controls, pegs and frame bolts
+        ctx.fillStyle='#20252b'; ctx.strokeStyle=chrome; ctx.lineWidth=1; ctx.beginPath(); ctx.roundRect(wb*.43,-seatH*.18,19,4.5,2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle='#777f88'; ctx.beginPath(); ctx.roundRect(wb*.30,-seatH*.20,12,3.5,1.5); ctx.fill();
+        for(const [x,y] of [[wb*.38,-seatH*.44],[wb*.70,-seatH*.56],[wb*.55,-seatH*.60],[wb*.18,-seatH*.36]]){ ctx.fillStyle='#d1d5db'; ctx.beginPath(); ctx.arc(x,y,1.7,0,Math.PI*2); ctx.fill(); ctx.fillStyle='#4b5563'; ctx.beginPath(); ctx.arc(x,y,.7,0,Math.PI*2); ctx.fill(); }
+        // Subtle black paint highlights and pinstriped side cover
+        ctx.strokeStyle='#9ca3af'; ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(wb*.17,-seatH*.50); ctx.quadraticCurveTo(wb*.28,-seatH*.59,wb*.39,-seatH*.48); ctx.stroke();
+        ctx.fillStyle='#0b0c0e'; ctx.strokeStyle='#777f88'; ctx.lineWidth=1; ctx.beginPath(); ctx.roundRect(wb*.19,-seatH*.61,19,8,2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle='#d1d5db'; ctx.font='bold 5px Arial'; ctx.fillText('HD',wb*.24,-seatH*.56);
       } else {
         const frameGrad = makeFinishGrad(wb * 0.25, -seatH - 12, wb * 0.76, -seatH * 0.25, frameCol, 'metallic', warmRim);
         ctx.strokeStyle = frameGrad;
@@ -5248,6 +5424,55 @@
         ctx.fillStyle = '#e2e8f0';
         ctx.beginPath(); ctx.arc(headX + 8, headY - 2, 4.5, 0, Math.PI * 2); ctx.fill();
         ctx.beginPath(); ctx.arc(headX + 8, headY + 7, 4.5, 0, Math.PI * 2); ctx.fill();
+      } else if (isDeadmanChopper) {
+        // Low, straight drag bars and narrow fork-mounted headlight for the Deadman chopper.
+        const hlx=headX+12,hly=headY-1;
+        ctx.strokeStyle='#17191e';ctx.lineWidth=4.2;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(headX,headY);ctx.lineTo(barX-4,barY+1);ctx.stroke();
+        ctx.strokeStyle='#aeb4bc';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(headX+1,headY-1);ctx.lineTo(barX-4,barY);ctx.stroke();
+        ctx.strokeStyle='#111216';ctx.lineWidth=4.8;ctx.beginPath();ctx.moveTo(barX-18,barY-1);ctx.lineTo(barX+18,barY-1);ctx.stroke();
+        ctx.strokeStyle='#aeb4bc';ctx.lineWidth=.9;ctx.beginPath();ctx.moveTo(barX-16,barY-2);ctx.lineTo(barX+16,barY-2);ctx.stroke();
+        for(const side of [-1,1]){ctx.fillStyle='#08090b';ctx.strokeStyle='#777';ctx.lineWidth=.8;ctx.beginPath();ctx.roundRect(barX+side*18-4,barY-3,8,5,2);ctx.fill();ctx.stroke();}
+        ctx.fillStyle='#090a0d';ctx.strokeStyle='#cbd5e1';ctx.lineWidth=2.2;ctx.beginPath();ctx.arc(hlx,hly,8,0,Math.PI*2);ctx.fill();ctx.stroke();
+        ctx.fillStyle='#fef3c7';ctx.beginPath();ctx.arc(hlx,hly,5.4,0,Math.PI*2);ctx.fill();
+        ctx.fillStyle='#7f1d1d';ctx.beginPath();ctx.roundRect(headX+1,headY+8,7,3,1);ctx.fill();
+      } else if (isABFatboy) {
+        // Moderate-rise chrome ape-hanger handlebars: shorter risers, swept grips, cross-brace and detailed controls.
+        const hlx=headX+11, hly=headY-2;
+        const riserY=barY+5;
+        ctx.strokeStyle='#111318'; ctx.lineWidth=6.2; ctx.lineCap='round';
+        ctx.beginPath(); ctx.moveTo(headX,headY); ctx.lineTo(headX+5,headY-13); ctx.lineTo(barX+2,riserY); ctx.stroke();
+        ctx.strokeStyle='#b8c0ca'; ctx.lineWidth=2.4; ctx.beginPath(); ctx.moveTo(headX+5,headY-13); ctx.lineTo(barX+2,riserY); ctx.stroke();
+        ctx.fillStyle='#343a43'; ctx.strokeStyle='#d1d5db'; ctx.lineWidth=1.1;
+        ctx.beginPath(); ctx.roundRect(barX-5,riserY-2,14,5,2); ctx.fill(); ctx.stroke();
+        // Ape-hanger rise and outward swept handlebar ends.
+        ctx.strokeStyle='#101216'; ctx.lineWidth=5.8; ctx.beginPath();
+        ctx.moveTo(barX+2,riserY); ctx.lineTo(barX+2,barY+5);
+        ctx.bezierCurveTo(barX+2,barY-2,barX-2,barY-7,barX-13,barY-8);
+        ctx.lineTo(barX-26,barY-6); ctx.moveTo(barX+2,barY+5);
+        ctx.bezierCurveTo(barX+2,barY-2,barX+7,barY-7,barX+18,barY-8);
+        ctx.lineTo(barX+31,barY-6); ctx.stroke();
+        ctx.strokeStyle='#aeb7c2'; ctx.lineWidth=1.25; ctx.beginPath();
+        ctx.moveTo(barX+1,barY+3); ctx.bezierCurveTo(barX+1,barY-3,barX-3,barY-5,barX-13,barY-6); ctx.lineTo(barX-25,barY-4);
+        ctx.moveTo(barX+3,barY+3); ctx.bezierCurveTo(barX+3,barY-3,barX+8,barY-5,barX+18,barY-6); ctx.lineTo(barX+30,barY-4); ctx.stroke();
+        // Knurled black grips, chrome end caps, brake lever and cable runs.
+        for(const side of [-1,1]){
+          const gx=barX+(side<0?-27:32), gy=barY-5;
+          ctx.save(); ctx.translate(gx,gy); ctx.rotate(side*-.08);
+          ctx.fillStyle='#08090b'; ctx.strokeStyle='#9ca3af'; ctx.lineWidth=1;
+          ctx.beginPath(); ctx.roundRect(-7,-3.2,14,6.4,2.5); ctx.fill(); ctx.stroke();
+          ctx.strokeStyle='#626b76'; ctx.lineWidth=.65;
+          for(let k=-4;k<=4;k+=2){ctx.beginPath();ctx.moveTo(k,-2.5);ctx.lineTo(k+1,2.5);ctx.stroke();}
+          ctx.fillStyle='#cbd5e1'; ctx.beginPath(); ctx.arc(side<0?-7:7,0,1.7,0,Math.PI*2); ctx.fill();
+          ctx.restore();
+        }
+        ctx.strokeStyle='#d1d5db'; ctx.lineWidth=1.4; ctx.beginPath(); ctx.moveTo(barX-18,barY-8); ctx.quadraticCurveTo(barX-7,barY+1,barX-1,barY-3); ctx.stroke();
+        ctx.strokeStyle='#090b10'; ctx.lineWidth=1.3; ctx.beginPath(); ctx.moveTo(barX+4,barY-2); ctx.quadraticCurveTo(barX+18,barY+5,barX+28,barY-8); ctx.stroke();
+        // Large round chrome-rimmed Fat Boy headlamp
+        ctx.fillStyle='#090b0e'; ctx.strokeStyle='#cbd5e1'; ctx.lineWidth=2.8; ctx.beginPath(); ctx.arc(hlx,hly,9.5,0,Math.PI*2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle='#fef3c7'; ctx.beginPath(); ctx.arc(hlx,hly,6.6,0,Math.PI*2); ctx.fill();
+        ctx.strokeStyle='#fff7d6'; ctx.lineWidth=1; ctx.beginPath(); ctx.arc(hlx-1,hly-1,3.2,0,Math.PI*2); ctx.stroke();
+        ctx.fillStyle='#ef4444'; ctx.beginPath(); ctx.roundRect(headX+1,headY+8,7,3,1); ctx.fill();
+        if(tod>0.45&&!isGarage){ const beam=ctx.createLinearGradient(hlx+9,hly,hlx+170,hly+12); beam.addColorStop(0,'rgba(254,249,195,.27)'); beam.addColorStop(1,'rgba(254,249,195,0)'); ctx.fillStyle=beam; ctx.beginPath(); ctx.moveTo(hlx+8,hly-7); ctx.lineTo(hlx+170,hly-35); ctx.lineTo(hlx+170,hly+38); ctx.lineTo(hlx+8,hly+7); ctx.closePath(); ctx.fill(); }
       } else if (isK6) {
         // Round halo-ring headlight mounted ahead of the bars
         const hlx = headX + 8, hly = headY - 7;
@@ -5321,7 +5546,7 @@
       if (!bikeOnly && !isGarage) {
         drawRiderCharacter({
           wb, seatH, seatMidX, seatMidY, headX, headY, barX, barY,
-          rider, pose: pose || {}, isScooter, characterId, warmRim, toWorld
+          rider, pose: pose || {}, isScooter, characterId, warmRim, toWorld, isABFatboy
         });
       }
 
@@ -5330,7 +5555,7 @@
 
     function lerp(a, b, t) { return a + (b - a) * t; }
 
-    function drawRiderCharacter({ wb, seatH, seatMidX, seatMidY, headX, headY, barX, barY, rider, pose, isScooter, characterId = 'stunter', warmRim = false, toWorld = null }) {
+    function drawRiderCharacter({ wb, seatH, seatMidX, seatMidY, headX, headY, barX, barY, rider, pose, isScooter, characterId = 'stunter', warmRim = false, toWorld = null, isABFatboy = false }) {
       const chId = characterId || 'stunter';
       const wSeat = pose.seatStand || 0;
       const wKnee = pose.kneeKnock || 0;
@@ -5447,6 +5672,16 @@
         const ry = state.doubleHandDrag ? 24 : shoY - 10;
         h1X = lerp(h1X, rx, wNo); h1Y = lerp(h1Y, ry, wNo);
         h2X = lerp(h2X, rx - 8, wNo); h2Y = lerp(h2Y, ry + 4, wNo);
+      }
+
+      // The Fat Boy's tall bars previously pulled the biker's shoulders too far
+      // upward, making his torso look unnaturally stretched. Keep a compact,
+      // seated cruiser posture while leaving trick poses untouched.
+      const trickPoseAmount = wSeat + wKnee + wSide + wCross + wFOB + wSurf + wBack + wSup + wOne + wBrk + wNo;
+      if (isABFatboy && trickPoseAmount < 0.05) {
+        hipY = seatMidY - 17;
+        shoY = barY + 8;
+        shoX = seatMidX + 9;
       }
 
       const kneeBend = wBack > 0.4 ? 1 : -1;
@@ -5616,6 +5851,56 @@
         }
       }
       ctx.restore();
+
+      if (chId === 'undertaker') {
+        // Long black coat panels and subtle silver fasteners.
+        ctx.fillStyle = '#080808'; ctx.strokeStyle = '#303030'; ctx.lineWidth = 1.1;
+        ctx.beginPath(); ctx.moveTo(shoX - 7, shoY - 1); ctx.lineTo(hipX - 5, hipY + 7); ctx.lineTo(hipX - 12, hipY + 24); ctx.lineTo(hipX + 1, hipY + 19); ctx.lineTo(hipX + 9, hipY + 6); ctx.lineTo(shoX + 7, shoY - 1); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#9ca3af'; for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(shoX - 1 + i * 1.4, shoY + 8 + i * 5, 1, 0, Math.PI * 2); ctx.fill(); }
+        // Layered leather-coat lapels, shoulder seams, belt, silver buckle and coat buttons.
+        ctx.strokeStyle='#52525b'; ctx.lineWidth=1.25; ctx.beginPath();
+        ctx.moveTo(shoX-7,shoY+1); ctx.lineTo(shoX-2,shoY+11); ctx.lineTo(hipX-5,hipY+7);
+        ctx.moveTo(shoX+7,shoY+1); ctx.lineTo(shoX+3,shoY+11); ctx.lineTo(hipX+5,hipY+7); ctx.stroke();
+        ctx.strokeStyle='#777'; ctx.lineWidth=1.1; ctx.beginPath(); ctx.moveTo(hipX-10,hipY+13); ctx.lineTo(hipX+10,hipY+13); ctx.stroke();
+        ctx.fillStyle='#b8b8b8'; ctx.fillRect(hipX-1.5,hipY+10.5,5,5);
+        ctx.fillStyle='#171717'; ctx.fillRect(hipX-.2,hipY+11.5,2.4,3);
+        for(let i=0;i<4;i++){ctx.fillStyle='#a3a3a3';ctx.beginPath();ctx.arc(hipX+4,hipY+2+i*4,0.8,0,Math.PI*2);ctx.fill();}
+      }
+      if (chId === 'undertaker_american_badahh') {
+        // Sleeveless black leather vest with open center, seams and silver studs.
+        ctx.fillStyle = '#111111'; ctx.strokeStyle = '#3f3f46'; ctx.lineWidth = 1.1;
+        ctx.beginPath(); ctx.moveTo(shoX - 8, shoY - 2); ctx.lineTo(hipX - 8, hipY + 5); ctx.lineTo(hipX - 6, hipY + 20); ctx.lineTo(hipX + 7, hipY + 20); ctx.lineTo(hipX + 9, hipY + 5); ctx.lineTo(shoX + 8, shoY - 2); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.strokeStyle = '#737373'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(shoX, shoY + 1); ctx.lineTo(hipX + 1, hipY + 16); ctx.stroke();
+        ctx.fillStyle = '#c0c0c0'; for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.arc(shoX - 5 + (i % 2) * 10, shoY + 5 + Math.floor(i / 2) * 6, 0.9, 0, Math.PI * 2); ctx.fill(); }
+        ctx.fillStyle='#b91c1c'; ctx.beginPath(); ctx.roundRect(shoX-3,shoY+7,7,5,1); ctx.fill(); ctx.fillStyle='#e5e7eb'; ctx.font='bold 3.4px Arial'; ctx.textAlign='center'; ctx.fillText('AB',shoX+0.5,shoY+10.8); ctx.textAlign='start';
+        // Embroidered vest piping, shoulder studs, band-logo patch, chain and wrist details.
+        ctx.strokeStyle='#737373'; ctx.lineWidth=.8; ctx.beginPath();
+        ctx.moveTo(shoX-7,shoY+1); ctx.lineTo(hipX-5,hipY+17);
+        ctx.moveTo(shoX+7,shoY+1); ctx.lineTo(hipX+5,hipY+17); ctx.stroke();
+        ctx.fillStyle='#d4d4d8'; for(let i=0;i<5;i++){ctx.beginPath();ctx.arc(shoX-7+i*3.4,shoY+1,0.75,0,Math.PI*2);ctx.fill();}
+        ctx.strokeStyle='#d4d4d8'; ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(shoX-2,shoY+2); ctx.quadraticCurveTo(shoX+1,shoY+8,shoX+4,shoY+3); ctx.stroke();
+        ctx.fillStyle='#090909'; ctx.strokeStyle='#a3a3a3'; ctx.lineWidth=.65; ctx.beginPath(); ctx.roundRect(hipX-4,hipY+13,9,5,1); ctx.fill(); ctx.stroke();
+        ctx.fillStyle='#e5e7eb'; ctx.font='bold 3px Arial'; ctx.textAlign='center'; ctx.fillText('DEADMAN',hipX+.5,hipY+16.4); ctx.textAlign='start';
+      }
+
+      if (chId === 'undertaker') {
+        // Duster coat texture, dark shirt, glove cuffs and silver snap details.
+        ctx.strokeStyle='#1f1f23';ctx.lineWidth=.8;ctx.beginPath();
+        ctx.moveTo(shoX-5,shoY+4);ctx.lineTo(hipX-8,hipY+21);
+        ctx.moveTo(shoX+5,shoY+4);ctx.lineTo(hipX+8,hipY+21);
+        ctx.moveTo(hipX-8,hipY+22);ctx.lineTo(hipX-11,hipY+27);
+        ctx.moveTo(hipX+8,hipY+22);ctx.lineTo(hipX+11,hipY+27);ctx.stroke();
+        ctx.fillStyle='#09090b';ctx.beginPath();ctx.moveTo(shoX-3,shoY+1);ctx.lineTo(shoX,shoY+13);ctx.lineTo(shoX+3,shoY+1);ctx.closePath();ctx.fill();
+        ctx.fillStyle='#9ca3af';for(let i=0;i<5;i++){ctx.beginPath();ctx.arc(hipX-5+(i%2)*10,hipY+4+Math.floor(i/2)*5,.65,0,Math.PI*2);ctx.fill();}
+      }
+      if (chId === 'undertaker_american_badahh') {
+        // Tattooed biker arms, denim seams, leather vest grain and silver wrist hardware.
+        ctx.strokeStyle='#5b463b';ctx.lineWidth=.85;ctx.beginPath();
+        ctx.moveTo(shoX-9,shoY+5);ctx.lineTo(shoX-13,shoY+12);ctx.moveTo(shoX-7,shoY+7);ctx.lineTo(shoX-11,shoY+15);
+        ctx.moveTo(shoX+9,shoY+5);ctx.lineTo(shoX+13,shoY+12);ctx.moveTo(shoX+7,shoY+7);ctx.lineTo(shoX+11,shoY+15);ctx.stroke();
+        ctx.strokeStyle='#737373';ctx.lineWidth=.75;ctx.beginPath();ctx.moveTo(hipX-6,hipY+20);ctx.lineTo(hipX-7,hipY+27);ctx.moveTo(hipX+6,hipY+20);ctx.lineTo(hipX+7,hipY+27);ctx.stroke();
+        ctx.fillStyle='#cbd5e1';ctx.fillRect(shoX-13,shoY+13,4,1.3);ctx.fillRect(shoX+9,shoY+13,4,1.3);
+      }
 
       // 4) Neck & Character Head / MX Helmet
       ctx.strokeStyle = chId === 'stunter' ? '#0f172a' : rider.skin;
@@ -5814,6 +6099,7 @@
         : 'ml-0.5 px-1.5 py-0.5 rounded-md text-[10px] font-extrabold border border-white/15 bg-white/5 text-slate-400';
     }
 
+    let lastTrickChipMarkup = null;
     function updateInGameHUD() {
       if (state.screen !== 'playing') return;
       const runPts = Math.round(state.runScore);
@@ -5855,13 +6141,10 @@
       }
 
       const chipWrap = document.getElementById('hudTrickChips');
-      if (state.currentTricks.length === 0) {
-        chipWrap.innerHTML = '';
-      } else {
-        chipWrap.innerHTML = state.currentTricks.map(t =>
-          `<div class="glass rounded-full px-2.5 py-0.5 text-[10px] font-extrabold text-white border-sky-400/35">${t.label} <span class="text-emerald-300 font-mono-num">×${t.m.toFixed(1)}</span></div>`
-        ).join('');
-      }
+      const trickMarkup = state.currentTricks.length === 0 ? '' : state.currentTricks.map(t =>
+        `<div class="glass rounded-full px-2.5 py-0.5 text-[10px] font-extrabold text-white border-sky-400/35">${t.label} <span class="text-emerald-300 font-mono-num">×${t.m.toFixed(1)}</span></div>`
+      ).join('');
+      if (trickMarkup !== lastTrickChipMarkup) { chipWrap.innerHTML = trickMarkup; lastTrickChipMarkup = trickMarkup; }
 
       const chEl = document.getElementById('hudChallengeChip');
       if (save.daily.accepted && !save.daily.completed) {
@@ -5974,18 +6257,40 @@
     }
 
     // ==================== 16. MAIN LOOP ====================
+    let frameErrorLogged = false;
     function frameLoop(now) {
-      const elapsed = Math.min(0.05, (now - lastTime) / 1000);
-      lastTime = now;
-      accTime += elapsed;
-      while (accTime >= FIXED_DT) {
-        stepSimulation(FIXED_DT);
-        accTime -= FIXED_DT;
+      // Browsers can throttle background tabs heavily; reset the clock on return.
+      if (document.hidden) {
+        lastTime = now;
+        accTime = 0;
+        requestAnimationFrame(frameLoop);
+        return;
       }
-      renderFrame();
-      updateInGameHUD();
-      requestAnimationFrame(frameLoop);
+      try {
+        const elapsed = Math.min(0.05, Math.max(0, (now - lastTime) / 1000));
+        lastTime = now;
+        accTime = Math.min(accTime + elapsed, FIXED_DT * 3);
+        let steps = 0;
+        while (accTime >= FIXED_DT && steps < 3) {
+          stepSimulation(FIXED_DT);
+          accTime -= FIXED_DT;
+          steps++;
+        }
+        renderFrame();
+        updateInGameHUD();
+      } catch (err) {
+        // Keep one bad frame from permanently stopping requestAnimationFrame.
+        if (!frameErrorLogged) {
+          console.error('Balance Point recovered from a frame error:', err);
+          frameErrorLogged = true;
+        }
+        lastTime = now;
+        accTime = 0;
+      } finally {
+        requestAnimationFrame(frameLoop);
+      }
     }
+    document.addEventListener('visibilitychange', () => { lastTime = performance.now(); accTime = 0; });
     requestAnimationFrame(frameLoop);
 
     // ==================== 17. MENUS, GARAGE, SETTINGS & HUD EDITOR ====================
@@ -6504,6 +6809,14 @@
           btn.onclick = () => {
             const c = getCharacter(btn.dataset.char);
             save.rider = { ...c.rider, character: c.id };
+            // The American Badahh Undertaker is paired with his signature Fat Boy.
+            // Unlock and equip the matching motorcycle when this rider is selected.
+            if (c.id === 'undertaker_american_badahh') {
+              const signatureBike = 'undertaker_american_badahh_fatboy';
+              if (!save.ownedBikes.includes(signatureBike)) save.ownedBikes.push(signatureBike);
+              save.selectedBike = signatureBike;
+              previewBikeId = signatureBike;
+            }
             // Only modify paint on your owned/riding bike so previewing an unowned bike keeps its factory colors
             const paintTargetId = save.selectedBike;
             const curPaint = getPaint(paintTargetId);
