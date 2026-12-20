@@ -1715,6 +1715,13 @@
     "url": "/stores/games-html/wheelie-bike.html",
     "thumbnail": "https://external-content.duckduckgo.com/iu/?u=https%3A%2F%2Ffunclap.com%2Fuploads%2F2025%2F7%2Fwheelie-bike-unblocked-funclap-1.jpg&f=1&nofb=1&ipt=064a49608383abb82a7c3f1c7fd584b1a77e801e0df62d51af364675ba7015fc&ipo=images",
     "category": "Skill"
+  },
+  {
+    "id": "balance-point",
+    "title": "Balance Point",
+    "url": "/stores/games-html/balance-point.html",
+    "thumbnail": "/assets/balancepoint.jpeg",
+    "category": "Skill"
   }
 ]
     
