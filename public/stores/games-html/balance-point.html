@@ -593,9 +593,9 @@
           A wheelie is a balance between gas and gravity. Gas lifts the front, letting off lets it fall. The gauge at the top shows your angle: keep the needle in the <span class="text-white font-bold underline">white band</span>.
         </p>
         <div class="grid sm:grid-cols-2 gap-2">
-          <div class="glass rounded-xl p-2.5"><b class="text-sky-300">D / →</b> Gas. Instant electric torque — tap it in bursts.</div>
+          <div class="glass rounded-xl p-2.5"><b class="text-sky-300">D / →</b> Gas. Instant electric torque — tap it in bursts. (With <i>Space = wheelie</i> on in Settings, gas won't lift the front wheel.)</div>
           <div class="glass rounded-xl p-2.5"><b class="text-sky-300">A / ←</b> Brake. In a wheelie it drops the nose. On the ground, hold hard for a <b>Stoppie</b>!</div>
-          <div class="glass rounded-xl p-2.5"><b class="text-sky-300">Space</b> Pop. Snaps the front wheel up from both wheels on the ground.</div>
+          <div class="glass rounded-xl p-2.5"><b class="text-sky-300">Space</b> Pop. Snaps the front wheel up from both wheels on the ground. With <i>Space = wheelie</i> on, the longer you hold it, the higher the front wheel climbs.</div>
           <div class="glass rounded-xl p-2.5"><b class="text-sky-300">W / ↑</b> Seat stand (<span class="text-emerald-300">×2.5</span>). Superman in Jump Trails air!</div>
           <div class="glass rounded-xl p-2.5"><b class="text-sky-300">S / ↓</b> Knee knock (<span class="text-emerald-300">×1.8</span>). One knee down on the seat.</div>
           <div class="glass rounded-xl p-2.5"><b class="text-sky-300">X</b> Switch: knee switch, foot swap (tip-taps!), or side switch.</div>
@@ -604,6 +604,7 @@
           <div class="glass rounded-xl p-2.5"><b class="text-sky-300">V</b> Foot over bar (<span class="text-emerald-300">×2.6</span>). Hop leg over bars; chain from Seat Stand!</div>
           <div class="glass rounded-xl p-2.5"><b class="text-sky-300">G</b> Bike surf (<span class="text-emerald-300">×3.5</span>). Both feet on seat, arms out! No gas/brakes.</div>
           <div class="glass rounded-xl p-2.5"><b class="text-sky-300">Z</b> Back drag (<span class="text-emerald-300">×3.0</span>). Chest on rear seat, legs drag behind (slows bike).</div>
+          <div class="glass rounded-xl p-2.5"><b class="text-sky-300">H</b> Hand drag (<span class="text-emerald-300">×2.0</span>). Hold it in a wheelie and lean back so your hand scrapes the road — you keep the throttle.</div>
           <div class="glass rounded-xl p-2.5"><b class="text-sky-300">E</b> Throttle hand off / One-hander (<span class="text-emerald-300">×1.6</span>). Lean back to <b>Hand Drag ×2</b>!</div>
           <div class="glass rounded-xl p-2.5"><b class="text-sky-300">Q</b> Brake hand off. Needs Foot Brake Kit (stock on Yamaha YZ 125).</div>
           <div class="glass rounded-xl p-2.5"><b class="text-sky-300">R</b> No-hander (<span class="text-emerald-300">×3.0</span>). Needs Foot Brake Kit. Lean back for <b>Double Hand Drag</b>!</div>
@@ -672,7 +673,7 @@
    * ============================================================================
    * BALANCE POINT - Complete Single-File HTML5 Wheelie Stunt Game
    * Features:
-   *  - 13 authentic high-detail bikes (6 e-dirt, 5 e-pit, 1 gas 2-stroke, 1 e-scooter)
+   *  - 14 authentic high-detail bikes (6 e-dirt, 5 e-pit, 1 fat-tire e-bike, 1 gas 2-stroke, 1 e-scooter)
    *  - 10 Free Ride maps (wind gusts, wet road, day/night toggle, snow) + 2 Jump Trails
    *  - 3 Modes: Free Ride, Jump Trails (flips + Superman), Cop Chase
    *  - Full trick stack: Seat Stand, Foot Swap / Tip-Taps, Knee Knock, Side Saddle,
@@ -690,7 +691,7 @@
 
     // ==================== 1. STATIC GAME CATALOGS ====================
 
-    // All 13 bikes renamed to their real-life models with authentic paint & custom vector silhouettes
+    // All 14 bikes renamed to their real-life models with authentic paint & custom vector silhouettes
     const BIKES = [
       // Electric Dirt Bikes (6)
       {
@@ -858,6 +859,20 @@
           { id: 'whl_sm', name: 'Supermoto street wheels', slot: 'wheels', price: 750, grip: 0.28, balance: 4, sm: true, desc: 'Sticky pit slicks' }
         ]
       },
+      {
+        id: 'hikeep_k6l', name: 'HiKeep K6-L-A3', cat: 'Electric e-bike', type: 'electric', price: 1099,
+        desc: '750W (1500W peak) 20x4" fat-tire e-bike, 80 Nm hub motor', topMph: 28,
+        stats: { balance: 86, suspension: 44, tricks: 80 },
+        wheelbase: 98, rWheel: 23, fWheel: 23, seatH: 54, frameStyle: 'hikeep_k6l', fatTire: true,
+        torque: 0.84, brakePow: 0.98, mass: 0.96, sweetMin: 46, sweetMax: 73, scrapeAng: 79,
+        factory: { frame: '#0b0f17', plastics: '#0f131c', rim: '#0b0f17', rib: '#f97316', finish: 'gloss', decal: 'none' },
+        stockBrakes: 0, stockFootBrake: false, modes: ['PAS', 'CRUISE', 'PURE EV'],
+        upgrades: [
+          { id: 'bat_25', name: '48V 25Ah long-range pack', slot: 'battery', price: 450, torque: 0.12, topMph: 3, desc: 'Holds full power for longer rides' },
+          { id: 'ctrl_k6', name: '40A sine-wave controller', slot: 'controller', price: 380, torque: 0.22, topMph: 5, desc: 'Punchier throttle, easier wheelies' },
+          { id: 'sus_up', name: 'Upgraded hydraulic fork & shock', slot: 'suspension', price: 420, suspension: 18, desc: 'Softer landings on the fat tires' }
+        ]
+      },
       // Gas 2-Stroke (1)
       {
         id: 'yx_125', name: 'Yamaha YZ 125', cat: 'Gas 2-stroke', type: 'gas', price: 6999,
@@ -980,6 +995,11 @@
         bikePaint: { frame: '#7c2d12', plastics: '#ec4899', rim: '#facc15', rib: '#22d3ee', finish: 'gloss' }
       },
       {
+        id: 'beaver', name: 'Chip the Beaver', icon: '🦫', decal: 'two-tone', tag: 'Buck-Tooth Decal',
+        rider: { helmet: '#dc2626', jersey: '#dc2626', pants: '#92400e', shoes: '#78350f', gloves: '#92400e', skin: '#a16207' },
+        bikePaint: { frame: '#451a03', plastics: '#b45309', rim: '#f8fafc', rib: '#dc2626', finish: 'gloss' }
+      },
+      {
         id: 'astronaut', name: 'Moon Stunter', icon: '👨‍🚀', decal: 'astronaut', tag: 'Starfield Decal',
         rider: { helmet: '#f8fafc', jersey: '#f1f5f9', pants: '#e2e8f0', shoes: '#cbd5e1', gloves: '#f97316', skin: '#f8fafc' },
         bikePaint: { frame: '#334155', plastics: '#f8fafc', rim: '#f97316', rib: '#38bdf8', finish: 'metallic' }
@@ -999,6 +1019,7 @@
       { id: 'footOverBar', label: 'Foot over bar (V)' },
       { id: 'bikeSurf', label: 'Bike surf (G)' },
       { id: 'backDrag', label: 'Back drag (Z)' },
+      { id: 'handDrag', label: 'Hand drag (H)' },
       { id: 'oneHand', label: 'One-hander (E)' },
       { id: 'brakeHand', label: 'Brake hand off (Q)' },
       { id: 'noHand', label: 'No-hander (R)' }
@@ -1065,10 +1086,11 @@
           snowfall: true,
           showTouchButtons: false,
           autoMatchCharBike: true,
+          spaceWheelie: false,   // true: Space = wheelie lift, D/→ = gas only (no front-wheel lift)
           trickModes: {
             seatStand: 'hold', kneeKnock: 'hold', sideSaddle: 'hold',
             crisscross: 'hold', footOverBar: 'hold', bikeSurf: 'hold',
-            backDrag: 'hold', oneHand: 'toggle', brakeHand: 'toggle', noHand: 'toggle'
+            backDrag: 'hold', handDrag: 'hold', oneHand: 'toggle', brakeHand: 'toggle', noHand: 'toggle'
           },
           hudLayout: null
         }
@@ -1446,12 +1468,12 @@
       gas: false, brake: false, pop: false,
       seatStand: false, kneeKnock: false, sideSaddle: false,
       crisscross: false, footOverBar: false, bikeSurf: false,
-      backDrag: false, oneHand: false, brakeHand: false, noHand: false
+      backDrag: false, handDrag: false, oneHand: false, brakeHand: false, noHand: false
     };
     const trickToggled = {
       seatStand: false, kneeKnock: false, sideSaddle: false,
       crisscross: false, footOverBar: false, bikeSurf: false,
-      backDrag: false, oneHand: false, brakeHand: false, noHand: false
+      backDrag: false, handDrag: false, oneHand: false, brakeHand: false, noHand: false
     };
     const rawHeld = { ...keys };
 
@@ -1573,6 +1595,7 @@
       else if (key === 'v' && !e.repeat) setControlInput('footOverBar', true);
       else if (key === 'g' && !e.repeat) setControlInput('bikeSurf', true);
       else if (key === 'z' && !e.repeat) setControlInput('backDrag', true);
+      else if (key === 'h' && !e.repeat) setControlInput('handDrag', true);
       else if (key === 'e' && !e.repeat) setControlInput('oneHand', true);
       else if (key === 'q' && !e.repeat) setControlInput('brakeHand', true);
       else if (key === 'r' && !e.repeat) setControlInput('noHand', true);
@@ -1597,6 +1620,7 @@
       else if (key === 'v') setControlInput('footOverBar', false);
       else if (key === 'g') setControlInput('bikeSurf', false);
       else if (key === 'z') setControlInput('backDrag', false);
+      else if (key === 'h') setControlInput('handDrag', false);
       else if (key === 'e') setControlInput('oneHand', false);
       else if (key === 'q') setControlInput('brakeHand', false);
       else if (key === 'r') setControlInput('noHand', false);
@@ -1648,6 +1672,8 @@
 
       // Steezy Stunter analog input feel & true live balance point state
       throttleVal: 0,
+      liftVal: 0,
+      liftHold: 0,
       brakeVal: 0,
       stoppieHoldTimer: 0,
       bpAngleDeg: 60,
@@ -2309,6 +2335,10 @@
         ctx.fillRect(-5.5, 1.4, 14.5, 2.2);
         ctx.fillStyle = rider.gloves;
         ctx.fillRect(-2, -3.2, 6, 1.8);
+        if (chId === 'santa') {
+          ctx.fillStyle = shadeAmt !== 0 ? shadeColor('#f8fafc', shadeAmt) : '#f8fafc';
+          ctx.beginPath(); ctx.roundRect(-4.8, -7.6, 11.4, 4.2, 2.1); ctx.fill();
+        }
         ctx.restore();
       };
 
@@ -2319,6 +2349,7 @@
 
       drawSeg(n.neck, n.elbowR, 7.8, rider.jersey, -0.22);
       drawSeg(n.elbowR, n.handR, 7.2, rider.jersey, -0.22);
+      if (chId === 'santa') drawSantaCuff(n.elbowR, n.handR, -0.2);
       ctx.fillStyle = shadeColor(rider.gloves, -0.2);
       ctx.beginPath(); ctx.arc(n.handR.x, n.handR.y, 4.1, 0, Math.PI * 2); ctx.fill();
 
@@ -2338,8 +2369,13 @@
         ctx.save();
         ctx.translate(lerp(n.pelvis.x, n.neck.x, 0.45), lerp(n.pelvis.y, n.neck.y, 0.45));
         ctx.rotate(tAng);
-        ctx.fillStyle = '#78350f';
-        ctx.beginPath(); ctx.ellipse(0, -13, 12, 8.5, 0.15, 0, Math.PI * 2); ctx.fill();
+        drawSantaSack();
+        ctx.restore();
+      } else if (chId === 'beaver') {
+        ctx.save();
+        ctx.translate(lerp(n.pelvis.x, n.neck.x, 0.2), lerp(n.pelvis.y, n.neck.y, 0.2));
+        ctx.rotate(tAng);
+        drawBeaverTail();
         ctx.restore();
       } else if (chId === 'snowman') {
         const wave = Math.sin(state.time * 14) * 5;
@@ -2391,9 +2427,7 @@
           ctx.fillStyle = rider.gloves; ctx.fillRect(tLen * 0.22, -7.5, 4.5, 15.2);
           ctx.fillStyle = '#0f172a'; ctx.fillRect(0, -7.4, 3.8, 14.8);
         } else if (chId === 'santa') {
-          ctx.fillStyle = '#f8fafc'; ctx.fillRect(tLen - 2, -9.5, 4, 19);
-          ctx.fillStyle = '#09090b'; ctx.fillRect(tLen * 0.28, -9.2, 4.5, 18.4);
-          ctx.fillStyle = '#facc15'; ctx.fillRect(tLen * 0.28, 3, 4.5, 5.5);
+          drawSantaCoatDetail(tLen);
         } else if (chId === 'elf') {
           ctx.fillStyle = '#0f172a'; ctx.fillRect(tLen * 0.24, -8, 4, 16);
           ctx.fillStyle = '#facc15'; ctx.fillRect(tLen * 0.24, 3, 4, 4);
@@ -2441,6 +2475,7 @@
       // 6) Near arm & glove
       drawSeg(n.neck, n.elbowL, 8.2, rider.jersey, 0.08, true);
       drawSeg(n.elbowL, n.handL, 7.6, rider.jersey, 0.08, true);
+      if (chId === 'santa') drawSantaCuff(n.elbowL, n.handL, 0);
       ctx.fillStyle = rider.gloves;
       ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 1;
       ctx.beginPath(); ctx.arc(n.handL.x, n.handL.y, 4.4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
@@ -2448,18 +2483,125 @@
       ctx.restore();
     }
 
+
+    // ---------- Santa Claus model helpers ----------
+    function drawSantaHead(rider) {
+      const TAU = Math.PI * 2;
+      // Fluffy white hair at the back of the head
+      ctx.fillStyle = '#cbd5e1';
+      ctx.beginPath(); ctx.arc(-6.6, 3.4, 5.4, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath(); ctx.arc(-6.6, 2.8, 4.8, 0, TAU); ctx.fill();
+      // Face
+      ctx.fillStyle = rider.skin;
+      ctx.beginPath(); ctx.arc(0, 1, 9, 0, TAU); ctx.fill();
+      // Big fluffy beard (outline pass, then white pass)
+      const puffs = [[-4, 6.6, 4.6], [-1, 5.8, 4.8], [0.2, 9.8, 5.2], [3.2, 7.8, 4.8], [5.2, 10, 4.7], [8.4, 7.8, 3.6]];
+      ctx.fillStyle = '#cbd5e1';
+      for (const [px, py, pr] of puffs) { ctx.beginPath(); ctx.arc(px, py, pr + 0.9, 0, TAU); ctx.fill(); }
+      ctx.fillStyle = '#f8fafc';
+      for (const [px, py, pr] of puffs) { ctx.beginPath(); ctx.arc(px, py, pr, 0, TAU); ctx.fill(); }
+      // Walrus moustache
+      ctx.fillStyle = '#cbd5e1';
+      ctx.beginPath(); ctx.arc(7.6, 5.6, 3.3, 0, TAU); ctx.arc(4.4, 6.2, 3, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.arc(7.6, 5.4, 2.8, 0, TAU); ctx.fill();
+      ctx.beginPath(); ctx.arc(4.4, 6, 2.5, 0, TAU); ctx.fill();
+      // Rosy cheek, nose
+      ctx.fillStyle = 'rgba(244,114,114,0.6)';
+      ctx.beginPath(); ctx.arc(2.6, 3.6, 2.3, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#f87171';
+      ctx.beginPath(); ctx.arc(9.5, 3.4, 2.4, 0, TAU); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.55)';
+      ctx.beginPath(); ctx.arc(10.1, 2.7, 0.8, 0, TAU); ctx.fill();
+      // Little round spectacles + eye
+      ctx.strokeStyle = '#facc15'; ctx.lineWidth = 0.9;
+      ctx.beginPath(); ctx.arc(5.2, 1.8, 2.7, 0, TAU); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(2.5, 1.6); ctx.lineTo(-3, 0.6); ctx.stroke();
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath(); ctx.arc(5.7, 1.9, 1.1, 0, TAU); ctx.fill();
+      // Hat: red dome + drooping tail
+      ctx.fillStyle = '#dc2626';
+      ctx.beginPath(); ctx.moveTo(-9.8, -3); ctx.quadraticCurveTo(-10.5, -15.5, -1.5, -14.5);
+      ctx.quadraticCurveTo(7, -13.5, 9.8, -3); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(-5.5, -12.5); ctx.quadraticCurveTo(-17, -18.5, -22.5, -7);
+      ctx.quadraticCurveTo(-14.5, -10.5, -3, -8.5); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.3)'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(-6, -12.2); ctx.quadraticCurveTo(-15, -16, -19.5, -8.5); ctx.stroke();
+      // Pom-pom
+      ctx.fillStyle = '#cbd5e1';
+      ctx.beginPath(); ctx.arc(-22.6, -5.8, 4.3, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath(); ctx.arc(-22.6, -6.4, 3.8, 0, TAU); ctx.fill();
+      // Fluffy fur brim
+      ctx.fillStyle = '#cbd5e1';
+      ctx.beginPath(); ctx.roundRect(-10.8, -6.6, 22, 7, 3.5); ctx.fill();
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath(); ctx.roundRect(-10.2, -6.2, 20.8, 5.8, 2.9); ctx.fill();
+      for (let i = 0; i < 5; i++) { ctx.beginPath(); ctx.arc(-8 + i * 4.6, 0, 2.1, 0, TAU); ctx.fill(); }
+    }
+
+    // Coat trim, belt & buckle. ctx is already in torso space (x along spine, +y = chest side).
+    function drawSantaCoatDetail(tLen) {
+      ctx.fillStyle = '#cbd5e1';
+      ctx.beginPath(); ctx.roundRect(-5, -9.9, 7.4, 19.8, 3); ctx.fill();
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath(); ctx.roundRect(-4.4, -9.3, 6.2, 18.6, 2.5); ctx.fill();
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath(); ctx.roundRect(tLen - 3.6, -10.4, 6.6, 20.8, 3.2); ctx.fill();
+      const bx = tLen * 0.3;
+      ctx.fillStyle = '#09090b'; ctx.fillRect(bx - 0.6, -9.6, 5.8, 19.2);
+      ctx.fillStyle = '#facc15'; ctx.beginPath(); ctx.roundRect(bx - 1.4, 1.6, 7.8, 8, 1.5); ctx.fill();
+      ctx.fillStyle = '#09090b'; ctx.fillRect(bx + 0.5, 3.4, 4, 4.4);
+      ctx.fillStyle = '#fde047'; ctx.fillRect(bx + 1.4, 4.4, 2.2, 2.4);
+      ctx.fillStyle = '#111827';
+      for (const f of [0.55, 0.76]) { ctx.beginPath(); ctx.arc(tLen * f, 6.6, 1.3, 0, Math.PI * 2); ctx.fill(); }
+    }
+
+    // Gift sack slung on his back. ctx is already in torso space (-y = behind the rider).
+    function drawSantaSack() {
+      ctx.save();
+      ctx.translate(8, -22); ctx.rotate(-0.35);
+      ctx.fillStyle = '#16a34a'; ctx.fillRect(-5, -5, 10, 9);
+      ctx.fillStyle = '#dc2626'; ctx.fillRect(-1, -5, 2, 9); ctx.fillRect(-5, -1, 10, 2);
+      ctx.beginPath(); ctx.arc(-2, -6, 2, 0, Math.PI * 2); ctx.arc(2, -6, 2, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      const g = ctx.createRadialGradient(-3, -17, 2, 0, -14, 15);
+      g.addColorStop(0, '#b45309'); g.addColorStop(1, '#78350f');
+      ctx.fillStyle = g; ctx.strokeStyle = '#451a03'; ctx.lineWidth = 1.1;
+      ctx.beginPath(); ctx.ellipse(0, -14, 13, 10, 0.15, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = 'rgba(253,224,71,0.45)'; ctx.lineWidth = 0.9; ctx.setLineDash([2, 2]);
+      ctx.beginPath(); ctx.arc(0, -14, 8, Math.PI * 0.15, Math.PI * 1.1); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.strokeStyle = '#dc2626'; ctx.lineWidth = 2.4; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(10, -20); ctx.quadraticCurveTo(7, -14, 10, -7.5); ctx.stroke();
+    }
+
+    // White fur cuff on the sleeve at the wrist
+    function drawSantaCuff(a, b, shade = 0) {
+      const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d;
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 10.8;
+      ctx.beginPath(); ctx.moveTo(b.x - ux * 8.5, b.y - uy * 8.5); ctx.lineTo(b.x - ux * 3, b.y - uy * 3); ctx.stroke();
+      ctx.strokeStyle = shade ? shadeColor('#f8fafc', shade) : '#f8fafc'; ctx.lineWidth = 9.4;
+      ctx.beginPath(); ctx.moveTo(b.x - ux * 8.5, b.y - uy * 8.5); ctx.lineTo(b.x - ux * 3, b.y - uy * 3); ctx.stroke();
+    }
+
+
+    // Flat paddle tail for the beaver rider. ctx is already in torso space (-y = behind the rider).
+    function drawBeaverTail() {
+      ctx.fillStyle = '#5b2a0c'; ctx.strokeStyle = '#2b1305'; ctx.lineWidth = 1.1;
+      ctx.beginPath(); ctx.ellipse(-1, -15, 7.5, 11, 0.12, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,0.14)'; ctx.lineWidth = 0.8;
+      for (let i = -1; i <= 1; i++) {
+        ctx.beginPath(); ctx.moveTo(-6 + i * 0.1, -9 + i * 5 - 4); ctx.lineTo(4, -9 + i * 5 - 4); ctx.stroke();
+      }
+    }
+
     // Shared head/helmet renderer reused cleanly by both riding character & ragdoll!
     function drawCharacterHead(chId, rider, warmRim) {
       if (chId === 'santa') {
-        ctx.fillStyle = rider.skin;
-        ctx.beginPath(); ctx.arc(0, 1, 9, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#f8fafc';
-        ctx.beginPath(); ctx.ellipse(4.5, 5.5, 7, 6.2, -0.15, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#ef4444'; ctx.beginPath(); ctx.arc(8.5, 1.5, 2.1, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#dc2626';
-        ctx.beginPath(); ctx.moveTo(-9, -2); ctx.quadraticCurveTo(-8, -17, -19, -9); ctx.lineTo(-9, -7); ctx.lineTo(9, -3); ctx.closePath(); ctx.fill();
-        ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.roundRect(-9.5, -5.5, 19.5, 5.2, 2.6); ctx.fill();
-        ctx.beginPath(); ctx.arc(-19, -9, 3.2, 0, Math.PI * 2); ctx.fill();
+        drawSantaHead(rider);
       } else if (chId === 'elf') {
         ctx.fillStyle = rider.skin;
         ctx.beginPath(); ctx.arc(0, 1, 8.8, 0, Math.PI * 2); ctx.fill();
@@ -2482,6 +2624,33 @@
         ctx.fillStyle = '#0f172a'; ctx.beginPath(); ctx.arc(4.5, -3.5, 1.5, 0, Math.PI * 2); ctx.fill();
         ctx.fillRect(-10.5, -7.8, 21, 2.8); ctx.fillRect(-6.8, -19, 13.6, 12);
         ctx.fillStyle = '#dc2626'; ctx.fillRect(-6.8, -10.5, 13.6, 2.8);
+      } else if (chId === 'beaver') {
+        const TAU = Math.PI * 2;
+        // Round ear
+        ctx.fillStyle = '#78350f'; ctx.beginPath(); ctx.arc(-4.5, -8, 3.4, 0, TAU); ctx.fill();
+        ctx.fillStyle = '#d6a47a'; ctx.beginPath(); ctx.arc(-4.5, -8, 1.6, 0, TAU); ctx.fill();
+        // Head + cream muzzle
+        ctx.fillStyle = '#a16207'; ctx.beginPath(); ctx.arc(0, 1, 9.4, 0, TAU); ctx.fill();
+        ctx.fillStyle = '#f5ead7'; ctx.beginPath(); ctx.ellipse(5.6, 4.6, 6.4, 5.2, 0, 0, TAU); ctx.fill();
+        // Big nose
+        ctx.fillStyle = '#0f172a'; ctx.beginPath(); ctx.ellipse(10.4, 1.6, 2.7, 2.2, 0, 0, TAU); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.beginPath(); ctx.arc(11, 0.9, 0.7, 0, TAU); ctx.fill();
+        // Buck teeth + smile
+        ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 0.6;
+        ctx.beginPath(); ctx.roundRect(5.2, 6.6, 3, 4.6, 0.8); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.roundRect(8.1, 6.6, 3, 4.6, 0.8); ctx.fill(); ctx.stroke();
+        ctx.strokeStyle = '#451a03'; ctx.lineWidth = 0.9;
+        ctx.beginPath(); ctx.moveTo(3.2, 6.4); ctx.quadraticCurveTo(8, 8.4, 12, 5.6); ctx.stroke();
+        // Big googly eye
+        ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#475569'; ctx.lineWidth = 0.8;
+        ctx.beginPath(); ctx.arc(3.8, -1.6, 3.3, 0, TAU); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#0f172a'; ctx.beginPath(); ctx.arc(4.6, -1.4, 1.5, 0, TAU); ctx.fill();
+        // Red ball cap with forward bill
+        ctx.fillStyle = '#dc2626';
+        ctx.beginPath(); ctx.moveTo(-9.8, -3); ctx.quadraticCurveTo(-10, -14.5, 0, -14); ctx.quadraticCurveTo(8.5, -13.5, 10, -3.4); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#b91c1c'; ctx.beginPath(); ctx.roundRect(1.5, -5.6, 15, 3.6, 1.8); ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.28)'; ctx.lineWidth = 0.9;
+        ctx.beginPath(); ctx.moveTo(-6, -11); ctx.quadraticCurveTo(0, -13, 6, -11); ctx.stroke();
       } else if (chId === 'alien') {
         ctx.fillStyle = '#4ade80'; ctx.strokeStyle = '#15803d'; ctx.lineWidth = 1.1;
         ctx.beginPath(); ctx.ellipse(0, -1, 9.5, 11.5, -0.15, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
@@ -2588,7 +2757,7 @@
       if (state.angleDeg < 14 && state.popCooldown <= 0) {
         const eff = getEffectiveBikeStats();
         const bike = getBike();
-        const popBoost = 148 + eff.torque * 24 - (bike.mass - 0.9) * 14;
+        const popBoost = (148 + eff.torque * 24 - (bike.mass - 0.9) * 14) * (save.settings.spaceWheelie ? 0.5 : 1);
         if (!state.wheelieActive) {
           state.runDistStartX = state.x;
         }
@@ -2641,6 +2810,8 @@
       state.handDrag = false;
       state.doubleHandDrag = false;
       state.throttleVal = 0;
+      state.liftVal = 0;
+      state.liftHold = 0;
       state.brakeVal = 0;
       state.stoppieHoldTimer = 0;
       const startEff = getEffectiveBikeStats();
@@ -2670,16 +2841,19 @@
       state.shake = 0;
 
       // Cop chase setup
+      // The rider now spawns IN FRONT of the patrol car: it starts right behind you, sirens already on.
+      const copStartGap = 260;
       state.cop = {
         active: mode === 'cop',
-        triggered: false,
+        triggered: mode === 'cop',
         escaped: false,
         busted: false,
-        carX: 980,
+        carX: mode === 'cop' ? -copStartGap : 980,
         speedPx: 0,
-        distPx: 980
+        distPx: mode === 'cop' ? copStartGap : 980,
+        grace: mode === 'cop' ? 2.4 : 0 // seconds the cop takes to get rolling so you can launch
       };
-      document.getElementById('sirenOverlay').classList.add('hidden');
+      document.getElementById('sirenOverlay').classList.toggle('hidden', mode !== 'cop');
 
       // Show UI layers
       document.getElementById('mainMenu').classList.add('hidden');
@@ -2691,6 +2865,7 @@
       updateRideModeUI();
       updateCrewChip();
       buildTouchHUD();
+      if (mode === 'cop') showToast('Cops right behind you! Hit the throttle and run!', 'red');
     }
 
     function bankRunScore(bonusReason = '') {
@@ -2879,6 +3054,8 @@
       const inWheeliePose = state.wheelieActive && !state.stoppieActive && !state.inAir && state.angleDeg >= 10;
       const surfingActive = surfing && inWheeliePose;
       const oneHandActive = oneHand && inWheeliePose;
+      // Dedicated hand drag: reach back and drag a hand while still on the gas (no throttle-hand-off needed)
+      const handDragKeyActive = isTrickActive('handDrag') && inWheeliePose && !isTrickActive('noHand');
       const brakeHandActive = brakeHandOff && inWheeliePose;
       const noHandActive = noHand && inWheeliePose;
 
@@ -2893,6 +3070,14 @@
       state.throttleVal += ((gasInput ? 1 : 0) - state.throttleVal) * Math.min(1, dt * (gasInput ? thRise : thFall));
       state.brakeVal += ((brakeInput ? 1 : 0) - state.brakeVal) * Math.min(1, dt * (brakeInput ? 22 : 18));
       if (state.throttleVal < 0.004) state.throttleVal = 0;
+      // Optional "Space = wheelie" scheme: hold Space to lift the front wheel, gas only drives
+      const sepWheelie = !!save.settings.spaceWheelie;
+      const liftHeld = sepWheelie ? (rawHeld.pop && gasAllowed) : gasInput;
+      state.liftVal += ((sepWheelie && liftHeld ? 1 : 0) - state.liftVal) * Math.min(1, dt * ((sepWheelie && liftHeld) ? thRise : thFall));
+      if (state.liftVal < 0.004) state.liftVal = 0;
+      // Charge: the longer Space is held, the stronger the lift (and the higher the wheelie climbs)
+      if (sepWheelie && liftHeld) state.liftHold = Math.min(2.2, state.liftHold + dt);
+      else state.liftHold = Math.max(0, state.liftHold - dt * 3.5);
       if (state.brakeVal < 0.004) state.brakeVal = 0;
 
       // Wind gusts on Beach Boulevard & Sunset Cliffs
@@ -2934,7 +3119,7 @@
         let target = 0;
         if (pk === nextBase) target = 1;
         else if (pk === 'superman' && state.supermanActive) target = 1;
-        else if (pk === 'oneHand' && oneHandActive) target = 1;
+        else if (pk === 'oneHand' && (oneHandActive || handDragKeyActive)) target = 1;
         else if (pk === 'brakeHand' && brakeHandActive) target = 1;
         else if (pk === 'noHand' && noHandActive) target = 1;
         const cur = state.poseBlend[pk] || 0;
@@ -3143,15 +3328,16 @@
             }
 
             let liftAccel = 0;
-            if (state.throttleVal > 0.01 && !state.tcOn) {
+            const liftSrc = sepWheelie ? state.liftVal * (0.42 + 1.05 * Math.min(1, state.liftHold / 1.5)) : state.throttleVal;
+            if (liftSrc > 0.01 && !state.tcOn) {
               const speedRatio = Math.min(1, state.speedPx / Math.max(120, topSpeedPx));
               const speedFade = 1 - speedRatio * 0.36;
               const angleFade = 1 - Math.max(0, (state.angleDeg - 40) / 80) * 0.24;
               const slipCut = (map.wet && eff.grip < 1.0) ? 0.82 : 1.0;
               const baseLift = (bike.type === 'electric' ? 286 : 254) * eff.torque * modeScale;
-              liftAccel = baseLift * state.throttleVal * speedFade * angleFade * slipCut;
-              if (gasInput && state.angleDeg < 12) {
-                state.rearComp = Math.max(state.rearComp, 3.8 * state.throttleVal);
+              liftAccel = baseLift * liftSrc * speedFade * angleFade * slipCut;
+              if (liftHeld && state.angleDeg < 12) {
+                state.rearComp = Math.max(state.rearComp, 3.8 * liftSrc);
               }
             }
 
@@ -3167,7 +3353,7 @@
             const inCoreBand = state.angleDeg >= bpSweetMin && state.angleDeg <= bpSweetMax;
             state.inSweetSpot = state.wheelieActive && inCoreBand;
             const speedGyro = Math.min(0.55, (state.speedPx / 1200) * 0.55);
-            const coasting = !gasInput && !brakeInput;
+            const coasting = !liftHeld && !brakeInput;
             const damping = (state.wheelieActive && inCoreBand && coasting ? 2.38 : 1.85) + speedGyro;
             const totalPitchAccel = gravAccel + liftAccel + dropAccel + windPitch - state.angVel * damping;
             state.angVel += totalPitchAccel * dt;
@@ -3218,8 +3404,8 @@
               state.runDistStartX = state.x;
             }
 
-            const handDragLimit = eff.scrapeAng - 6;
-            state.handDrag = (oneHandActive && !noHandActive && state.angleDeg >= handDragLimit);
+            const handDragLimit = eff.scrapeAng - (handDragKeyActive ? 12 : 6);
+            state.handDrag = ((oneHandActive || handDragKeyActive) && !noHandActive && state.angleDeg >= handDragLimit);
             state.doubleHandDrag = (noHandActive && state.angleDeg >= handDragLimit);
 
             const sRad = state.angleDeg * Math.PI / 180;
@@ -3416,7 +3602,11 @@
         }
         if (state.cop.triggered && !state.cop.escaped) {
           const targetCopSpd = (topSpeedPx * 0.78) + (state.wheelieActive ? -18 : 26);
-          state.cop.speedPx += (Math.min(targetCopSpd, 1360) - state.cop.speedPx) * dt * 1.4;
+          if ((state.cop.grace || 0) > 0) {
+            state.cop.grace -= dt; // cop is still pulling out
+          } else {
+            state.cop.speedPx += (Math.min(targetCopSpd, 1360) - state.cop.speedPx) * dt * 1.4;
+          }
           state.cop.carX += state.cop.speedPx * dt;
           const gap = state.x - state.cop.carX;
           state.cop.distPx = gap;
@@ -4410,7 +4600,7 @@
     }
 
     /**
-     * Renders any of the 13 distinct bikes + articulated rider character.
+     * Renders any of the 14 distinct bikes + articulated rider character.
      * Captures exact world joint coordinates into state.lastRiderWorld when isPlayer === true
      * so ragdoll launches match the last riding frame pixel-for-pixel!
      */
@@ -4426,6 +4616,8 @@
       const frontComp = isGarage ? 0 : state.frontComp;
       const rearComp = isGarage ? 0 : state.rearComp;
       const sm = !!eff.sm;
+      const fat = !!bike.fatTire;
+      const isK6 = bike.frameStyle === 'hikeep_k6l';
       const isScooter = bike.frameStyle === 'wolf_warrior';
       const isGas = bike.type === 'gas';
       const rad = rawRad !== null ? rawRad : (-angleDeg * Math.PI / 180);
@@ -4521,19 +4713,19 @@
 
         if (!sm) {
           ctx.fillStyle = '#090b10';
-          const knobs = Math.max(14, Math.round(radW * 0.85));
+          const knobs = fat ? 30 : Math.max(14, Math.round(radW * 0.85));
           for (let i = 0; i < knobs; i++) {
             const ka = wheelRot + (i * Math.PI * 2) / knobs;
             ctx.save();
             ctx.rotate(ka);
             ctx.beginPath();
-            ctx.roundRect(radW - 2.6, -2.1, 4.1, 4.2, 0.8);
+            if (fat) ctx.roundRect(radW - 3.8, -2.7, 5.8, 5.4, 1); else ctx.roundRect(radW - 2.6, -2.1, 4.1, 4.2, 0.8);
             ctx.fill();
             ctx.restore();
           }
         }
 
-        const tireThickness = sm ? 5.6 : 4.8;
+        const tireThickness = fat ? 10.5 : (sm ? 5.6 : 4.8);
         const innerR = Math.max(4, radW - tireThickness);
         const treadGrad = ctx.createRadialGradient(0, 0, innerR - 1, 0, 0, radW);
         treadGrad.addColorStop(0, '#07080c');
@@ -4567,7 +4759,7 @@
         ctx.arc(0, 0, innerR - 0.5, -Math.PI * 0.72, -Math.PI * 0.12);
         ctx.stroke();
 
-        const spokeCount = isScooter ? 5 : 18;
+        const spokeCount = isScooter ? 5 : (fat ? 32 : 18);
         ctx.strokeStyle = isScooter ? '#334155' : 'rgba(226,232,240,0.48)';
         ctx.lineWidth = isScooter ? 2.6 : 0.8;
         for (let i = 0; i < spokeCount; i++) {
@@ -4598,7 +4790,14 @@
           ctx.fill();
         }
 
-        if (isRear && !isScooter) {
+        if (isRear && fat) {
+          const mR = Math.max(7, innerR * 0.5);
+          ctx.fillStyle = '#1f2937'; ctx.strokeStyle = '#64748b'; ctx.lineWidth = 1.2;
+          ctx.beginPath(); ctx.arc(0, 0, mR, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.strokeStyle = '#334155'; ctx.lineWidth = 1;
+          for (let i = 0; i < 8; i++) { const va = wheelRot + i * Math.PI / 4; ctx.beginPath(); ctx.moveTo(Math.cos(va) * mR * 0.4, Math.sin(va) * mR * 0.4); ctx.lineTo(Math.cos(va) * mR * 0.9, Math.sin(va) * mR * 0.9); ctx.stroke(); }
+        }
+        if (isRear && !isScooter && !fat) {
           const spR = Math.max(7.2, radW * 0.38);
           ctx.fillStyle = shadeColor(rimCol, -0.35);
           ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 0.9;
@@ -4619,7 +4818,7 @@
           void chainAngle;
         }
 
-        ctx.fillStyle = eff.brakeTier >= 1 ? (eff.brakeTier === 2 ? '#ef4444' : '#f59e0b') : '#334155';
+        ctx.fillStyle = eff.brakeTier >= 1 ? (eff.brakeTier === 2 ? '#ef4444' : '#f59e0b') : (fat ? '#f97316' : '#334155');
         ctx.beginPath();
         if (isRear) {
           ctx.roundRect(-rotorR - 2.5, -5.5, 6.2, 8.5, 2);
@@ -4668,8 +4867,8 @@
         drawBolt(swPivotX, swPivotY, 2.6, '#e2e8f0');
 
         const shockCol = hasUpSus ? '#38bdf8' : (bike.frameStyle === 'yz_125' ? '#2563eb' : '#f59e0b');
-        const shTopX = wb * 0.44, shTopY = -seatH * 0.72;
-        const shBotX = wb * 0.25, shBotY = -seatH * 0.25;
+        const shTopX = isK6 ? wb * 0.26 : wb * 0.44, shTopY = isK6 ? -seatH * 0.78 : -seatH * 0.72;
+        const shBotX = isK6 ? wb * 0.19 : wb * 0.25, shBotY = isK6 ? -seatH * 0.18 : -seatH * 0.25;
         drawHelicalSpring(shTopX, shTopY, shBotX, shBotY, 5, 3.6, 1.9, shockCol);
         ctx.fillStyle = hasUpSus ? '#0ea5e9' : '#f59e0b';
         ctx.beginPath(); ctx.roundRect(shTopX - 6, shTopY - 2, 5.5, 9, 2); ctx.fill();
@@ -4680,7 +4879,7 @@
       // ==================== 3) Front Suspension / USD Forks ====================
       const forkMidX = lerp(headX, frontAx, 0.56);
       const forkMidY = lerp(headY, frontAy, 0.56);
-      const forkUpperCol = hasUpSus ? '#f59e0b' : (isScooter ? '#ef4444' : '#cbd5e1');
+      const forkUpperCol = hasUpSus ? '#f59e0b' : (isScooter ? '#ef4444' : (isK6 ? '#171c27' : '#cbd5e1'));
       if (isScooter) {
         ctx.strokeStyle = forkUpperCol; ctx.lineWidth = 4.6;
         ctx.beginPath();
@@ -4700,14 +4899,14 @@
         ctx.moveTo(headX - perpX * 1.4, headY - perpY * 1.4);
         ctx.lineTo(forkMidX - perpX * 1.2, forkMidY - perpY * 1.2);
         ctx.stroke();
-        ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 4.2;
+        ctx.strokeStyle = isK6 ? '#1b212e' : '#94a3b8'; ctx.lineWidth = isK6 ? 5.4 : 4.2;
         ctx.beginPath();
         ctx.moveTo(forkMidX, forkMidY); ctx.lineTo(frontAx, frontAy);
         ctx.stroke();
         ctx.strokeStyle = makeFinishGrad(headX - 4, headY, headX + 4, forkMidY, forkUpperCol, 'metallic', warmRim);
         ctx.lineWidth = 6.4;
         ctx.beginPath(); ctx.moveTo(headX, headY); ctx.lineTo(forkMidX, forkMidY); ctx.stroke();
-        ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 3.8;
+        ctx.strokeStyle = isK6 ? '#0a0d14' : '#f8fafc'; ctx.lineWidth = isK6 ? 4.4 : 3.8;
         ctx.beginPath(); ctx.moveTo(forkMidX + 1, forkMidY); ctx.lineTo(frontAx + 1, frontAy - 3); ctx.stroke();
         ctx.strokeStyle = 'rgba(255,255,255,0.65)'; ctx.lineWidth = 1.1;
         ctx.beginPath(); ctx.moveTo(forkMidX - 0.5, forkMidY); ctx.lineTo(frontAx - 0.5, frontAy - 4); ctx.stroke();
@@ -4740,6 +4939,118 @@
         ctx.beginPath(); ctx.moveTo(-wb * 0.04, -33); ctx.lineTo(-wb * 0.14, -26); ctx.stroke();
         ctx.fillStyle = '#0f172a'; ctx.fillRect(wb * 0.62, -16, 12, 11);
         ctx.fillRect(wb * 0.1, -16, 12, 11);
+      } else if (isK6) {
+        // ---------- HiKeep K6-L: black moto-style loop frame, downtube battery, long flat seat ----------
+        const tube = (x1, y1, x2, y2, w, col = '#10141d') => {
+          ctx.lineCap = 'round';
+          ctx.strokeStyle = 'rgba(255,255,255,0.12)'; ctx.lineWidth = w + 1.8;
+          ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+          ctx.strokeStyle = col; ctx.lineWidth = w;
+          ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+          ctx.strokeStyle = 'rgba(255,255,255,0.17)'; ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(x1 - 1.3, y1 - 1.3); ctx.lineTo(x2 - 1.3, y2 - 1.3); ctx.stroke();
+        };
+        const bbX = wb * 0.43, bbY = -seatH * 0.28;
+        // Seat rails / subframe and rear support
+        tube(wb * 0.34, -seatH * 0.84, -wb * 0.04, -seatH + 2, 4.6, frameCol);
+        tube(0, 0, wb * 0.06, -seatH + 5, 4.2, frameCol);
+        // Big loop frame: top tube + thick down tube
+        tube(headX - 2, headY + 9, wb * 0.33, -seatH * 0.84, 7.2, frameCol);
+        tube(headX - 3, headY + 15, bbX, bbY, 9.6, frameCol);
+        tube(bbX, bbY, wb * 0.33, -seatH * 0.84, 5.4, frameCol);
+        tube(headX - 1, headY + 3, headX + 1, headY + 17, 8.4, frameCol);
+
+        // Black battery pack riding behind the down tube, with HIKEEP wordmark
+        {
+          const x0 = bbX + 2, y0 = bbY - 8, x1 = headX - 6, y1 = headY + 21;
+          const blen = Math.hypot(x1 - x0, y1 - y0);
+          const ang = Math.atan2(y1 - y0, x1 - x0);
+          const nx = Math.sin(ang), ny = -Math.cos(ang);
+          ctx.save();
+          ctx.translate((x0 + x1) / 2 + nx * 8.5, (y0 + y1) / 2 + ny * 8.5);
+          ctx.rotate(ang);
+          ctx.fillStyle = '#080a10'; ctx.strokeStyle = '#2b3447'; ctx.lineWidth = 1.2;
+          ctx.beginPath(); ctx.roundRect(-blen / 2, -6.8, blen, 13.6, 3.8); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = 'rgba(255,255,255,0.07)';
+          ctx.beginPath(); ctx.roundRect(-blen / 2 + 2, -5.6, blen - 4, 3.4, 1.6); ctx.fill();
+          if (hasExtBat) { ctx.fillStyle = '#38bdf8'; ctx.fillRect(-blen / 2 + 4, 4, blen - 8, 1.6); }
+          ctx.fillStyle = '#f8fafc';
+          ctx.font = '800 6.4px Inter, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillText('HIKEEP', 0, 0.6);
+          ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
+          ctx.fillStyle = '#ef4444';
+          ctx.beginPath(); ctx.arc(blen / 2 - 4, -2.6, 1.6, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        }
+
+        // Drivetrain: cassette, chain, derailleur, chainring, crank & orange pedal
+        ctx.strokeStyle = '#3b455a'; ctx.lineWidth = 1.5; ctx.setLineDash([2.2, 1.6]);
+        ctx.beginPath(); ctx.moveTo(bbX, bbY - 8); ctx.lineTo(0.5, -5.8); ctx.moveTo(bbX, bbY + 8); ctx.lineTo(-0.5, 5.8); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#0b0f17'; ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 0.9;
+        ctx.beginPath(); ctx.arc(0, 0, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.strokeStyle = '#64748b';
+        ctx.beginPath(); ctx.arc(0, 0, 3.6, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = '#111827'; ctx.strokeStyle = '#334155'; ctx.lineWidth = 0.8;
+        ctx.beginPath(); ctx.roundRect(-6, 5, 6, 10, 2.4); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#0b0f17'; ctx.strokeStyle = '#475569'; ctx.lineWidth = 1.1;
+        ctx.beginPath(); ctx.arc(bbX, bbY, 8.6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 1.3;
+        for (let i = 0; i < 5; i++) {
+          const ca = i * Math.PI * 2 / 5 + 0.3;
+          ctx.beginPath(); ctx.arc(bbX + Math.cos(ca) * 5.2, bbY + Math.sin(ca) * 5.2, 1.5, 0, Math.PI * 2); ctx.stroke();
+        }
+        ctx.strokeStyle = '#1f2937'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(bbX, bbY); ctx.lineTo(bbX - 5, bbY + 10); ctx.stroke();
+        ctx.fillStyle = '#0b0f17'; ctx.beginPath(); ctx.roundRect(bbX - 11, bbY + 9, 13, 3.6, 1.2); ctx.fill();
+        ctx.fillStyle = '#f97316'; ctx.fillRect(bbX - 9, bbY + 9.6, 9, 1.4);
+        ctx.fillStyle = '#334155'; ctx.beginPath(); ctx.arc(bbX, bbY, 2.4, 0, Math.PI * 2); ctx.fill();
+
+        // Long flat black saddle running back to a small tail rack
+        ctx.fillStyle = '#0a0d14';
+        ctx.beginPath();
+        ctx.moveTo(-wb * 0.07, -seatH + 1);
+        ctx.quadraticCurveTo(wb * 0.2, -seatH - 6, wb * 0.47, -seatH - 1);
+        ctx.lineTo(wb * 0.47, -seatH + 7.5);
+        ctx.quadraticCurveTo(wb * 0.2, -seatH + 6, -wb * 0.07, -seatH + 8);
+        ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.2)'; ctx.lineWidth = 0.9; ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,255,255,0.12)'; ctx.lineWidth = 0.8;
+        ctx.beginPath(); ctx.moveTo(-wb * 0.04, -seatH + 4); ctx.quadraticCurveTo(wb * 0.2, -seatH - 1.5, wb * 0.44, -seatH + 2); ctx.stroke();
+        if (eff.ribSeat) {
+          ctx.strokeStyle = ribCol; ctx.lineWidth = 1.9;
+          for (let rx = wb * 0.08; rx < wb * 0.44; rx += 5.5) {
+            ctx.beginPath(); ctx.moveTo(rx, -seatH - 2); ctx.lineTo(rx - 2, -seatH + 6.5); ctx.stroke();
+          }
+        }
+        ctx.strokeStyle = '#1f2937'; ctx.lineWidth = 2.6; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(-wb * 0.14, -seatH + 7); ctx.lineTo(wb * 0.04, -seatH + 7); ctx.stroke();
+        ctx.fillStyle = '#ef4444'; ctx.beginPath(); ctx.roundRect(-wb * 0.16, -seatH + 4, 4, 6, 1.5); ctx.fill();
+        ctx.fillStyle = '#f97316'; ctx.fillRect(-wb * 0.14, -seatH + 9, 5, 1.8);
+
+        // Fenders (black) over both fat tires
+        for (const [show, fx, fy, fr, a0, a1] of [
+          [!eff.noRearFender, rearAx, rearAy, rW + 3.2, Math.PI * 1.04, Math.PI * 1.74],
+          [!eff.noFrontFender, frontAx, frontAy, fW + 3.2, Math.PI * 1.27, Math.PI * 1.95]
+        ]) {
+          if (!show) continue;
+          ctx.lineCap = 'round';
+          ctx.strokeStyle = 'rgba(255,255,255,0.14)'; ctx.lineWidth = 6.2;
+          ctx.beginPath(); ctx.arc(fx, fy, fr, a0, a1); ctx.stroke();
+          ctx.strokeStyle = plastics; ctx.lineWidth = 4.6;
+          ctx.beginPath(); ctx.arc(fx, fy, fr, a0, a1); ctx.stroke();
+          ctx.strokeStyle = 'rgba(255,255,255,0.2)'; ctx.lineWidth = 0.9;
+          ctx.beginPath(); ctx.arc(fx, fy, fr + 1.3, a0 + 0.04, a1 - 0.04); ctx.stroke();
+        }
+
+        if (eff.scrapeBlock) {
+          ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 3.2; ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(-wb * 0.02, -seatH + 3); ctx.lineTo(-wb * 0.25, -seatH * 0.28); ctx.lineTo(0, -seatH * 0.26);
+          ctx.stroke();
+          ctx.fillStyle = '#facc15';
+          ctx.beginPath(); ctx.roundRect(-wb * 0.28, -seatH * 0.33, 6, 8, 1.5); ctx.fill();
+        }
       } else {
         const frameGrad = makeFinishGrad(wb * 0.25, -seatH - 12, wb * 0.76, -seatH * 0.25, frameCol, 'metallic', warmRim);
         ctx.strokeStyle = frameGrad;
@@ -4937,6 +5248,36 @@
         ctx.fillStyle = '#e2e8f0';
         ctx.beginPath(); ctx.arc(headX + 8, headY - 2, 4.5, 0, Math.PI * 2); ctx.fill();
         ctx.beginPath(); ctx.arc(headX + 8, headY + 7, 4.5, 0, Math.PI * 2); ctx.fill();
+      } else if (isK6) {
+        // Round halo-ring headlight mounted ahead of the bars
+        const hlx = headX + 8, hly = headY - 7;
+        ctx.strokeStyle = '#171c27'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(headX + 1, headY + 1); ctx.lineTo(hlx - 3, hly + 6); ctx.stroke();
+        if (tod > 0.45 && !isGarage) {
+          const beam = ctx.createLinearGradient(hlx + 6, hly, hlx + 170, hly + 12);
+          beam.addColorStop(0, 'rgba(254,249,195,0.3)'); beam.addColorStop(1, 'rgba(254,249,195,0)');
+          ctx.fillStyle = beam;
+          ctx.beginPath(); ctx.moveTo(hlx + 5, hly - 6); ctx.lineTo(hlx + 170, hly - 36); ctx.lineTo(hlx + 170, hly + 40); ctx.lineTo(hlx + 5, hly + 6); ctx.closePath(); ctx.fill();
+        }
+        ctx.fillStyle = '#0a0d14';
+        ctx.beginPath(); ctx.ellipse(hlx, hly, 6.2, 11.2, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 2.6;
+        ctx.beginPath(); ctx.ellipse(hlx, hly, 5.4, 10.4, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = 'rgba(248,250,252,0.35)'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.ellipse(hlx, hly, 6.8, 11.8, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = '#e2e8f0'; ctx.beginPath(); ctx.roundRect(hlx - 1.6, hly - 3.6, 4, 7.2, 1); ctx.fill();
+        // High-rise bars, grip, brake lever & display
+        ctx.strokeStyle = '#0a0d14'; ctx.lineWidth = 4.6; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(headX, headY - 2); ctx.lineTo(barX, barY); ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,255,255,0.16)'; ctx.lineWidth = 0.9;
+        ctx.beginPath(); ctx.moveTo(headX - 1.2, headY - 3); ctx.lineTo(barX - 1.2, barY - 1); ctx.stroke();
+        ctx.strokeStyle = '#0a0d14'; ctx.lineWidth = 3.6;
+        ctx.beginPath(); ctx.moveTo(barX - 5, barY); ctx.lineTo(barX + 6, barY - 1); ctx.stroke();
+        ctx.fillStyle = '#10141d'; ctx.strokeStyle = '#334155'; ctx.lineWidth = 0.8;
+        ctx.beginPath(); ctx.roundRect(barX - 3, barY - 9, 8, 5, 1.4); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#22c55e'; ctx.fillRect(barX - 1.5, barY - 7.6, 4.2, 1.4);
+        ctx.fillStyle = braking ? '#ef4444' : '#94a3b8';
+        ctx.fillRect(barX + 4, barY - 2.8, 7, 2);
       } else {
         ctx.fillStyle = plastics;
         ctx.beginPath(); ctx.roundRect(headX + 1, headY - 9, 8.5, 16, 2.5); ctx.fill();
@@ -5161,11 +5502,16 @@
         ctx.fillRect(-5.5, 1.4, 14.5, 2.2);
         ctx.fillStyle = rider.gloves;
         ctx.fillRect(-2, -3.2, 6, 1.8);
+        if (chId === 'santa') {
+          ctx.fillStyle = shadeAmt !== 0 ? shadeColor('#f8fafc', shadeAmt) : '#f8fafc';
+          ctx.beginPath(); ctx.roundRect(-4.8, -7.6, 11.4, 4.2, 2.1); ctx.fill();
+        }
         ctx.restore();
       };
 
       // 1) Far arm & far leg
       drawLimb(shoX + 1, shoY + 1, elbow2.x, elbow2.y, h2X, h2Y, 7.6, rider.jersey, -0.22);
+      if (chId === 'santa') drawSantaCuff(elbow2, { x: h2X, y: h2Y }, -0.2);
       ctx.fillStyle = shadeColor(rider.gloves, -0.2);
       ctx.beginPath(); ctx.arc(h2X, h2Y, 4.1, 0, Math.PI * 2); ctx.fill();
 
@@ -5188,8 +5534,13 @@
         ctx.save();
         ctx.translate(lerp(hipX, shoX, 0.45), lerp(hipY, shoY, 0.45));
         ctx.rotate(tAng);
-        ctx.fillStyle = '#78350f';
-        ctx.beginPath(); ctx.ellipse(0, -13, 12, 8.5, 0.15, 0, Math.PI * 2); ctx.fill();
+        drawSantaSack();
+        ctx.restore();
+      } else if (chId === 'beaver') {
+        ctx.save();
+        ctx.translate(lerp(hipX, shoX, 0.2), lerp(hipY, shoY, 0.2));
+        ctx.rotate(tAng);
+        drawBeaverTail();
         ctx.restore();
       } else if (chId === 'snowman') {
         const wave = Math.sin(state.time * 12) * 3.5;
@@ -5242,9 +5593,7 @@
           ctx.fillStyle = rider.gloves; ctx.fillRect(tLen * 0.22, -7.5, 4.5, 15.2);
           ctx.fillStyle = '#0f172a'; ctx.fillRect(0, -7.4, 3.8, 14.8);
         } else if (chId === 'santa') {
-          ctx.fillStyle = '#f8fafc'; ctx.fillRect(tLen - 2, -9.5, 4, 19);
-          ctx.fillStyle = '#09090b'; ctx.fillRect(tLen * 0.28, -9.2, 4.5, 18.4);
-          ctx.fillStyle = '#facc15'; ctx.fillRect(tLen * 0.28, 3, 4.5, 5.5);
+          drawSantaCoatDetail(tLen);
         } else if (chId === 'elf') {
           ctx.fillStyle = '#0f172a'; ctx.fillRect(tLen * 0.24, -8, 4, 16);
           ctx.fillStyle = '#facc15'; ctx.fillRect(tLen * 0.24, 3, 4, 4);
@@ -5289,6 +5638,7 @@
 
       // 6) Near arm & glove
       drawLimb(shoX, shoY, elbow1.x, elbow1.y, h1X, h1Y, 8.2, rider.jersey, 0.08, true);
+      if (chId === 'santa') drawSantaCuff(elbow1, { x: h1X, y: h1Y }, 0);
       ctx.fillStyle = rider.gloves;
       ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 1;
       ctx.beginPath(); ctx.arc(h1X, h1Y, 4.4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
@@ -5875,7 +6225,7 @@
       actions.innerHTML = '';
 
       if (garageTab === 'bikes') {
-        const cats = ['Electric dirt', 'Electric pit', 'Gas 2-stroke', 'Electric scooter'];
+        const cats = ['Electric dirt', 'Electric pit', 'Electric e-bike', 'Gas 2-stroke', 'Electric scooter'];
         const sp = formatSpeed(eff.topMph);
         let html = `<div class="mb-3 glass rounded-2xl p-2.5 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
           <div><div class="text-[10px] text-slate-400">Top Speed</div><div class="font-mono-num font-black text-white">${sp.val} ${sp.unit}</div></div>
@@ -6243,6 +6593,7 @@
               <div class="flex gap-1"><button id="setImp" class="px-2.5 py-1 rounded-lg text-xs font-bold ${s.units === 'imperial' ? 'bg-white text-slate-900' : 'btn-ghost'}">mph / ft</button>
               <button id="setMet" class="px-2.5 py-1 rounded-lg text-xs font-bold ${s.units === 'metric' ? 'bg-white text-slate-900' : 'btn-ghost'}">km/h / m</button></div></div>
             <label class="flex items-center justify-between cursor-pointer"><span>Bike sound</span><input type="checkbox" id="setBikeSnd" ${s.bikeSound ? 'checked' : ''} class="w-4 h-4 accent-sky-400" /></label>
+            <label class="flex items-center justify-between cursor-pointer gap-3"><span>Space = wheelie<span class="block text-[10px] text-slate-400 font-normal">Hold Space to lift the front wheel: the longer you hold, the higher it goes. D / → is gas only and won't pop the bike up.</span></span><input type="checkbox" id="setSpaceWheelie" ${s.spaceWheelie ? 'checked' : ''} class="w-4 h-4 accent-sky-400 shrink-0" /></label>
             <label class="flex items-center justify-between cursor-pointer"><span>Music</span><input type="checkbox" id="setMusic" ${s.music ? 'checked' : ''} class="w-4 h-4 accent-sky-400" /></label>
             <div><div class="flex justify-between text-xs mb-1"><span>Bar cam tilt</span><span class="font-mono-num text-sky-300">${Math.round(s.barCam * 100)}%</span></div>
               <input type="range" id="setBarCam" min="0" max="1" step="0.05" value="${s.barCam}" class="w-full" /></div>
@@ -6310,6 +6661,7 @@
       document.getElementById('setSharp').onclick = () => { s.detail = 'sharp'; resizeCanvas(); persistSave(); openSettings(); };
       document.getElementById('setFast').onclick = () => { s.detail = 'fast'; resizeCanvas(); persistSave(); openSettings(); };
       document.getElementById('setBikeSnd').onchange = (e) => { s.bikeSound = e.target.checked; persistSave(); };
+      document.getElementById('setSpaceWheelie').onchange = (e) => { s.spaceWheelie = e.target.checked; persistSave(); };
       document.getElementById('setMusic').onchange = (e) => { s.music = e.target.checked; persistSave(); audio.syncMusic(); };
       document.getElementById('setSnow').onchange = (e) => { s.snowfall = e.target.checked; persistSave(); };
       document.getElementById('setBarCam').oninput = (e) => { s.barCam = parseFloat(e.target.value); persistSave(); };
