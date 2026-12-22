@@ -199,7 +199,7 @@
     "id": "bloons-td",
     "title": "Bloons TD",
     "url": "/stores/games-html/bloons-td.html",
-    "thumbnail": "https://imgs.crazygames.com/auto-covers/bloons-tower-defense_1x1.jpg?format=auto&quality=70&metadata=none",
+    "thumbnail": "/assets/bloonstd.png",
     "category": "Strategy"
   },
   {
