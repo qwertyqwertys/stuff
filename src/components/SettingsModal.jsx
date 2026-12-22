@@ -65,7 +65,11 @@ export const applyCustomCursor = (dataUrl = readCustomCursor(), hotspot = readCu
   const safeUrl = String(dataUrl).replace(/"/g, '%22');
   styleEl.textContent = `
     [data-game-hover-cursor="true"],
-    [data-game-hover-cursor="true"] * {
+    [data-game-hover-cursor="true"] *,
+    .bg-zinc-900\\/40,
+    .bg-zinc-900\\/50,
+    .bg-zinc-900\\/40 *,
+    .bg-zinc-900\\/50 * {
       cursor: url("${safeUrl}") ${coords}, pointer !important;
     }
   `;
