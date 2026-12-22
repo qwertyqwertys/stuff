@@ -9,7 +9,13 @@ import { supabase } from './supabaseClient';
 import gamesDataRaw from './games.json';
 import gnMathDataRaw from './gn-math-games.json';
 import { GameCard } from './components/GameCard';
-import { SettingsModal, FpsPingHud } from './components/SettingsModal';
+import {
+  SettingsModal,
+  FpsPingHud,
+  readCustomCursor,
+  readCustomCursorHotspot,
+  applyCustomCursor,
+} from './components/SettingsModal';
 import GTADisclaimerModal from './components/GTADisclaimer';
 import GTA2DisclaimerModal from './components/GTA2Disclaimer';
 import GTA3DisclaimerModal from './components/GTA3Disclaimer';
@@ -1966,6 +1972,19 @@ export default function App() {
       return false;
     }
   });
+
+  useEffect(() => {
+    const syncCursor = () => {
+      applyCustomCursor(readCustomCursor(), readCustomCursorHotspot());
+    };
+    syncCursor();
+    window.addEventListener('capy-cursor-updated', syncCursor);
+    window.addEventListener('storage', syncCursor);
+    return () => {
+      window.removeEventListener('capy-cursor-updated', syncCursor);
+      window.removeEventListener('storage', syncCursor);
+    };
+  }, []);
 
   useEffect(() => {
     applyChristmasThemeDom(christmasTheme);
