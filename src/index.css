@@ -238,11 +238,16 @@
   contain-intrinsic-size: 0 320px;
 }
 
-.bg-zinc-900\/40, .bg-zinc-900\/50 {
+/* Default game-hover cursor (overridden when a custom cursor is uploaded) */
+.bg-zinc-900\/40,
+.bg-zinc-900\/50,
+[data-game-hover-cursor="true"] {
   cursor: url('https://img.icons8.com/color/28/capybara.png'), pointer !important;
 }
 
-.bg-zinc-900\/40:active, .bg-zinc-900\/50:active {
+.bg-zinc-900\/40:active,
+.bg-zinc-900\/50:active,
+[data-game-hover-cursor="true"]:active {
   cursor: url('https://img.icons8.com/color/28/test-tube.png'), pointer !important;
 }
 
