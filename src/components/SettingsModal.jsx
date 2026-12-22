@@ -64,8 +64,9 @@ export const applyCustomCursor = (dataUrl = readCustomCursor(), hotspot = readCu
   const coords = hotspot === 'center' ? '32 32' : '2 2';
   const safeUrl = String(dataUrl).replace(/"/g, '%22');
   styleEl.textContent = `
-    html, body, *, *::before, *::after {
-      cursor: url("${safeUrl}") ${coords}, auto !important;
+    [data-game-hover-cursor="true"],
+    [data-game-hover-cursor="true"] * {
+      cursor: url("${safeUrl}") ${coords}, pointer !important;
     }
   `;
 };
@@ -1628,15 +1629,15 @@ function SettingsModalContent({
 
             <div className="space-y-6">
               
-              {/* CUSTOM MOUSE CURSOR */}
-              {matchesSearch(['cursor', 'mouse', 'pointer', 'capybara', 'upload', 'image', 'hotspot']) && (
+              {/* CUSTOM GAME-HOVER CURSOR */}
+              {matchesSearch(['cursor', 'mouse', 'pointer', 'capybara', 'upload', 'image', 'hotspot', 'game', 'hover']) && (
                 <section className={`space-y-3 p-4 rounded-2xl border transition-all ${sectionBg}`}>
                   <div className="flex items-center justify-between">
                     <label className={`text-[10px] uppercase font-black tracking-widest flex items-center gap-2 ${isLightMode ? 'text-zinc-700' : 'text-zinc-300'}`}>
                       <MousePointer className="w-3.5 h-3.5 text-[var(--theme)]" /> Custom Cursor
                     </label>
                     <span className="text-[9px] font-mono uppercase text-[var(--theme)]">
-                      {customCursor ? 'Custom' : 'Default Capybara'}
+                      {customCursor ? 'Custom' : 'Default Game Hover'}
                     </span>
                   </div>
 
@@ -1669,7 +1670,7 @@ function SettingsModalContent({
                           className="w-9 h-9 rounded-lg object-contain bg-zinc-950/60 border border-white/10 p-1 shrink-0"
                         />
                         <div className="min-w-0">
-                          <div className="text-[10px] font-bold truncate">Active Cursor Image</div>
+                          <div className="text-[10px] font-bold truncate">Active Game Hover Cursor</div>
                           <div className="text-[8px] uppercase text-zinc-400">64px max auto-fit</div>
                         </div>
                       </div>
