@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useDeferredValue, useRef, useCallback, Component } from 'react';
 import { 
   X, ShieldAlert, AlertTriangle, Cpu, Palette, Ghost, Zap, Video, 
-  Trash2, Upload, 
+  Trash2, Upload, MousePointer,
   Image as ImageIcon, RotateCcw, Type, Users, UserPlus, Eye, Copy, Check, 
   Sun, Moon, Play, Search, Loader2, Crop, Sparkles, Database, Activity, LayoutGrid
 } from 'lucide-react';
@@ -18,11 +18,106 @@ const PERF_HUD_STORAGE_KEY = 'capy-show-perf-hud';
 const CARD_DENSITY_STORAGE_KEY = 'capy-card-density';
 const SOUNDBOARD_BOOST_STORAGE_KEY = 'capy-soundboard-boost';
 const CHRISTMAS_SNOW_STORAGE_KEY = 'capy-christmas-snow';
+const CUSTOM_CURSOR_STORAGE_KEY = 'capy-custom-cursor';
+const CUSTOM_CURSOR_HOTSPOT_KEY = 'capy-custom-cursor-hotspot';
+const CUSTOM_CURSOR_STYLE_ID = 'capy-custom-cursor-style';
+const CURSOR_UPDATED_EVENT = 'capy-cursor-updated';
 const SETTINGS_UPDATED_EVENT = 'capy-settings-updated';
 const DEFAULT_ACCENT_COLOR = '#38b2f6';
 const ACCENT_COLOR_STORAGE_KEY = 'capy-custom-theme-color';
 const DEFAULT_BG_COLOR = '#0D1117';
 const BG_COLOR_STORAGE_KEY = 'capy-bg-color';
+
+export const readCustomCursor = () => {
+  try {
+    const saved = localStorage.getItem(CUSTOM_CURSOR_STORAGE_KEY);
+    return typeof saved === 'string' ? saved : '';
+  } catch (e) {
+    return '';
+  }
+};
+
+export const readCustomCursorHotspot = () => {
+  try {
+    const saved = localStorage.getItem(CUSTOM_CURSOR_HOTSPOT_KEY);
+    return saved === 'center' ? 'center' : 'topleft';
+  } catch (e) {
+    return 'topleft';
+  }
+};
+
+export const applyCustomCursor = (dataUrl = readCustomCursor(), hotspot = readCustomCursorHotspot()) => {
+  if (typeof document === 'undefined') return;
+  let styleEl = document.getElementById(CUSTOM_CURSOR_STYLE_ID);
+
+  if (!dataUrl) {
+    if (styleEl) styleEl.remove();
+    return;
+  }
+
+  if (!styleEl) {
+    styleEl = document.createElement('style');
+    styleEl.id = CUSTOM_CURSOR_STYLE_ID;
+    document.head.appendChild(styleEl);
+  }
+
+  const coords = hotspot === 'center' ? '32 32' : '2 2';
+  const safeUrl = String(dataUrl).replace(/"/g, '%22');
+  styleEl.textContent = `
+    html, body, *, *::before, *::after {
+      cursor: url("${safeUrl}") ${coords}, auto !important;
+    }
+  `;
+};
+
+const normalizeCursorImage = (file) =>
+  new Promise((resolve, reject) => {
+    if (file.type === 'image/gif' && file.size <= 1024 * 1024) {
+      const reader = new FileReader();
+      reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+      reader.onerror = () => reject(new Error('Failed to read GIF cursor.'));
+      reader.readAsDataURL(file);
+      return;
+    }
+
+    const objectUrl = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const size = 64;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          URL.revokeObjectURL(objectUrl);
+          reject(new Error('Canvas context unavailable.'));
+          return;
+        }
+        ctx.clearRect(0, 0, size, size);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+
+        const scale = Math.min(size / img.naturalWidth, size / img.naturalHeight, 1);
+        const drawW = Math.max(1, Math.round(img.naturalWidth * scale));
+        const drawH = Math.max(1, Math.round(img.naturalHeight * scale));
+        const offsetX = Math.floor((size - drawW) / 2);
+        const offsetY = Math.floor((size - drawH) / 2);
+
+        ctx.drawImage(img, offsetX, offsetY, drawW, drawH);
+        URL.revokeObjectURL(objectUrl);
+        resolve(canvas.toDataURL('image/png'));
+      } catch (err) {
+        URL.revokeObjectURL(objectUrl);
+        reject(err);
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      reject(new Error('Could not decode cursor image.'));
+    };
+    img.src = objectUrl;
+  });
 
 export const readCardDensity = () => {
   try {
@@ -622,6 +717,10 @@ function SettingsModalContent({
   const [searchQuery, setSearchQuery] = useState('');
   const deferredSearchQuery = useDeferredValue(searchQuery);
 
+  const [customCursor, setCustomCursor] = useState(readCustomCursor);
+  const [cursorHotspot, setCursorHotspot] = useState(readCustomCursorHotspot);
+  const [cursorError, setCursorError] = useState('');
+
   const [internalChristmasTheme, setInternalChristmasTheme] = useState(readChristmasTheme);
   const activeChristmasTheme = typeof christmasThemeProp === 'boolean'
     ? christmasThemeProp
@@ -631,6 +730,81 @@ function SettingsModalContent({
   const activeChristmasSnow = typeof christmasSnowEnabledProp === 'boolean'
     ? christmasSnowEnabledProp
     : internalChristmasSnow;
+
+  useEffect(() => {
+    const syncCursor = () => {
+      const nextUrl = readCustomCursor();
+      const nextHotspot = readCustomCursorHotspot();
+      setCustomCursor(nextUrl);
+      setCursorHotspot(nextHotspot);
+      applyCustomCursor(nextUrl, nextHotspot);
+    };
+    window.addEventListener(CURSOR_UPDATED_EVENT, syncCursor);
+    window.addEventListener('storage', syncCursor);
+    return () => {
+      window.removeEventListener(CURSOR_UPDATED_EVENT, syncCursor);
+      window.removeEventListener('storage', syncCursor);
+    };
+  }, []);
+
+  const handleCursorUpload = useCallback(async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setCursorError('');
+
+    if (!file.type.startsWith('image/')) {
+      setCursorError('Please upload an image file (PNG, WebP, JPG, SVG, or GIF).');
+      e.target.value = '';
+      return;
+    }
+    if (file.size > 4 * 1024 * 1024) {
+      setCursorError('Cursor image must be 4MB or smaller.');
+      e.target.value = '';
+      return;
+    }
+
+    try {
+      const processedUrl = await normalizeCursorImage(file);
+      try {
+        localStorage.setItem(CUSTOM_CURSOR_STORAGE_KEY, processedUrl);
+      } catch (storageErr) {
+        setCursorError('Image is too large for localStorage. Try a smaller image.');
+        e.target.value = '';
+        return;
+      }
+      setCustomCursor(processedUrl);
+      applyCustomCursor(processedUrl, cursorHotspot);
+      window.dispatchEvent(new Event(CURSOR_UPDATED_EVENT));
+      window.dispatchEvent(new Event(SETTINGS_UPDATED_EVENT));
+    } catch (err) {
+      setCursorError(err?.message || 'Could not process cursor image.');
+    }
+    e.target.value = '';
+  }, [cursorHotspot]);
+
+  const handleResetCursor = useCallback(() => {
+    setCursorError('');
+    setCustomCursor('');
+    try {
+      localStorage.removeItem(CUSTOM_CURSOR_STORAGE_KEY);
+    } catch (e) {}
+    applyCustomCursor('', cursorHotspot);
+    window.dispatchEvent(new Event(CURSOR_UPDATED_EVENT));
+    window.dispatchEvent(new Event(SETTINGS_UPDATED_EVENT));
+  }, [cursorHotspot]);
+
+  const handleCursorHotspotChange = useCallback((nextHotspot) => {
+    const normalized = nextHotspot === 'center' ? 'center' : 'topleft';
+    setCursorHotspot(normalized);
+    try {
+      localStorage.setItem(CUSTOM_CURSOR_HOTSPOT_KEY, normalized);
+    } catch (e) {}
+    if (customCursor) {
+      applyCustomCursor(customCursor, normalized);
+    }
+    window.dispatchEvent(new Event(CURSOR_UPDATED_EVENT));
+    window.dispatchEvent(new Event(SETTINGS_UPDATED_EVENT));
+  }, [customCursor]);
 
   useEffect(() => {
     const syncChristmasTheme = (e) => {
@@ -850,6 +1024,8 @@ function SettingsModalContent({
         setInternalCardDensity(readCardDensity());
         setSoundboardBoost(readSoundboardBoost());
         setInternalChristmasSnow(readChristmasSnow());
+        setCustomCursor(readCustomCursor());
+        setCursorHotspot(readCustomCursorHotspot());
       } catch (e) {}
     };
     const syncBgColor = () => {
@@ -906,6 +1082,8 @@ function SettingsModalContent({
         setInternalCardDensity(readCardDensity());
         setSoundboardBoost(readSoundboardBoost());
         setInternalChristmasSnow(readChristmasSnow());
+        setCustomCursor(readCustomCursor());
+        setCursorHotspot(readCustomCursorHotspot());
       } catch (e) {}
       setGta3DisclaimerHidden(localStorage.getItem('gta3_disclaimer_accepted') === 'true');
       setGta2DisclaimerHidden(localStorage.getItem('gta2_disclaimer_accepted') === 'true');
@@ -1189,6 +1367,7 @@ function SettingsModalContent({
 
   const modalRef = useRef(null);
   const pfpInputRef = useRef(null);
+  const cursorInputRef = useRef(null);
   const dataImportInputRef = useRef(null);
 
   const [cropperOpen, setCropperOpen] = useState(false);
@@ -1385,6 +1564,14 @@ function SettingsModalContent({
         className="hidden" 
       />
 
+      <input
+        ref={cursorInputRef}
+        type="file"
+        accept="image/png, image/jpeg, image/gif, image/webp, image/svg+xml"
+        onChange={handleCursorUpload}
+        className="hidden"
+      />
+
       <input 
         ref={dataImportInputRef}
         type="file" 
@@ -1423,7 +1610,7 @@ function SettingsModalContent({
               <Search className={`absolute left-3 top-3 w-4 h-4 ${isLightMode ? 'text-zinc-400' : 'text-zinc-500'}`} />
               <input
                 type="text"
-                placeholder="Type to search settings (e.g., fps, ping, cards, data, theme, background)..."
+                placeholder="Type to search settings (e.g., cursor, fps, ping, cards, data, theme, background)..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className={`w-full pl-9 pr-4 py-2.5 ${inputBg} border rounded-xl text-xs outline-none font-medium transition-all focus:border-[var(--theme)] focus:ring-1 focus:ring-[var(--theme)]`}
@@ -1441,6 +1628,85 @@ function SettingsModalContent({
 
             <div className="space-y-6">
               
+              {/* CUSTOM MOUSE CURSOR */}
+              {matchesSearch(['cursor', 'mouse', 'pointer', 'capybara', 'upload', 'image', 'hotspot']) && (
+                <section className={`space-y-3 p-4 rounded-2xl border transition-all ${sectionBg}`}>
+                  <div className="flex items-center justify-between">
+                    <label className={`text-[10px] uppercase font-black tracking-widest flex items-center gap-2 ${isLightMode ? 'text-zinc-700' : 'text-zinc-300'}`}>
+                      <MousePointer className="w-3.5 h-3.5 text-[var(--theme)]" /> Custom Cursor
+                    </label>
+                    <span className="text-[9px] font-mono uppercase text-[var(--theme)]">
+                      {customCursor ? 'Custom' : 'Default Capybara'}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => cursorInputRef.current?.click()}
+                      className={`p-3 ${inputBg} border rounded-xl text-[9px] font-black uppercase text-center cursor-pointer hover:border-[var(--theme)] transition-colors flex flex-col items-center justify-center gap-1`}
+                    >
+                      <Upload className="w-3.5 h-3.5 text-[var(--theme)]" />
+                      Upload Cursor IMG
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleResetCursor}
+                      disabled={!customCursor}
+                      className={`p-3 border rounded-xl text-[9px] font-black uppercase flex flex-col items-center justify-center gap-1 transition-colors disabled:opacity-40 ${isLightMode ? 'bg-red-50 border-red-100 text-red-600 hover:bg-red-100' : 'bg-red-500/20 border-red-500/30 text-red-400 hover:bg-red-500/30'}`}
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      Reset Cursor
+                    </button>
+                  </div>
+
+                  {customCursor && (
+                    <div className={`p-3 rounded-xl border flex items-center justify-between gap-3 ${isLightMode ? 'bg-white border-zinc-200' : 'bg-black/25 border-white/10'}`}>
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <img
+                          src={customCursor}
+                          alt="Custom cursor preview"
+                          className="w-9 h-9 rounded-lg object-contain bg-zinc-950/60 border border-white/10 p-1 shrink-0"
+                        />
+                        <div className="min-w-0">
+                          <div className="text-[10px] font-bold truncate">Active Cursor Image</div>
+                          <div className="text-[8px] uppercase text-zinc-400">64px max auto-fit</div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleCursorHotspotChange('topleft')}
+                          className={`px-2 py-1 rounded-lg text-[8px] font-black uppercase transition-colors ${
+                            cursorHotspot === 'topleft'
+                              ? 'bg-[var(--theme)] text-black'
+                              : isLightMode ? 'bg-zinc-100 text-zinc-700' : 'bg-white/10 text-zinc-300'
+                          }`}
+                        >
+                          Tip
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleCursorHotspotChange('center')}
+                          className={`px-2 py-1 rounded-lg text-[8px] font-black uppercase transition-colors ${
+                            cursorHotspot === 'center'
+                              ? 'bg-[var(--theme)] text-black'
+                              : isLightMode ? 'bg-zinc-100 text-zinc-700' : 'bg-white/10 text-zinc-300'
+                          }`}
+                        >
+                          Center
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {cursorError && (
+                    <p className="text-[9px] text-red-400 font-bold">{cursorError}</p>
+                  )}
+                </section>
+              )}
+
               {/* GAME CARD LAYOUT (COMPACT VS WIDE) */}
               {matchesSearch(['cards', 'card', 'layout', 'compact', 'wide', 'grid', 'density', 'games']) && (
                 <section className={`space-y-3 p-4 rounded-2xl border transition-all ${isLightMode ? 'bg-zinc-50 border-zinc-200' : 'bg-white/5 border-white/5'}`}>
