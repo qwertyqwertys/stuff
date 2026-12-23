@@ -1729,6 +1729,13 @@
     "url": "/stores/games-html/fancy-pants-adventure.html",
     "thumbnail": "/assets/fancypantsadventure.png",
     "category": "Platformer"
+  },
+  {
+    "id": "fancy-pants-adventure-2",
+    "title": "Fancy Pants Adventure 2",
+    "url": "/stores/games-html/fancy-pants-adventure-2.html",
+    "thumbnail": "/assets/fancypantsadventure2.png",
+    "category": "Platformer"
   }
 ]
     
