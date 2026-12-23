@@ -1110,7 +1110,25 @@ function MainDashboard({
   }, [panicUrl, panicKey]);
 
   useEffect(() => {
-    const timer = setInterval(() => setTime(new Date()), 1000);
+    let rafId;
+    let intervalId;
+    let lastPaint = 0;
+
+    setTime(new Date());
+
+    if (performanceMode) {
+      intervalId = setInterval(() => setTime(new Date()), 1000);
+    } else {
+      const tick = (now) => {
+        if (now - lastPaint >= 33) {
+          lastPaint = now;
+          setTime(new Date());
+        }
+        rafId = requestAnimationFrame(tick);
+      };
+      rafId = requestAnimationFrame(tick);
+    }
+
     if ('getBattery' in navigator) {
       navigator.getBattery().then(bat => {
         const updateBat = () => setBattery({ level: Math.round(bat.level * 100), charging: bat.charging });
@@ -1119,8 +1137,12 @@ function MainDashboard({
         updateBat();
       });
     }
-    return () => clearInterval(timer);
-  }, []);
+
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      if (intervalId) clearInterval(intervalId);
+    };
+  }, [performanceMode]);
 
   useEffect(() => {
     if (confirmReset) {
