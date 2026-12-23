@@ -167,12 +167,10 @@ export function Header({
             <span className="flex items-center gap-2">
               <Clock className="w-4 h-4 text-[var(--theme)]" />
               <span
-                className="translate-y-[1px] inline-flex items-baseline gap-1"
+                className="translate-y-[1px]"
                 style={{ fontFamily: "'Fredoka', sans-serif", fontWeight: '600', fontVariantNumeric: 'tabular-nums' }}
               >
-                <span>{hours12}:{minutes}</span>
-                <span className="text-[11px] opacity-80">{period}</span>
-                <span className="text-[11px] opacity-75 ml-0.5">{seconds}</span>
+                {hours12}:{minutes}:{seconds} {period}
               </span>
             </span>
 
