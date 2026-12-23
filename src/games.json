@@ -1722,6 +1722,13 @@
     "url": "/stores/games-html/balance-point.html",
     "thumbnail": "/assets/balancepoint.jpeg",
     "category": "Skill"
+  },
+  {
+    "id": "fancy-pants-adventure",
+    "title": "Fancy Pants Adventure",
+    "url": "/stores/games-html/fancy-pants-adventure.html",
+    "thumbnail": "/assets/fancypantsadventure.png",
+    "category": "Platformer"
   }
 ]
     
