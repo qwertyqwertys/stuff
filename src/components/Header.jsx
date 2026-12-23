@@ -53,7 +53,7 @@ export function Header({
   const period = hours24 >= 12 ? 'PM' : 'AM';
   const hours12 = hours24 % 12 || 12;
   const minutes = String(dateObj.getMinutes()).padStart(2, '0');
-  const millis = String(dateObj.getMilliseconds()).padStart(3, '0');
+  const seconds = String(dateObj.getSeconds()).padStart(2, '0');
 
   return (
     <header className={`bg-transparent h-16 flex items-center px-4 sticky top-0 z-50 transition-colors ${textColorClass}`}>
@@ -167,12 +167,12 @@ export function Header({
             <span className="flex items-center gap-2">
               <Clock className="w-4 h-4 text-[var(--theme)]" />
               <span
-                className="translate-y-[1px] tabular-nums inline-flex items-baseline"
-                style={{ fontFamily: "'Fredoka', sans-serif", fontWeight: '600' }}
+                className="translate-y-[1px] inline-flex items-baseline gap-1"
+                style={{ fontFamily: "'Fredoka', sans-serif", fontWeight: '600', fontVariantNumeric: 'tabular-nums' }}
               >
                 <span>{hours12}:{minutes}</span>
-                <span className="text-[11px] opacity-75">.{millis}</span>
-                <span className="text-[11px] ml-1 opacity-80">{period}</span>
+                <span className="text-[11px] opacity-80">{period}</span>
+                <span className="text-[11px] opacity-75 ml-0.5">{seconds}</span>
               </span>
             </span>
 
