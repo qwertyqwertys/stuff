@@ -13,6 +13,7 @@ import {
   setChristmasTheme,
   CHRISTMAS_THEME_EVENT,
 } from '../utils/christmasTheme';
+import { FriendCodeBox } from './FriendCodeBox';
 
 const PERF_HUD_STORAGE_KEY = 'capy-show-perf-hud';
 const CARD_DENSITY_STORAGE_KEY = 'capy-card-density';
@@ -2127,6 +2128,27 @@ function SettingsModalContent({
                     )) : (
                       <p className={`text-[9px] text-center py-2 italic font-medium uppercase tracking-tighter ${isLightMode ? 'text-zinc-600' : 'text-zinc-300'}`}>No friends added yet</p>
                     )}
+                  </div>
+
+                  {/* CAPY1 Wasm Friend Code Generator & Decoder */}
+                  <div className={`pt-3 border-t ${isLightMode ? 'border-zinc-200' : 'border-white/10'} space-y-2`}>
+                    <div className={`text-[9px] font-black uppercase tracking-widest ${isLightMode ? 'text-zinc-600' : 'text-zinc-400'}`}>
+                      CAPY1 Friend Codes (Rust / Wasm)
+                    </div>
+                    <FriendCodeBox
+                      defaultHandle={localDisplayName || displayName || 'capybara_user'}
+                      defaultTag="CAPY"
+                      userId={(() => {
+                        try { return localStorage.getItem('capy-uid') || ''; } catch { return ''; }
+                      })()}
+                      onDecodedFriend={(payload) => {
+                        if (payload?.code) {
+                          setFriendInput(String(payload.code).slice(0, 100));
+                        }
+                        setFriendInputError('');
+                        document.getElementById('friend-code-input')?.focus();
+                      }}
+                    />
                   </div>
                 </section>
               )}
