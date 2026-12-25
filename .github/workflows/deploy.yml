@@ -28,6 +28,21 @@ jobs:
         with:
           node-version: lts/*
 
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Install wasm-pack
+        uses: wcrichton/setup-wasm-pack@v1
+
+      - name: Build portal_core Wasm
+        working-directory: crates/portal_core
+        run: wasm-pack build --target web --out-dir pkg
+
+      - name: Verify portal_core pkg output
+        run: ls -la crates/portal_core/pkg/portal_core.js crates/portal_core/pkg/portal_core_bg.wasm
+
       - name: Install dependencies and build
         run: |
           npm install
