@@ -1,23 +1,140 @@
+const CORS_HEADERS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type",
+};
+
+function jsonResponse(data, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
+  });
+}
+
+function safeParseJson(raw, fallback) {
+  if (!raw) return fallback;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return fallback;
+  }
+}
+
+async function ensureSchema(db) {
+  await db.prepare(
+    `CREATE TABLE IF NOT EXISTS friends (
+      owner_user_id TEXT NOT NULL,
+      friend_user_id TEXT NOT NULL,
+      friend_code TEXT,
+      friend_name TEXT,
+      created_at TEXT DEFAULT (datetime('now')),
+      PRIMARY KEY (owner_user_id, friend_user_id)
+    )`
+  ).run();
+
+  const cols = await db.prepare(`PRAGMA table_info(profiles)`).all();
+  const names = new Set((cols?.results || []).map((c) => c.name));
+
+  const alters = [
+    ["friend_code", "ALTER TABLE profiles ADD COLUMN friend_code TEXT"],
+    ["favorites_json", "ALTER TABLE profiles ADD COLUMN favorites_json TEXT DEFAULT '[]'"],
+    ["playtimes_json", "ALTER TABLE profiles ADD COLUMN playtimes_json TEXT DEFAULT '{}'"],
+    ["achievements_json", "ALTER TABLE profiles ADD COLUMN achievements_json TEXT DEFAULT '[]'"],
+  ];
+
+  for (const [col, sql] of alters) {
+    if (!names.has(col)) {
+      try {
+        await db.prepare(sql).run();
+      } catch {}
+    }
+  }
+}
+
+async function resolveProfileUserId(db, { userId, code }) {
+  const cleanId = String(userId || "").trim();
+  const cleanCode = String(code || "").trim();
+
+  if (cleanId) {
+    const byId = await db
+      .prepare(`SELECT user_id FROM profiles WHERE user_id = ?`)
+      .bind(cleanId)
+      .first();
+    if (byId?.user_id) return byId.user_id;
+  }
+
+  if (cleanCode) {
+    const byCode = await db
+      .prepare(`SELECT user_id FROM profiles WHERE friend_code = ? OR user_id = ?`)
+      .bind(cleanCode, cleanCode)
+      .first();
+    if (byCode?.user_id) return byCode.user_id;
+  }
+
+  return cleanId || cleanCode || "";
+}
+
+async function getFriendsForUser(db, userId) {
+  if (!userId) return [];
+  const { results } = await db.prepare(
+    `SELECT f.friend_user_id AS id,
+            COALESCE(p.friend_code, f.friend_code, f.friend_user_id) AS code,
+            COALESCE(p.username, f.friend_name, 'Capy Friend') AS name,
+            p.avatar_url AS avatar
+     FROM friends f
+     LEFT JOIN profiles p ON p.user_id = f.friend_user_id
+     WHERE f.owner_user_id = ?
+     ORDER BY f.created_at DESC`
+  ).bind(userId).all();
+
+  return results || [];
+}
+
+async function buildProfilePayload(db, { userId, code }) {
+  const resolvedId = await resolveProfileUserId(db, { userId, code });
+  const row = resolvedId
+    ? await db.prepare(`SELECT * FROM profiles WHERE user_id = ?`).bind(resolvedId).first()
+    : null;
+
+  const friendsList = await getFriendsForUser(db, resolvedId);
+
+  return {
+    user_id: row?.user_id || resolvedId || "",
+    friend_code: row?.friend_code || code || "",
+    username: row?.username || "Capy Friend",
+    avatar_url: row?.avatar_url || null,
+    frame_url: row?.frame_url || null,
+    effect_url: row?.effect_url || null,
+    favorites: safeParseJson(row?.favorites_json, []),
+    playtimes: safeParseJson(row?.playtimes_json, {}),
+    achievements: safeParseJson(row?.achievements_json, []),
+    friends: friendsList,
+  };
+}
+
+async function upsertFriendEdge(db, ownerUserId, friendUserId, friendCode, friendName) {
+  if (!ownerUserId || !friendUserId || ownerUserId === friendUserId) return;
+  await db.prepare(
+    `INSERT INTO friends (owner_user_id, friend_user_id, friend_code, friend_name)
+     VALUES (?, ?, ?, ?)
+     ON CONFLICT(owner_user_id, friend_user_id) DO UPDATE SET
+       friend_code = COALESCE(excluded.friend_code, friends.friend_code),
+       friend_name = COALESCE(excluded.friend_name, friends.friend_name)`
+  ).bind(ownerUserId, friendUserId, friendCode || friendUserId, friendName || "Capy Friend").run();
+}
+
 export default {
   async fetch(request, env) {
-    const corsHeaders = {
-      "Access-Control-Allow-Origin": "*",
-      "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type",
-    };
-
     if (request.method === "OPTIONS") {
-      return new Response(null, { headers: corsHeaders });
+      return new Response(null, { headers: CORS_HEADERS });
     }
 
     if (!env || !env.DB) {
-      return new Response(JSON.stringify({ error: "Database binding DB is missing." }), {
-        status: 500,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+      return jsonResponse({ error: "Database binding DB is missing." }, 500);
     }
 
     try {
+      await ensureSchema(env.DB);
       const url = new URL(request.url);
 
       // GET all messages with their latest profile overrides
@@ -33,9 +150,7 @@ export default {
            ORDER BY datetime(m.created_at) ASC`
         ).all();
 
-        return new Response(JSON.stringify(results || []), {
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
+        return jsonResponse(results || []);
       }
 
       // POST a new message
@@ -50,7 +165,7 @@ export default {
           avatar_url,
           frame_url,
           effect_url,
-          reply_to
+          reply_to,
         } = body;
 
         await env.DB.prepare(
@@ -73,41 +188,170 @@ export default {
         }
 
         const { results } = await env.DB.prepare("SELECT * FROM messages WHERE id = ?").bind(id).all();
-        return new Response(JSON.stringify(results[0] || { success: true }), {
-          status: 201,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
+        return jsonResponse(results[0] || { success: true }, 201);
       }
 
-      // UPDATE user profile
+      // GET user profile (including favorites & friends)
+      if (url.pathname === "/api/profile" && request.method === "GET") {
+        const code = url.searchParams.get("code") || "";
+        const userId = url.searchParams.get("user_id") || "";
+        if (!code && !userId) {
+          return jsonResponse({ error: "code or user_id is required" }, 400);
+        }
+
+        const profile = await buildProfilePayload(env.DB, { userId, code });
+        return jsonResponse({ profile });
+      }
+
+      // UPDATE user profile (including favorites, playtimes, achievements, friends)
       if (url.pathname === "/api/profile" && request.method === "PUT") {
         const body = await request.json();
-        const { user_id, username, avatar_url, frame_url, effect_url } = body;
+        const {
+          user_id,
+          friend_code,
+          username,
+          avatar_url,
+          frame_url,
+          effect_url,
+          favorites,
+          playtimes,
+          achievements,
+          friends: bodyFriends,
+        } = body;
 
-        if (!user_id) {
-          return new Response(JSON.stringify({ error: "user_id is required" }), {
-            status: 400,
-            headers: { ...corsHeaders, "Content-Type": "application/json" },
-          });
+        const targetUserId = String(user_id || "").trim();
+        if (!targetUserId) {
+          return jsonResponse({ error: "user_id is required" }, 400);
         }
 
-        const existing = await env.DB.prepare("SELECT user_id FROM profiles WHERE user_id = ?").bind(user_id).first();
+        const existing = await env.DB
+          .prepare("SELECT * FROM profiles WHERE user_id = ?")
+          .bind(targetUserId)
+          .first();
+
+        const nextFavoritesJson = Array.isArray(favorites)
+          ? JSON.stringify(favorites.map(String))
+          : (existing?.favorites_json || "[]");
+
+        const nextPlaytimesJson = playtimes && typeof playtimes === "object"
+          ? JSON.stringify(playtimes)
+          : (existing?.playtimes_json || "{}");
+
+        const nextAchievementsJson = Array.isArray(achievements)
+          ? JSON.stringify(achievements)
+          : (existing?.achievements_json || "[]");
+
+        const nextFriendCode = friend_code || existing?.friend_code || targetUserId;
+        const nextUsername = username !== undefined ? (username || "Anonymous") : (existing?.username || "Anonymous");
+        const nextAvatar = avatar_url !== undefined ? avatar_url : (existing?.avatar_url || null);
+        const nextFrame = frame_url !== undefined ? frame_url : (existing?.frame_url || null);
+        const nextEffect = effect_url !== undefined ? effect_url : (existing?.effect_url || null);
+
         if (existing) {
           await env.DB.prepare(
-            `UPDATE profiles SET username = ?, avatar_url = ?, frame_url = ?, effect_url = ?, updated_at = datetime('now') WHERE user_id = ?`
-          ).bind(username || "Anonymous", avatar_url || null, frame_url || null, effect_url || null, user_id).run();
+            `UPDATE profiles
+             SET username = ?,
+                 avatar_url = ?,
+                 frame_url = ?,
+                 effect_url = ?,
+                 friend_code = ?,
+                 favorites_json = ?,
+                 playtimes_json = ?,
+                 achievements_json = ?,
+                 updated_at = datetime('now')
+             WHERE user_id = ?`
+          ).bind(
+            nextUsername,
+            nextAvatar,
+            nextFrame,
+            nextEffect,
+            nextFriendCode,
+            nextFavoritesJson,
+            nextPlaytimesJson,
+            nextAchievementsJson,
+            targetUserId
+          ).run();
         } else {
           await env.DB.prepare(
-            `INSERT INTO profiles (user_id, username, avatar_url, frame_url, effect_url, is_typing, updated_at) VALUES (?, ?, ?, ?, ?, 0, datetime('now'))`
-          ).bind(user_id, username || "Anonymous", avatar_url || null, frame_url || null, effect_url || null).run();
+            `INSERT INTO profiles (
+               user_id, friend_code, username, avatar_url, frame_url, effect_url,
+               favorites_json, playtimes_json, achievements_json, is_typing, updated_at
+             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, datetime('now'))`
+          ).bind(
+            targetUserId,
+            nextFriendCode,
+            nextUsername,
+            nextAvatar,
+            nextFrame,
+            nextEffect,
+            nextFavoritesJson,
+            nextPlaytimesJson,
+            nextAchievementsJson
+          ).run();
         }
 
-        return new Response(JSON.stringify({ success: true, message: "Profile updated successfully" }), {
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
+        if (Array.isArray(bodyFriends)) {
+          for (const f of bodyFriends) {
+            if (!f) continue;
+            const fid = String(f.id || f.code || "").trim();
+            if (!fid) continue;
+            await upsertFriendEdge(env.DB, targetUserId, fid, f.code, f.name);
+          }
+        }
+
+        const profile = await buildProfilePayload(env.DB, { userId: targetUserId, code: nextFriendCode });
+        return jsonResponse({ success: true, message: "Profile updated successfully", profile });
       }
 
-      // POST typing status (Foolproof update or insert)
+      // POST mutual friend add
+      if (url.pathname === "/api/friends/add" && request.method === "POST") {
+        const body = await request.json();
+        const actorUserId = String(body.actor_user_id || body.actor_code || "").trim();
+        const actorCode = String(body.actor_code || "").trim();
+        const actorName = String(body.actor_name || "Capy Friend").trim();
+
+        const targetRawId = String(body.target_user_id || body.target_code || "").trim();
+        const targetCode = String(body.target_code || "").trim();
+        const resolvedTargetId = await resolveProfileUserId(env.DB, {
+          userId: targetRawId,
+          code: targetCode,
+        }) || targetRawId;
+
+        if (!actorUserId || !resolvedTargetId) {
+          return jsonResponse({ error: "actor and target are required" }, 400);
+        }
+
+        // Ensure both profile stubs exist so JOINs return names/avatars
+        await env.DB.prepare(
+          `INSERT OR IGNORE INTO profiles (user_id, friend_code, username, is_typing, updated_at)
+           VALUES (?, ?, ?, 0, datetime('now'))`
+        ).bind(actorUserId, actorCode || actorUserId, actorName).run();
+
+        await env.DB.prepare(
+          `INSERT OR IGNORE INTO profiles (user_id, friend_code, username, is_typing, updated_at)
+           VALUES (?, ?, ?, 0, datetime('now'))`
+        ).bind(resolvedTargetId, targetCode || resolvedTargetId, "Capy Friend").run();
+
+        // Add actor to target's friends list (fixes "they have no friends")
+        await upsertFriendEdge(env.DB, resolvedTargetId, actorUserId, actorCode, actorName);
+
+        // Also record target in actor's friends list
+        const targetProfile = await env.DB
+          .prepare(`SELECT username, friend_code FROM profiles WHERE user_id = ?`)
+          .bind(resolvedTargetId)
+          .first();
+        await upsertFriendEdge(
+          env.DB,
+          actorUserId,
+          resolvedTargetId,
+          targetCode || targetProfile?.friend_code || resolvedTargetId,
+          targetProfile?.username || "Capy Friend"
+        );
+
+        return jsonResponse({ success: true });
+      }
+
+      // POST typing status
       if (url.pathname === "/api/typing" && request.method === "POST") {
         const body = await request.json();
         const { user_id, username, is_typing } = body;
@@ -125,9 +369,7 @@ export default {
           }
         }
 
-        return new Response(JSON.stringify({ success: true }), {
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
+        return jsonResponse({ success: true });
       }
 
       // GET active typing users
@@ -136,29 +378,21 @@ export default {
           `SELECT user_id, username FROM profiles WHERE is_typing = 1`
         ).all();
 
-        return new Response(JSON.stringify(results || []), {
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
+        return jsonResponse(results || []);
       }
 
       // DELETE a message
       if (url.pathname.startsWith("/api/messages/") && request.method === "DELETE") {
         const id = url.pathname.split("/").pop();
         await env.DB.prepare("DELETE FROM messages WHERE id = ?").bind(id).run();
-        return new Response(JSON.stringify({ message: "Deleted successfully" }), {
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
+        return jsonResponse({ message: "Deleted successfully" });
       }
 
       return new Response("Capybara Worker is online!", {
-        headers: { ...corsHeaders, "Content-Type": "text/plain" },
+        headers: { ...CORS_HEADERS, "Content-Type": "text/plain" },
       });
-
     } catch (err) {
-      return new Response(JSON.stringify({ error: err.message }), {
-        status: 500,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+      return jsonResponse({ error: err.message }, 500);
     }
   },
 };
