@@ -1401,10 +1401,9 @@ function SettingsModalContent({
   const handleAddDecodedFriend = useCallback((candidate = decodedFriend) => {
     const code = String(candidate?.code || friendInput || '').trim();
     const name = String(candidate?.name || '').trim();
-    const tag = String(candidate?.tag || '').trim();
 
     if (!code || !code.startsWith('CAPY1-') || !name) {
-      setFriendInputError('Decode a valid CAPY1- code below before adding.');
+      setFriendInputError('Click Decode on a CAPY1- code first so we can read their name.');
       return;
     }
 
@@ -1415,9 +1414,7 @@ function SettingsModalContent({
 
     const alreadyExists = Array.isArray(friends) && friends.some((f) => {
       if (!f) return false;
-      if (f.code && f.code === code) return true;
-      if (tag && f.tag && String(f.tag).toLowerCase() === tag.toLowerCase()) return true;
-      return false;
+      return f.code === code;
     });
 
     if (alreadyExists) {
@@ -1427,7 +1424,7 @@ function SettingsModalContent({
 
     setFriendInputError('');
     if (typeof onAddFriend === 'function') {
-      onAddFriend({ code, name, tag });
+      onAddFriend({ code, name });
     }
     setFriendInput('');
     setDecodedFriend(null);
@@ -1448,7 +1445,7 @@ function SettingsModalContent({
   const handleAddFriendClick = () => {
     const trimmed = friendInput.trim();
     if (!trimmed) {
-      setFriendInputError('Paste a CAPY1- code and decode it below first.');
+      setFriendInputError('Paste a friend’s CAPY1- code, click Decode below, then add them.');
       document.getElementById('friend-code-input')?.focus();
       return;
     }
@@ -1458,7 +1455,17 @@ function SettingsModalContent({
       return;
     }
 
-    setFriendInputError('Use Decode in the CAPY1 section below to verify this code first.');
+    if (trimmed.startsWith('CAPY1-')) {
+      setFriendInputError('Click Decode in the CAPY1 section below to check this code first.');
+      return;
+    }
+
+    if (typeof onAddFriend === 'function') {
+      setFriendInputError('');
+      onAddFriend(trimmed);
+      setFriendInput('');
+      setDecodedFriend(null);
+    }
   };
 
   const handlePanicKeyDown = (e) => {
@@ -2117,13 +2124,17 @@ function SettingsModalContent({
                   <label className={`text-[10px] uppercase font-black tracking-widest flex items-center gap-2 ${isLightMode ? 'text-zinc-700' : 'text-zinc-300'}`}>
                     <Users className="w-3 h-3 text-[var(--theme)]" /> Friends List
                   </label>
+
+                  <p className={`text-[9px] leading-relaxed ${isLightMode ? 'text-zinc-600' : 'text-zinc-400'}`}>
+                    How to add a friend: 1) Paste their CAPY1- code below, 2) Click Decode in the box below, 3) Click Add Friend.
+                  </p>
                   
                   <div className="space-y-1">
                     <div className="flex gap-2">
                       <input 
                         id="friend-code-input"
                         type="text" 
-                        placeholder="Paste CAPY1- code and decode below..."
+                        placeholder="Paste friend code here..."
                         value={friendInput}
                         onChange={(e) => {
                           const next = e.target.value.slice(0, 100);
@@ -2138,10 +2149,11 @@ function SettingsModalContent({
                       <button 
                         type="button"
                         onClick={handleAddFriendClick}
-                        className="p-2.5 bg-[var(--theme)] text-black rounded-xl hover:opacity-80 transition-opacity focus:ring-2 focus:ring-offset-1 focus:ring-[var(--theme)] outline-none"
-                        title="Add verified CAPY1- friend"
+                        className="px-3 py-2.5 bg-[var(--theme)] text-black rounded-xl hover:opacity-80 transition-opacity focus:ring-2 focus:ring-offset-1 focus:ring-[var(--theme)] outline-none flex items-center gap-1.5 text-[10px] font-black uppercase shrink-0"
+                        title="Add friend"
                       >
                         <UserPlus className="w-4 h-4" />
+                        Add
                       </button>
                     </div>
                     {friendInputError && (
@@ -2153,13 +2165,8 @@ function SettingsModalContent({
                     <div className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 ${isLightMode ? 'bg-white border-zinc-200' : 'bg-white/5 border-white/10'}`}>
                       <div className="min-w-0">
                         <div className={`text-[10px] font-bold truncate ${isLightMode ? 'text-zinc-900' : 'text-zinc-100'}`}>
-                          {decodedFriend.name}
+                          Ready to add: {decodedFriend.name}
                         </div>
-                        {decodedFriend.tag && (
-                          <div className="text-[8px] font-mono text-[var(--theme)] truncate">
-                            #{decodedFriend.tag}
-                          </div>
-                        )}
                       </div>
                       <button
                         type="button"
@@ -2173,14 +2180,11 @@ function SettingsModalContent({
 
                   <div className="space-y-2 max-h-32 overflow-y-auto custom-scrollbar pr-1">
                     {Array.isArray(friends) && friends.length > 0 ? friends.map((friend, idx) => {
-                      const friendKey = friend?.code || friend?.tag || `${friend?.name || 'friend'}-${idx}`;
+                      const friendKey = friend?.code || `${friend?.name || 'friend'}-${idx}`;
                       return (
                         <div key={friendKey} className={`flex items-center justify-between ${isLightMode ? 'bg-white border-zinc-200' : 'bg-white/5 border-white/5'} p-2 rounded-xl border`}>
                           <div className="min-w-0">
-                            <span title={friend.name} className={`text-[10px] font-bold truncate max-w-[120px] block ${isLightMode ? 'text-zinc-900' : 'text-zinc-100'}`}>{friend.name}</span>
-                            {friend.tag && (
-                              <span className="text-[8px] font-mono text-[var(--theme)] block truncate">#{friend.tag}</span>
-                            )}
+                            <span title={friend.name} className={`text-[10px] font-bold truncate max-w-[160px] block ${isLightMode ? 'text-zinc-900' : 'text-zinc-100'}`}>{friend.name}</span>
                           </div>
                           <div className="flex gap-1 items-center">
                             <button 
@@ -2205,28 +2209,26 @@ function SettingsModalContent({
                     )}
                   </div>
 
-                  {/* CAPY1 Wasm Friend Code Generator & Decoder */}
+                  {/* CAPY1 Friend Code Generator & Decoder */}
                   <div className={`pt-3 border-t ${isLightMode ? 'border-zinc-200' : 'border-white/10'} space-y-2`}>
                     <div className={`text-[9px] font-black uppercase tracking-widest ${isLightMode ? 'text-zinc-600' : 'text-zinc-400'}`}>
-                      CAPY1 Friend Codes (Rust / Wasm)
+                      Decode a Friend’s CAPY1 Code
                     </div>
                     <FriendCodeBox
                       defaultHandle={localDisplayName || displayName || 'capybara_user'}
-                      defaultTag="CAPY"
                       userId={(() => {
                         try { return localStorage.getItem('capy-uid') || ''; } catch { return ''; }
                       })()}
                       onDecodedFriend={(payload) => {
                         const nextCode = String(payload?.code || friendInput || '').trim().slice(0, 100);
                         const nextName = String(payload?.handle || payload?.username || payload?.name || '').trim();
-                        const nextTag = String(payload?.tag || '').trim();
 
                         if (nextCode) {
                           setFriendInput(nextCode);
                         }
                         setDecodedFriend(
                           nextName
-                            ? { code: nextCode, name: nextName, tag: nextTag }
+                            ? { code: nextCode, name: nextName }
                             : null
                         );
                         setFriendInputError('');
