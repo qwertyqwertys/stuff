@@ -1750,6 +1750,13 @@
     "url": "/stores/games-html/fancy-pants-adventure-4-part-1.html",
     "thumbnail": "/assets/fancypantsadventure4part1.png",
     "category": "Platformer"
+  },
+  {
+    "id": "fancy-pants-adventure-4-part-2",
+    "title": "Fancy Pants Adventure 4 Part 2",
+    "url": "/stores/games-html/fancy-pants-adventure-4-part-2.html",
+    "thumbnail": "/assets/fancypantsadventure4part2.jpg",
+    "category": "Platformer"
   }
 ]
     
