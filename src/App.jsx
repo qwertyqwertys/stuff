@@ -956,7 +956,7 @@ function MainDashboard({
 
   const safeDecode = (str) => {
     try {
-      let base64 = str.trim().replace(/-/g, '+').replace(/_/g, '/');
+      let base64 = String(str || '').trim().replace(/-/g, '+').replace(/_/g, '/');
       while (base64.length % 4 !== 0) base64 += '=';
       return JSON.parse(decodeURIComponent(escape(atob(base64))));
     } catch (e) {
@@ -1500,6 +1500,22 @@ function MainDashboard({
     if (!selectedFriendId || selectedFriendId === 'me') return null;
     const friend = friends.find(f => f.code === selectedFriendId);
     if (!friend) return null;
+
+    if (String(friend.code || '').startsWith('CAPY1-')) {
+      return {
+        ...friend,
+        decoded: {
+          n: friend.name || 'Capy Friend',
+          id: friend.id || friend.tag || friend.code,
+          tag: friend.tag || '',
+          f: [],
+          t: {},
+          p: friend.avatar || '',
+          a: [],
+        },
+      };
+    }
+
     const decoded = safeDecode(selectedFriendId);
     return decoded ? { ...friend, decoded } : friend;
   }, [friends, selectedFriendId]);
@@ -1902,19 +1918,55 @@ function MainDashboard({
         setCustomIcon={(val) => { setCustomIcon(val); localStorage.setItem('capy-custom-icon', val); }}
         isLightMode={isLightMode}
         setIsLightMode={setIsLightMode}
-        onAddFriend={(code) => {
-          const decodedData = safeDecode(code);
+        onAddFriend={(input) => {
+          const isObj = input && typeof input === 'object';
+          const rawCode = String(isObj ? input.code : input || '').trim();
+
+          if (!rawCode) {
+            alert("Invalid Friend Code!");
+            return;
+          }
+
+          if (rawCode.startsWith('CAPY1-')) {
+            const name = String(isObj ? input.name : '').trim() || 'Capy Friend';
+            const tag = String(isObj ? input.tag : '').trim();
+            const friendId = tag || rawCode;
+
+            if (name.toLowerCase() === displayName.toLowerCase()) {
+              alert("You cannot add yourself!");
+              return;
+            }
+
+            const otherFriends = friends.filter((f) => {
+              if (f.code === rawCode) return false;
+              if (f.id && f.id === friendId) return false;
+              const existingData = safeDecode(f.code);
+              return existingData?.id !== friendId;
+            });
+
+            const updatedFriends = [
+              ...otherFriends,
+              { name, code: rawCode, tag, id: friendId },
+            ];
+            setFriends(updatedFriends);
+            localStorage.setItem('capy-friends', JSON.stringify(updatedFriends));
+            setNotification(`Added ${name}!`);
+            return;
+          }
+
+          const decodedData = safeDecode(rawCode);
           if (decodedData && decodedData.id) {
             const { n: name, id: friendId } = decodedData;
             if (name.toLowerCase() === displayName.toLowerCase()) {
               alert("You cannot add yourself!");
               return;
             }
-            const otherFriends = friends.filter(f => {
+            const otherFriends = friends.filter((f) => {
+              if (f.id && f.id === friendId) return false;
               const existingData = safeDecode(f.code);
               return existingData?.id !== friendId;
             });
-            const updatedFriends = [...otherFriends, { name, code: code.trim() }];
+            const updatedFriends = [...otherFriends, { name, code: rawCode, id: friendId }];
             setFriends(updatedFriends);
             localStorage.setItem('capy-friends', JSON.stringify(updatedFriends));
             setNotification(`Added ${name}!`);
