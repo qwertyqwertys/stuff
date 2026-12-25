@@ -582,6 +582,7 @@ function MainDashboard({
       setRemoteFriendProfiles((prev) => ({
         ...prev,
         [friend.code]: profile,
+        ...(friend.id ? { [friend.id]: profile } : {}),
       }));
       return profile;
     } catch {
@@ -589,9 +590,75 @@ function MainDashboard({
     }
   }, []);
 
+  const pullMyServerFriends = useCallback(async () => {
+    const myUserId = localStorage.getItem('capy-uid') || uniqueId || '';
+    const myCapCode = localStorage.getItem('capy-friend-code') || localStorage.getItem('capy-code') || '';
+    if (!myUserId && !myCapCode) return;
+
+    try {
+      const params = new URLSearchParams();
+      if (myUserId) params.set('user_id', myUserId);
+      if (myCapCode) params.set('code', myCapCode);
+
+      const res = await fetch(`${PROFILE_API_URL}?${params.toString()}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      const serverFriends = Array.isArray(data?.profile?.friends) ? data.profile.friends : [];
+      if (serverFriends.length === 0) return;
+
+      setFriends((prev) => {
+        const map = new Map();
+        for (const f of prev) {
+          const key = String(f.id || f.code || '');
+          if (key) map.set(key, f);
+        }
+        for (const sf of serverFriends) {
+          const idKey = String(sf.id || '');
+          const codeKey = String(sf.code || '');
+          const existing = (idKey && map.get(idKey)) || (codeKey && map.get(codeKey));
+          const mergedItem = {
+            id: sf.id || existing?.id || codeKey,
+            code: existing?.code || sf.code || idKey,
+            name: sf.name || existing?.name || 'Capy Friend',
+            avatar: sf.avatar || existing?.avatar || '',
+          };
+          if (mergedItem.id) map.set(mergedItem.id, mergedItem);
+          if (mergedItem.code) map.set(mergedItem.code, mergedItem);
+        }
+
+        const deduped = [];
+        const seen = new Set();
+        for (const item of map.values()) {
+          const sig = `${item.id || ''}::${item.code || ''}`;
+          if (seen.has(sig)) continue;
+          seen.add(sig);
+          deduped.push(item);
+        }
+
+        localStorage.setItem('capy-friends', JSON.stringify(deduped));
+        return deduped;
+      });
+    } catch {}
+  }, [uniqueId]);
+
+  useEffect(() => {
+    void pullMyServerFriends();
+    const interval = setInterval(() => {
+      if (!document.hidden) void pullMyServerFriends();
+    }, 15000);
+    const onFocus = () => void pullMyServerFriends();
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onFocus);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onFocus);
+    };
+  }, [pullMyServerFriends]);
+
   useEffect(() => {
     if (!selectedFriendId || selectedFriendId === 'me') return;
-    const friend = friends.find((f) => f.code === selectedFriendId);
+    const friend = friends.find((f) => f.code === selectedFriendId || f.id === selectedFriendId);
     if (friend) {
       void fetchFriendProfile(friend);
     }
@@ -1306,6 +1373,18 @@ function MainDashboard({
     return Array.from(new Set([...(achievements || []), ...fromStorage]));
   }, [achievements]);
 
+  useEffect(() => {
+    if (earnedAchievementIds.length === 0) return;
+    void syncProfileToBackend({
+      username: displayName,
+      avatarUrl: profilePic || null,
+      frameUrl: selectedFrame || null,
+      effectUrl: selectedEffect || null,
+      favoritesList: favorites,
+      friendsList: friends,
+    });
+  }, [earnedAchievementIds, displayName, profilePic, selectedFrame, selectedEffect, favorites, friends, syncProfileToBackend]);
+
   const handleBackgroundUpload = (e) => {
     const file = e.target.files[0];
     if (file) {
@@ -1585,10 +1664,10 @@ function MainDashboard({
 
   const currentFriend = useMemo(() => {
     if (!selectedFriendId || selectedFriendId === 'me') return null;
-    const friend = friends.find(f => f.code === selectedFriendId);
+    const friend = friends.find(f => f.code === selectedFriendId || f.id === selectedFriendId);
     if (!friend) return null;
 
-    const remote = remoteFriendProfiles[friend.code];
+    const remote = remoteFriendProfiles[friend.code] || (friend.id ? remoteFriendProfiles[friend.id] : null);
     const decoded = String(friend.code || '').startsWith('CAPY1-')
       ? null
       : safeDecode(friend.code);
@@ -2090,11 +2169,11 @@ function MainDashboard({
         onViewFriend={(friend) => {
           void fetchFriendProfile(friend);
           setSelectedFriendId(null);
-          setTimeout(() => setSelectedFriendId(friend.code), 10);
+          setTimeout(() => setSelectedFriendId(friend.code || friend.id), 10);
         }}
         onRefreshFriend={async (code) => {
           setIsSyncing(true);
-          const friend = friends.find((f) => f.code === code);
+          const friend = friends.find((f) => f.code === code || f.id === code);
           if (friend) {
             await fetchFriendProfile(friend);
           }
