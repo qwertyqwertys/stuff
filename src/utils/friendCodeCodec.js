@@ -1,11 +1,11 @@
 let portalCorePromise = null;
 
-const WASM_MODULES = import.meta.glob('../../portal_core/pkg/portal_core.js');
+const WASM_MODULES = import.meta.glob('../../crates/portal_core/pkg/portal_core.js');
 
 async function loadPortalCore() {
   if (!portalCorePromise) {
     portalCorePromise = (async () => {
-      const loader = WASM_MODULES['../../portal_core/pkg/portal_core.js'];
+      const loader = WASM_MODULES['../../crates/portal_core/pkg/portal_core.js'];
       if (!loader) {
         return null;
       }
