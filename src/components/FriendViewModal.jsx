@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { X, UserCircle, Heart, Trophy } from 'lucide-react';
+import { X, Heart, Trophy, Users } from 'lucide-react';
 import { ProfileAvatar } from './SettingsModal';
 import { getUnemployedBiggieProgress } from '../utils/unemployedBiggieAchievement';
 
@@ -12,13 +12,33 @@ const TROPHIES = [
   { id: 'unemployed_biggie', name: 'Unemployed Biggie', desc: 'Play 20 games about food, or stuff you can eat you unemployed fattie', icon: '🍔' }
 ];
 
+const TROPHY_ID_ALIASES = {
+  goat: 'first_game',
+  firstgame: 'first_game',
+  first_game: 'first_game',
+  f_student: 'marathon',
+  marathon: 'marathon',
+  collector: 'collector',
+  d_student: 'loyal',
+  loyal: 'loyal',
+  artist: 'styler',
+  styler: 'styler',
+  unemployed_biggie: 'unemployed_biggie',
+  biggie: 'unemployed_biggie',
+};
+
+function normalizeTrophyId(id) {
+  const key = String(id || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
+  return TROPHY_ID_ALIASES[key] || key;
+}
+
 // Helper to validate and clean up avatar image URLs (filters out broken Imgur links)
 function getValidAvatar(url) {
   if (
-    !url || 
-    typeof url !== 'string' || 
-    url.trim() === '' || 
-    url.includes('i.imgur.com/7gK1QvK.png') || 
+    !url ||
+    typeof url !== 'string' ||
+    url.trim() === '' ||
+    url.includes('i.imgur.com/7gK1QvK.png') ||
     url.includes('imgur.com/a/')
   ) {
     return '';
@@ -42,11 +62,11 @@ function DefaultProfileIcon() {
 function formatGameTitle(gameId, gamesData = []) {
   if (!gameId) return '';
 
-  const game = gamesData.find(g => 
-    String(g.id).toLowerCase() === String(gameId).toLowerCase() || 
-    String(g.title || g.name).toLowerCase() === String(gameId).toLowerCase()
+  const game = gamesData.find(g =>
+    String(g.id).toLowerCase() === String(gameId).toLowerCase() ||
+    String(g.title || g.name || '').toLowerCase() === String(gameId).toLowerCase()
   );
-  
+
   if (game?.title) return game.title;
   if (game?.name) return game.name;
 
@@ -60,6 +80,16 @@ function formatGameTitle(gameId, gamesData = []) {
       .replace(/\b\w/g, c => c.toUpperCase());
   }
   return String(gameId);
+}
+
+function getPlaySeconds(timesObj, gameId) {
+  if (!timesObj || typeof timesObj !== 'object') return 0;
+  if (timesObj[gameId] !== undefined) return Number(timesObj[gameId]) || 0;
+  const target = String(gameId).toLowerCase();
+  for (const [k, v] of Object.entries(timesObj)) {
+    if (String(k).toLowerCase() === target) return Number(v) || 0;
+  }
+  return 0;
 }
 
 // UTF-8 safe Base64 Friend Code generator
@@ -81,114 +111,138 @@ function generateFriendCode(name, pfp, favs, times, achievements) {
   }
 }
 
-export function FriendViewModal({ friend, gamesData = [], onClose, ownPfp, isOwnProfile, myAchievements = [], userFavs = [], userTimes = {} }) {
-  // Always declare hooks before any conditional return
+function parseArray(val) {
+  if (Array.isArray(val)) return val;
+  if (typeof val === 'string') {
+    try {
+      const parsed = JSON.parse(val);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+
+function parseObject(val) {
+  if (val && typeof val === 'object' && !Array.isArray(val)) return val;
+  if (typeof val === 'string') {
+    try {
+      const parsed = JSON.parse(val);
+      return (parsed && typeof parsed === 'object') ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+  return {};
+}
+
+export function FriendViewModal({
+  friend,
+  gamesData = [],
+  onClose,
+  onSelectFriend,
+  ownPfp,
+  isOwnProfile,
+  myAchievements = [],
+  userFavs = [],
+  userTimes = {},
+}) {
   const [showRemainingBiggie, setShowRemainingBiggie] = useState(false);
 
   const biggieProgress = useMemo(() => {
     return getUnemployedBiggieProgress();
   }, [myAchievements, friend, isOwnProfile]);
 
-  if (!isOwnProfile && (!friend || (!friend.decoded && !friend.f && !friend.favs))) return null;
+  if (!isOwnProfile && (!friend || (!friend.decoded && !friend.f && !friend.favs && !friend.favorites))) {
+    return null;
+  }
 
-  // Safe parsers in case data comes in as a JSON string from localStorage
-  const parseArray = (val) => {
-    if (Array.isArray(val)) return val;
-    if (typeof val === 'string') {
-      try {
-        const parsed = JSON.parse(val);
-        return Array.isArray(parsed) ? parsed : [];
-      } catch (e) {
-        return [];
-      }
-    }
-    return [];
-  };
+  const decoded = friend?.decoded || {};
 
-  const parseObject = (val) => {
-    if (val && typeof val === 'object' && !Array.isArray(val)) return val;
-    if (typeof val === 'string') {
-      try {
-        const parsed = JSON.parse(val);
-        return (parsed && typeof parsed === 'object') ? parsed : {};
-      } catch (e) {
-        return {};
-      }
-    }
-    return {};
-  };
-
-  const rawPfp = isOwnProfile ? (ownPfp || friend?.pfp || friend?.p) : (friend?.decoded?.p || friend?.pfp || friend?.p);
+  const rawPfp = isOwnProfile
+    ? (ownPfp || friend?.pfp || friend?.p || decoded?.p || decoded?.avatar_url)
+    : (decoded?.p || decoded?.avatar_url || friend?.avatar_url || friend?.pfp || friend?.p);
   const displayPfp = getValidAvatar(rawPfp);
 
-  const displayName = isOwnProfile ? "You" : (friend?.decoded?.n || friend?.displayName || friend?.name || "User");
-  
-  const rawFavs = isOwnProfile 
-    ? (userFavs.length > 0 ? userFavs : (friend?.favs || friend?.f || [])) 
-    : (friend?.decoded?.f || friend?.favs || friend?.f || []);
-  const displayFavs = parseArray(rawFavs);
+  const displayName = isOwnProfile
+    ? 'You'
+    : (decoded?.n || decoded?.username || friend?.displayName || friend?.name || 'User');
 
-  const rawTimes = isOwnProfile 
-    ? (Object.keys(userTimes).length > 0 ? userTimes : (friend?.times || friend?.t || {})) 
-    : (friend?.decoded?.t || friend?.times || friend?.t || {});
+  const rawFavs = isOwnProfile
+    ? (userFavs.length > 0 ? userFavs : (friend?.favs || friend?.favorites || friend?.f || []))
+    : (decoded?.f || decoded?.favorites || friend?.favorites || friend?.favs || friend?.f || []);
+  const displayFavs = Array.from(new Set(parseArray(rawFavs).map(String).filter(Boolean)));
+
+  const rawTimes = isOwnProfile
+    ? (Object.keys(userTimes).length > 0 ? userTimes : (friend?.times || friend?.playtimes || friend?.t || {}))
+    : (decoded?.t || decoded?.playtimes || friend?.playtimes || friend?.times || friend?.t || {});
   const displayTimes = parseObject(rawTimes);
-  
-  const rawAchievements = isOwnProfile 
-    ? (myAchievements.length > 0 ? myAchievements : (friend?.achievements || friend?.a || [])) 
-    : (friend?.decoded?.a || friend?.achievements || friend?.a || []);
-  const displayAchievements = parseArray(rawAchievements);
 
-  const friendCodeDisplay = isOwnProfile 
-    ? (localStorage.getItem('capy-friend-code') || 
-       localStorage.getItem('capy-code') || 
+  const rawAchievements = isOwnProfile
+    ? (myAchievements.length > 0 ? myAchievements : (friend?.achievements || friend?.a || []))
+    : (decoded?.a || decoded?.achievements || friend?.achievements || friend?.a || []);
+  const displayAchievements = Array.from(
+    new Set(parseArray(rawAchievements).map(normalizeTrophyId).filter(Boolean))
+  );
+
+  const rawFriends = isOwnProfile
+    ? (friend?.friends || decoded?.friends || [])
+    : (friend?.friends || decoded?.friends || []);
+  const displayFriends = parseArray(rawFriends).filter(Boolean);
+
+  const friendCodeDisplay = isOwnProfile
+    ? (localStorage.getItem('capy-friend-code') ||
+       localStorage.getItem('capy-code') ||
        generateFriendCode(displayName, displayPfp, displayFavs, displayTimes, displayAchievements))
     : '';
 
-  // Only render your own frames/effects if it's your profile, or the friend's specific frame if they have one equipped
-  const activeFrame = isOwnProfile 
-    ? (localStorage.getItem('capy-selected-frame') || '') 
-    : (friend?.frameUrl || '');
-    
-  const activeEffect = isOwnProfile 
-    ? (localStorage.getItem('capy-selected-effect') || '') 
-    : (friend?.effectUrl || '');
+  const activeFrame = isOwnProfile
+    ? (localStorage.getItem('capy-selected-frame') || decoded?.frame || friend?.frame_url || friend?.frameUrl || '')
+    : (decoded?.frame || decoded?.frame_url || friend?.frame_url || friend?.frameUrl || '');
+
+  const activeEffect = isOwnProfile
+    ? (localStorage.getItem('capy-selected-effect') || decoded?.effect || friend?.effect_url || friend?.effectUrl || '')
+    : (decoded?.effect || decoded?.effect_url || friend?.effect_url || friend?.effectUrl || '');
 
   return (
     <div className="fixed inset-0 z-[600] flex items-center justify-center p-4 bg-black/90 backdrop-blur-md">
       <div className="bg-zinc-900 border border-[var(--theme)]/30 p-8 rounded-3xl max-w-sm w-full relative shadow-[0_0_50px_rgba(0,0,0,0.5)] space-y-6 flex flex-col max-h-[90vh] overflow-hidden">
-        
-        <button onClick={onClose} className="absolute top-4 right-4 text-zinc-500 hover:text-white transition-colors z-30">
+        <button
+          onClick={onClose}
+          className="absolute top-4 right-4 text-zinc-500 hover:text-white transition-colors z-30"
+        >
           <X />
         </button>
-        
+
         <div className="overflow-y-auto overflow-x-visible space-y-6 pr-1 custom-scrollbar">
           {/* Profile Header */}
           <div className="text-center space-y-2 pt-2">
             <div className="w-28 h-28 mx-auto flex items-center justify-center relative overflow-visible p-3">
               {displayPfp ? (
-                <ProfileAvatar 
-                  pfpUrl={displayPfp} 
-                  frameUrl={activeFrame} 
-                  effectUrl={activeEffect} 
-                  size="w-24 h-24" 
+                <ProfileAvatar
+                  pfpUrl={displayPfp}
+                  frameUrl={activeFrame}
+                  effectUrl={activeEffect}
+                  size="w-24 h-24"
                 />
               ) : (
                 <div className="relative w-24 h-24 flex items-center justify-center overflow-visible">
                   <DefaultProfileIcon />
                   {activeFrame && (
-                    <img 
-                      src={activeFrame} 
-                      alt="Frame" 
+                    <img
+                      src={activeFrame}
+                      alt="Frame"
                       className="absolute inset-0 w-full h-full pointer-events-none object-contain scale-125 z-20"
                     />
                   )}
                 </div>
               )}
             </div>
-            
+
             <h3 className="text-2xl font-black tracking-tighter text-white">{displayName}</h3>
             <p className="text-[10px] font-black text-zinc-500 uppercase tracking-widest">
-              {isOwnProfile ? "Your Profile" : "Friend Profile"}
+              {isOwnProfile ? 'Your Profile' : 'Friend Profile'}
             </p>
           </div>
 
@@ -204,13 +258,13 @@ export function FriendViewModal({ friend, gamesData = [], onClose, ownPfp, isOwn
                 const remainingList = biggieProgress?.remainingItems || [];
 
                 return (
-                  <div 
-                    key={trophy.id} 
+                  <div
+                    key={trophy.id}
                     className={`p-2 rounded-xl border transition-all duration-300 ${
                       isBiggie && showRemainingBiggie
                         ? 'col-span-2 border-yellow-500/30 bg-zinc-800/70 opacity-100 grayscale-0'
-                        : isEarned 
-                          ? 'border-yellow-500/30 bg-yellow-500/5 opacity-100 grayscale-0' 
+                        : isEarned
+                          ? 'border-yellow-500/30 bg-yellow-500/5 opacity-100 grayscale-0'
                           : 'border-white/5 opacity-20 grayscale'
                     }`}
                   >
@@ -265,7 +319,7 @@ export function FriendViewModal({ friend, gamesData = [], onClose, ownPfp, isOwn
               {displayFavs.length > 0 ? (
                 displayFavs.map((gameId) => {
                   const title = formatGameTitle(gameId, gamesData);
-                  const playSeconds = displayTimes[gameId] || 0;
+                  const playSeconds = getPlaySeconds(displayTimes, gameId);
                   const playMins = Math.floor(playSeconds / 60);
 
                   return (
@@ -279,6 +333,40 @@ export function FriendViewModal({ friend, gamesData = [], onClose, ownPfp, isOwn
                 })
               ) : (
                 <p className="text-xs text-zinc-600 text-center py-4 italic">No favorites yet...</p>
+              )}
+            </div>
+          </div>
+
+          {/* Friends Section */}
+          <div className="space-y-3">
+            <label className="text-[10px] font-black text-sky-400 uppercase tracking-widest flex items-center gap-2">
+              <Users className="w-3 h-3" /> Friends ({displayFriends.length})
+            </label>
+            <div className="grid gap-2 max-h-[140px] overflow-y-auto pr-1 custom-scrollbar">
+              {displayFriends.length > 0 ? (
+                displayFriends.map((f, idx) => {
+                  const item = typeof f === 'string' ? { code: f, name: f } : f;
+                  const fName = item?.name || item?.username || 'Capy Friend';
+                  const fCode = item?.code || item?.id || String(idx);
+                  const canOpen = typeof onSelectFriend === 'function' && !isOwnProfile;
+
+                  return (
+                    <button
+                      key={`${fCode}-${idx}`}
+                      type="button"
+                      disabled={!canOpen}
+                      onClick={() => canOpen && onSelectFriend(item)}
+                      className={`flex items-center justify-between bg-white/5 p-2.5 rounded-xl border border-white/5 text-left ${
+                        canOpen ? 'hover:bg-white/10 cursor-pointer' : 'cursor-default'
+                      }`}
+                    >
+                      <span className="text-xs font-bold text-white truncate">{fName}</span>
+                      <span className="text-[10px] font-mono text-zinc-500 ml-2 shrink-0">Friend</span>
+                    </button>
+                  );
+                })
+              ) : (
+                <p className="text-xs text-zinc-600 text-center py-3 italic">No friends yet...</p>
               )}
             </div>
           </div>
