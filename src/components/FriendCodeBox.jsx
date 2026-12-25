@@ -43,8 +43,10 @@ export function FriendCodeBox({
     e.preventDefault();
     setBusy(true);
 
+    const cleanCode = inputCode.trim();
+
     try {
-      const res = await decodeFriendCode(inputCode);
+      const res = await decodeFriendCode(cleanCode);
       if (!res?.ok || !res.payload) {
         setDecodedPayload(null);
         setStatus(`Decode failed: ${res?.error || 'invalid_code'}`);
@@ -54,7 +56,7 @@ export function FriendCodeBox({
       setDecodedPayload(res.payload);
       setStatus(`Decoded ${res.payload.handle}`);
       if (typeof onDecodedFriend === 'function') {
-        onDecodedFriend(res.payload);
+        onDecodedFriend({ ...res.payload, code: cleanCode });
       }
     } catch (err) {
       setDecodedPayload(null);
@@ -63,7 +65,7 @@ export function FriendCodeBox({
       setBusy(false);
     }
   }
-
+  
   async function handleCopy() {
     if (!generatedCode) return;
     try {
