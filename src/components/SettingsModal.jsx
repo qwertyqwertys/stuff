@@ -1399,7 +1399,7 @@ function SettingsModalContent({
   }, [show, onClose, cropperOpen]);
 
   const handleAddDecodedFriend = useCallback((candidate = decodedFriend) => {
-    const code = String(candidate?.code || friendInput || '').trim();
+    const code = String(candidate?.code || '').trim().slice(0, 100);
     const name = String(candidate?.name || '').trim();
 
     if (!code || !code.startsWith('CAPY1-') || !name) {
@@ -1407,14 +1407,15 @@ function SettingsModalContent({
       return;
     }
 
-    if (friendCode && code === String(friendCode).trim()) {
+    const ownCode = String(friendCode || '').trim();
+    if (ownCode && code.toLowerCase() === ownCode.toLowerCase()) {
       setFriendInputError("You can't add your own friend code.");
       return;
     }
 
     const alreadyExists = Array.isArray(friends) && friends.some((f) => {
       if (!f) return false;
-      return f.code === code;
+      return String(f.code || '').trim().toLowerCase() === code.toLowerCase();
     });
 
     if (alreadyExists) {
@@ -1428,7 +1429,7 @@ function SettingsModalContent({
     }
     setFriendInput('');
     setDecodedFriend(null);
-  }, [decodedFriend, friendInput, friendCode, friends, onAddFriend]);
+  }, [decodedFriend, friendCode, friends, onAddFriend]);
 
   if (!show) {
     return <FpsPingHud enabled={showPerfHud} />;
@@ -1443,14 +1444,14 @@ function SettingsModalContent({
   };
 
   const handleAddFriendClick = () => {
-    const trimmed = friendInput.trim();
+    const trimmed = friendInput.trim().slice(0, 100);
     if (!trimmed) {
       setFriendInputError('Paste a friend’s CAPY1- code, click Decode below, then add them.');
       document.getElementById('friend-code-input')?.focus();
       return;
     }
 
-    if (decodedFriend && decodedFriend.code === trimmed) {
+    if (decodedFriend && decodedFriend.code.toLowerCase() === trimmed.toLowerCase()) {
       handleAddDecodedFriend(decodedFriend);
       return;
     }
@@ -2139,7 +2140,7 @@ function SettingsModalContent({
                         onChange={(e) => {
                           const next = e.target.value.slice(0, 100);
                           setFriendInput(next);
-                          if (decodedFriend && decodedFriend.code !== next.trim()) {
+                          if (decodedFriend && decodedFriend.code.toLowerCase() !== next.trim().toLowerCase()) {
                             setDecodedFriend(null);
                           }
                           if (friendInputError) setFriendInputError('');
@@ -2220,18 +2221,28 @@ function SettingsModalContent({
                         try { return localStorage.getItem('capy-uid') || ''; } catch { return ''; }
                       })()}
                       onDecodedFriend={(payload) => {
-                        const nextCode = String(payload?.code || friendInput || '').trim().slice(0, 100);
+                        const payloadCode = String(payload?.code || '').trim().slice(0, 100);
+                        const inputTrimmed = friendInput.trim().slice(0, 100);
+                        const nextCode = payloadCode.startsWith('CAPY1-')
+                          ? payloadCode
+                          : inputTrimmed.startsWith('CAPY1-')
+                            ? inputTrimmed
+                            : '';
                         const nextName = String(payload?.handle || payload?.username || payload?.name || '').trim();
 
                         if (nextCode) {
                           setFriendInput(nextCode);
                         }
                         setDecodedFriend(
-                          nextName
+                          nextCode && nextName
                             ? { code: nextCode, name: nextName }
                             : null
                         );
-                        setFriendInputError('');
+                        setFriendInputError(
+                          nextCode && nextName
+                            ? ''
+                            : 'Could not read a valid CAPY1- code and name. Check the code and click Decode.'
+                        );
                         document.getElementById('friend-code-input')?.focus();
                       }}
                     />
