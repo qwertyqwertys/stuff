@@ -1057,19 +1057,18 @@ function SettingsModalContent({
         setCustomThemeColor(saved && /^#[0-9A-F]{6}$/i.test(saved) && saved.toLowerCase() !== DEFAULT_ACCENT_COLOR.toLowerCase() ? saved : null);
       } catch (e) {}
     };
-    window.addEventListener(SETTINGS_UPDATED_EVENT, syncSettings);
-    window.addEventListener('capy-bg-updated', syncBgColor);
-    window.addEventListener('storage', () => {
+    const handleStorage = () => {
       syncSettings();
       syncBgColor();
       syncCustomAccent();
-    });
+    };
+    window.addEventListener(SETTINGS_UPDATED_EVENT, syncSettings);
+    window.addEventListener('capy-bg-updated', syncBgColor);
+    window.addEventListener('storage', handleStorage);
     return () => {
       window.removeEventListener(SETTINGS_UPDATED_EVENT, syncSettings);
       window.removeEventListener('capy-bg-updated', syncBgColor);
-      window.removeEventListener('storage', syncSettings);
-      window.removeEventListener('storage', syncBgColor);
-      window.removeEventListener('storage', syncCustomAccent);
+      window.removeEventListener('storage', handleStorage);
     };
   }, []);
 
@@ -1399,18 +1398,6 @@ function SettingsModalContent({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [show, onClose, cropperOpen]);
 
-  if (!show) {
-    return <FpsPingHud enabled={showPerfHud} />;
-  }
-
-  const handleCopyCode = () => {
-    if (friendCode) {
-      navigator.clipboard.writeText(friendCode);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    }
-  };
-
   const handleAddDecodedFriend = useCallback((candidate = decodedFriend) => {
     const code = String(candidate?.code || friendInput || '').trim();
     const name = String(candidate?.name || '').trim();
@@ -1445,6 +1432,18 @@ function SettingsModalContent({
     setFriendInput('');
     setDecodedFriend(null);
   }, [decodedFriend, friendInput, friendCode, friends, onAddFriend]);
+
+  if (!show) {
+    return <FpsPingHud enabled={showPerfHud} />;
+  }
+
+  const handleCopyCode = () => {
+    if (friendCode) {
+      navigator.clipboard.writeText(friendCode);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    }
+  };
 
   const handleAddFriendClick = () => {
     const trimmed = friendInput.trim();
