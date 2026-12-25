@@ -1,15 +1,34 @@
-import initWasm, {
-  encode_friend_code,
-  decode_friend_code,
-} from '../../portal_core/pkg/portal_core.js';
+let portalCorePromise = null;
 
-let initPromise = null;
+const WASM_MODULES = import.meta.glob('../../portal_core/pkg/portal_core.js');
+
+async function loadPortalCore() {
+  if (!portalCorePromise) {
+    portalCorePromise = (async () => {
+      const loader = WASM_MODULES['../../portal_core/pkg/portal_core.js'];
+      if (!loader) {
+        return null;
+      }
+
+      try {
+        const mod = await loader();
+        if (typeof mod.default === 'function') {
+          await mod.default();
+        }
+        return mod;
+      } catch (err) {
+        console.warn('[friendCodeCodec] Failed to initialize portal_core Wasm:', err);
+        return null;
+      }
+    })();
+  }
+
+  return portalCorePromise;
+}
 
 export async function ensurePortalCore() {
-  if (!initPromise) {
-    initPromise = initWasm();
-  }
-  await initPromise;
+  const mod = await loadPortalCore();
+  return Boolean(mod);
 }
 
 function safeParseResponse(rawJson) {
@@ -24,8 +43,17 @@ function safeParseResponse(rawJson) {
 }
 
 export async function encodeFriendCode({ handle, tag, userId = '' }) {
-  await ensurePortalCore();
-  const raw = encode_friend_code(
+  const mod = await loadPortalCore();
+  if (!mod || typeof mod.encode_friend_code !== 'function') {
+    return {
+      ok: false,
+      error: 'portal_core_wasm_not_built',
+      code: null,
+      payload: null,
+    };
+  }
+
+  const raw = mod.encode_friend_code(
     String(handle ?? ''),
     String(tag ?? ''),
     String(userId ?? '')
@@ -34,7 +62,16 @@ export async function encodeFriendCode({ handle, tag, userId = '' }) {
 }
 
 export async function decodeFriendCode(rawCode) {
-  await ensurePortalCore();
-  const raw = decode_friend_code(String(rawCode ?? ''));
+  const mod = await loadPortalCore();
+  if (!mod || typeof mod.decode_friend_code !== 'function') {
+    return {
+      ok: false,
+      error: 'portal_core_wasm_not_built',
+      code: null,
+      payload: null,
+    };
+  }
+
+  const raw = mod.decode_friend_code(String(rawCode ?? ''));
   return safeParseResponse(raw);
 }
