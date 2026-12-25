@@ -48,6 +48,7 @@ const DEFAULT_COLOR = '#38bdf8';
 const DEFAULT_GLOW = 50;
 const CAPY_LOGO = "https://img.icons8.com/color/32/capybara.png";
 const PROFILE_API_URL = 'https://capybara-science-backend.ljkl.workers.dev/api/profile';
+const FRIENDS_ADD_API_URL = 'https://capybara-science-backend.ljkl.workers.dev/api/friends/add';
 const CUSTOM_CLOAK_STORAGE_KEY = 'capy_custom_tab_cloak_v1';
 const PERF_HUD_STORAGE_KEY = 'capy-show-perf-hud';
 const CARD_DENSITY_STORAGE_KEY = 'capy-card-density';
@@ -427,6 +428,7 @@ function MainDashboard({
   const [isMusicOpen, setIsMusicOpen] = useState(false);
   const [isPlaying, setIsPlaying] = useState(true);
   const [customUrlCloak, setCustomUrlCloak] = useState(() => loadCustomTabCloak());
+  const [remoteFriendProfiles, setRemoteFriendProfiles] = useState({});
 
   const [uniqueId] = useState(() => {
     let id = localStorage.getItem('capy-unique-id');
@@ -439,7 +441,72 @@ function MainDashboard({
     return id;
   });
 
-  const syncProfileToBackend = useCallback(async ({ username, avatarUrl, frameUrl, effectUrl }) => {
+  const [achievements, setAchievements] = useState([]);
+  const [activeCloak, setActiveCloak] = useState(() => localStorage.getItem('capy-cloak-type') || 'google');
+  const [theme, setTheme] = useState(() => localStorage.getItem('capy-theme') || DEFAULT_COLOR);
+  const [glowIntensity, setGlowIntensity] = useState(() => Number(localStorage.getItem('capy-glow')) || DEFAULT_GLOW);
+  const [selectedFrame, setSelectedFrame] = useState(() => localStorage.getItem('capy-selected-frame') || '');
+  const [selectedEffect, setSelectedEffect] = useState(() => localStorage.getItem('capy-selected-effect') || '');
+  const [selectedFont, setSelectedFont] = useState(() => getSavedFontId());
+  const [displayName, setDisplayNameState] = useState(() => resolveDisplayName());
+  const [profilePic, setProfilePic] = useState(() => localStorage.getItem('capy-pfp') || localStorage.getItem('capy-avatar') || '');
+  const [friends, setFriends] = useState(() => JSON.parse(localStorage.getItem('capy-friends') || '[]'));
+  const [selectedFriendId, setSelectedFriendId] = useState(null);
+  const [isSyncing, setIsSyncing] = useState(false);
+
+  const safeDecode = useCallback((str) => {
+    try {
+      let base64 = String(str || '').trim().replace(/-/g, '+').replace(/_/g, '/');
+      while (base64.length % 4 !== 0) base64 += '=';
+      return JSON.parse(decodeURIComponent(escape(atob(base64))));
+    } catch (e) {
+      console.error("Decode failed", e);
+      return null;
+    }
+  }, []);
+
+  const friendCode = useMemo(() => {
+    const currentFavs = favorites || [];
+    const topFavs = currentFavs.slice(0, 5);
+    const topTimes = {};
+    
+    topFavs.forEach(id => {
+      if (playtimes[id]) topTimes[id] = playtimes[id];
+    });
+
+    const data = {
+      n: displayName,
+      id: uniqueId,
+      f: topFavs,
+      t: topTimes,
+      p: profilePic,
+      a: achievements
+    };
+    
+    return btoa(unescape(encodeURIComponent(JSON.stringify(data)))).replace(/=/g, '');
+  }, [displayName, uniqueId, favorites, playtimes, profilePic, achievements]);
+
+  const fullSyncCode = useMemo(() => {
+    const data = {
+      n: displayName,
+      id: uniqueId,
+      p: profilePic,
+      t: theme,
+      g: glowIntensity,
+      favs: favorites,
+      ach: achievements
+    };
+    return btoa(unescape(encodeURIComponent(JSON.stringify(data)))).replace(/=/g, '');
+  }, [displayName, uniqueId, profilePic, theme, glowIntensity, favorites, achievements]);
+
+  const syncProfileToBackend = useCallback(async ({
+    username,
+    avatarUrl,
+    frameUrl,
+    effectUrl,
+    favoritesList,
+    friendsList,
+  } = {}) => {
     const userId = localStorage.getItem('capy-uid') || uniqueId || '';
     const finalUsername = String(
       username ??
@@ -451,22 +518,84 @@ function MainDashboard({
 
     if (!userId && !finalUsername) return;
 
+    const favsToSend = Array.isArray(favoritesList)
+      ? favoritesList
+      : (() => {
+          try {
+            const parsed = JSON.parse(localStorage.getItem('capy-favs') || '[]');
+            return Array.isArray(parsed) ? parsed : [];
+          } catch {
+            return [];
+          }
+        })();
+
+    const friendsToSend = Array.isArray(friendsList)
+      ? friendsList
+      : (() => {
+          try {
+            const parsed = JSON.parse(localStorage.getItem('capy-friends') || '[]');
+            return Array.isArray(parsed) ? parsed : [];
+          } catch {
+            return [];
+          }
+        })();
+
     try {
       await fetch(PROFILE_API_URL, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           user_id: userId,
+          friend_code: friendCode,
           username: finalUsername,
           avatar_url: avatarUrl ?? null,
           frame_url: frameUrl ?? null,
           effect_url: effectUrl ?? null,
+          favorites: favsToSend,
+          playtimes,
+          achievements,
+          friends: friendsToSend.map((f) => ({
+            code: f.code,
+            name: f.name,
+            id: f.id || f.code,
+          })),
         }),
       });
     } catch (err) {
       console.error('[App] Profile sync failed:', err);
     }
-  }, [uniqueId]);
+  }, [uniqueId, friendCode, playtimes, achievements]);
+
+  const fetchFriendProfile = useCallback(async (friend) => {
+    if (!friend) return null;
+    const lookupCode = encodeURIComponent(friend.code || '');
+    const lookupId = encodeURIComponent(friend.id || friend.code || '');
+    const url = `${PROFILE_API_URL}?code=${lookupCode}&user_id=${lookupId}`;
+
+    try {
+      const res = await fetch(url);
+      if (!res.ok) return null;
+      const data = await res.json();
+      const profile = data?.profile || data;
+      if (!profile || typeof profile !== 'object') return null;
+
+      setRemoteFriendProfiles((prev) => ({
+        ...prev,
+        [friend.code]: profile,
+      }));
+      return profile;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!selectedFriendId || selectedFriendId === 'me') return;
+    const friend = friends.find((f) => f.code === selectedFriendId);
+    if (friend) {
+      void fetchFriendProfile(friend);
+    }
+  }, [selectedFriendId, friends, fetchFriendProfile]);
 
   useEffect(() => {
     const syncCardDensity = () => setCardDensity(readSavedCardDensity());
@@ -523,18 +652,9 @@ function MainDashboard({
     return () => window.removeEventListener('message', handleMessage);
   }, []);
 
-  // --- EQUIPPED SHOP STATES ---
-  const [selectedFrame, setSelectedFrame] = useState(() => localStorage.getItem('capy-selected-frame') || '');
-  const [selectedEffect, setSelectedEffect] = useState(() => localStorage.getItem('capy-selected-effect') || '');
-  const [selectedFont, setSelectedFont] = useState(() => getSavedFontId());
-
   useEffect(() => {
     applyFontById(selectedFont);
   }, [selectedFont]);
-
-  // --- TOP-LEVEL DISPLAY NAME STATE WITH INSTANT EVENT SYNC ---
-  const [displayName, setDisplayNameState] = useState(() => resolveDisplayName());
-  const [profilePic, setProfilePic] = useState(() => localStorage.getItem('capy-pfp') || localStorage.getItem('capy-avatar') || '');
 
   const setDisplayName = useCallback((val) => {
     const cleaned = (val || '').trim().slice(0, 25) || resolveDisplayName();
@@ -552,8 +672,10 @@ function MainDashboard({
       avatarUrl: currentAvatar,
       frameUrl: currentFrame,
       effectUrl: currentEffect,
+      favoritesList: favorites,
+      friendsList: friends,
     });
-  }, [syncProfileToBackend]);
+  }, [syncProfileToBackend, favorites, friends]);
 
   useEffect(() => {
     const syncIdentityFromStorage = () => {
@@ -562,6 +684,10 @@ function MainDashboard({
       setProfilePic(nextPfp);
       setSelectedFrame(localStorage.getItem('capy-selected-frame') || '');
       setSelectedEffect(localStorage.getItem('capy-selected-effect') || '');
+      try {
+        const savedFavs = JSON.parse(localStorage.getItem('capy-favs') || '[]');
+        if (Array.isArray(savedFavs)) setFavorites(savedFavs);
+      } catch {}
     };
 
     window.addEventListener('capy-username-updated', syncIdentityFromStorage);
@@ -592,9 +718,6 @@ function MainDashboard({
       localStorage.removeItem('capy-selected-effect');
     }
   }, [selectedEffect]);
-
-  const [achievements, setAchievements] = useState([]);
-  const [activeCloak, setActiveCloak] = useState(() => localStorage.getItem('capy-cloak-type') || 'google');
 
   const activeIntervals = useRef([]);
 
@@ -724,8 +847,6 @@ function MainDashboard({
     }
   }, []);
 
-  const [theme, setTheme] = useState(() => localStorage.getItem('capy-theme') || DEFAULT_COLOR);
-  const [glowIntensity, setGlowIntensity] = useState(() => Number(localStorage.getItem('capy-glow')) || DEFAULT_GLOW);
   const [disguise, setDisguise] = useState(() => localStorage.getItem('capy-stealth-type') || 'none');
   const [customTitle, setCustomTitle] = useState(() => localStorage.getItem('capy-custom-title') || '');
   const [customIcon, setCustomIcon] = useState(() => localStorage.getItem('capy-custom-icon') || '');
@@ -762,9 +883,6 @@ function MainDashboard({
   });
   
   const [performanceMode, setPerformanceMode] = useState(() => localStorage.getItem('capy-perf-mode') === 'true');
-  const [friends, setFriends] = useState(() => JSON.parse(localStorage.getItem('capy-friends') || '[]'));
-  const [selectedFriendId, setSelectedFriendId] = useState(null);
-  const [isSyncing, setIsSyncing] = useState(false);
   const [isLightMode, setIsLightMode] = useState(() => localStorage.getItem('capy-light-mode') === 'true');
 
   const sessionId = useMemo(() => {
@@ -953,51 +1071,6 @@ function MainDashboard({
     window.addEventListener('resize', checkScroll);
     return () => window.removeEventListener('resize', checkScroll);
   }, [checkScroll]);
-
-  const safeDecode = (str) => {
-    try {
-      let base64 = String(str || '').trim().replace(/-/g, '+').replace(/_/g, '/');
-      while (base64.length % 4 !== 0) base64 += '=';
-      return JSON.parse(decodeURIComponent(escape(atob(base64))));
-    } catch (e) {
-      console.error("Decode failed", e);
-      return null;
-    }
-  };
-
-  const friendCode = useMemo(() => {
-    const currentFavs = favorites || [];
-    const topFavs = currentFavs.slice(0, 5);
-    const topTimes = {};
-    
-    topFavs.forEach(id => {
-      if (playtimes[id]) topTimes[id] = playtimes[id];
-    });
-
-    const data = {
-      n: displayName,
-      id: uniqueId,
-      f: topFavs,
-      t: topTimes,
-      p: profilePic,
-      a: achievements
-    };
-    
-    return btoa(unescape(encodeURIComponent(JSON.stringify(data)))).replace(/=/g, '');
-  }, [displayName, uniqueId, favorites, playtimes, profilePic, achievements]);
-
-  const fullSyncCode = useMemo(() => {
-    const data = {
-      n: displayName,
-      id: uniqueId,
-      p: profilePic,
-      t: theme,
-      g: glowIntensity,
-      favs: favorites,
-      ach: achievements
-    };
-    return btoa(unescape(encodeURIComponent(JSON.stringify(data)))).replace(/=/g, '');
-  }, [displayName, uniqueId, profilePic, theme, glowIntensity, favorites, achievements]);
 
   const effectiveThemeColor = christmasTheme ? CHRISTMAS_RED : theme;
 
@@ -1334,6 +1407,8 @@ function MainDashboard({
         avatarUrl: newPfp,
         frameUrl: selectedFrame || null,
         effectUrl: selectedEffect || null,
+        favoritesList: favorites,
+        friendsList: friends,
       });
 
       window.dispatchEvent(new Event('capy-pfp-updated'));
@@ -1372,22 +1447,34 @@ function MainDashboard({
       avatarUrl: null,
       frameUrl: selectedFrame || null,
       effectUrl: selectedEffect || null,
+      favoritesList: favorites,
+      friendsList: friends,
     });
 
     window.dispatchEvent(new Event('capy-pfp-updated'));
     window.dispatchEvent(new Event('capy-profile-updated'));
   };
   
-  const toggleFavorite = (id) => {
-    const stringId = String(id); 
-    const isRemoving = favorites.includes(stringId);
-    const newFavs = isRemoving 
-      ? favorites.filter(favId => favId !== stringId) 
-      : [...favorites, stringId];
-    
-    setFavorites(newFavs);
-    localStorage.setItem('capy-favs', JSON.stringify(newFavs));
-  };
+  const toggleFavorite = useCallback((id) => {
+    const stringId = String(id);
+    setFavorites((prev) => {
+      const isRemoving = prev.includes(stringId);
+      const newFavs = isRemoving
+        ? prev.filter((favId) => favId !== stringId)
+        : [...prev, stringId];
+
+      localStorage.setItem('capy-favs', JSON.stringify(newFavs));
+      void syncProfileToBackend({
+        username: displayName,
+        avatarUrl: profilePic || null,
+        frameUrl: selectedFrame || null,
+        effectUrl: selectedEffect || null,
+        favoritesList: newFavs,
+        friendsList: friends,
+      });
+      return newFavs;
+    });
+  }, [displayName, profilePic, selectedFrame, selectedEffect, friends, syncProfileToBackend]);
 
   const handleRemoveGame = (id) => {
     const stringId = String(id);
@@ -1501,23 +1588,29 @@ function MainDashboard({
     const friend = friends.find(f => f.code === selectedFriendId);
     if (!friend) return null;
 
-    if (String(friend.code || '').startsWith('CAPY1-')) {
-      return {
-        ...friend,
-        decoded: {
-          n: friend.name || 'Capy Friend',
-          id: friend.id || friend.code,
-          f: [],
-          t: {},
-          p: friend.avatar || '',
-          a: [],
-        },
-      };
-    }
+    const remote = remoteFriendProfiles[friend.code];
+    const decoded = String(friend.code || '').startsWith('CAPY1-')
+      ? null
+      : safeDecode(friend.code);
 
-    const decoded = safeDecode(selectedFriendId);
-    return decoded ? { ...friend, decoded } : friend;
-  }, [friends, selectedFriendId]);
+    const remoteFavs = Array.isArray(remote?.favorites) ? remote.favorites.map(String) : null;
+    const remoteFriends = Array.isArray(remote?.friends) ? remote.friends : null;
+
+    return {
+      ...friend,
+      friends: remoteFriends ?? friend.friends ?? [],
+      decoded: {
+        n: remote?.username || friend.name || decoded?.n || 'Capy Friend',
+        id: remote?.user_id || friend.id || decoded?.id || friend.code,
+        f: remoteFavs ?? decoded?.f ?? [],
+        t: remote?.playtimes || decoded?.t || {},
+        p: remote?.avatar_url ?? friend.avatar ?? decoded?.p ?? '',
+        a: remote?.achievements || decoded?.a || [],
+        frame: remote?.frame_url || '',
+        effect: remote?.effect_url || '',
+      },
+    };
+  }, [friends, selectedFriendId, remoteFriendProfiles, safeDecode]);
 
   const gamesGridClass =
     cardDensity === 'compact'
@@ -1781,7 +1874,8 @@ function MainDashboard({
           name: displayName,
           favs: favorites,
           times: playtimes,
-          achievements: earnedAchievementIds
+          achievements: earnedAchievementIds,
+          friends,
         } : currentFriend}
         gamesData={gamesData}
         ownPfp={profilePic}
@@ -1958,28 +2052,58 @@ function MainDashboard({
           setFriends(updatedFriends);
           localStorage.setItem('capy-friends', JSON.stringify(updatedFriends));
           setNotification(`Added ${name}!`);
+
+          void syncProfileToBackend({
+            username: displayName,
+            avatarUrl: profilePic || null,
+            frameUrl: selectedFrame || null,
+            effectUrl: selectedEffect || null,
+            favoritesList: favorites,
+            friendsList: updatedFriends,
+          });
+
+          fetch(FRIENDS_ADD_API_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              actor_code: friendCode,
+              actor_user_id: localStorage.getItem('capy-uid') || uniqueId,
+              actor_name: displayName,
+              target_code: code,
+              target_user_id: friendId,
+            }),
+          }).catch(() => {});
         }}
         onRemoveFriend={(code) => {
           const newFriends = friends.filter(f => f.code !== code);
           setFriends(newFriends);
           localStorage.setItem('capy-friends', JSON.stringify(newFriends));
+          void syncProfileToBackend({
+            username: displayName,
+            avatarUrl: profilePic || null,
+            frameUrl: selectedFrame || null,
+            effectUrl: selectedEffect || null,
+            favoritesList: favorites,
+            friendsList: newFriends,
+          });
         }}
         onViewFriend={(friend) => {
+          void fetchFriendProfile(friend);
           setSelectedFriendId(null);
           setTimeout(() => setSelectedFriendId(friend.code), 10);
         }}
-        onRefreshFriend={(code) => {
-            setIsSyncing(true);
-            const freshFriends = [...friends];
-            setFriends(freshFriends);
-            if (selectedFriendId === code) {
-                setSelectedFriendId(null);
-                setTimeout(() => setSelectedFriendId(code), 50);
-            }
-            setTimeout(() => {
-              setIsSyncing(false);
-              setNotification("Friend view refreshed!");
-            }, 500);
+        onRefreshFriend={async (code) => {
+          setIsSyncing(true);
+          const friend = friends.find((f) => f.code === code);
+          if (friend) {
+            await fetchFriendProfile(friend);
+          }
+          if (selectedFriendId === code) {
+            setSelectedFriendId(null);
+            setTimeout(() => setSelectedFriendId(code), 50);
+          }
+          setIsSyncing(false);
+          setNotification("Friend view refreshed!");
         }}
         myAchievements={earnedAchievementIds}
         activeCloak={activeCloak}
