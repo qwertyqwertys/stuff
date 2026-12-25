@@ -8,7 +8,6 @@ export function FriendCodeBox({
   onDecodedFriend,
 }) {
   const [handle, setHandle] = useState(defaultHandle);
-  const [tag, setTag] = useState(defaultTag);
   const [inputCode, setInputCode] = useState('');
   const [generatedCode, setGeneratedCode] = useState('');
   const [decodedPayload, setDecodedPayload] = useState(null);
@@ -22,7 +21,7 @@ export function FriendCodeBox({
     setCopied(false);
 
     try {
-      const res = await encodeFriendCode({ handle, tag, userId });
+      const res = await encodeFriendCode({ handle, tag: defaultTag, userId });
       if (!res?.ok || !res.code) {
         setGeneratedCode('');
         setStatus(`Encode failed: ${res?.error || 'unknown_error'}`);
@@ -31,7 +30,7 @@ export function FriendCodeBox({
 
       setGeneratedCode(res.code);
       const p = res.payload || {};
-      setStatus(`Generated for ${p.handle || handle}#${p.tag || tag}`);
+      setStatus(`Generated for ${p.handle || handle}`);
     } catch (err) {
       setGeneratedCode('');
       setStatus(`Encode error: ${err?.message || 'wasm_failed'}`);
@@ -53,7 +52,7 @@ export function FriendCodeBox({
       }
 
       setDecodedPayload(res.payload);
-      setStatus(`Decoded ${res.payload.handle}#${res.payload.tag}`);
+      setStatus(`Decoded ${res.payload.handle}`);
       if (typeof onDecodedFriend === 'function') {
         onDecodedFriend(res.payload);
       }
@@ -87,14 +86,6 @@ export function FriendCodeBox({
             placeholder="Handle (a-z, 0-9, _, -)"
             maxLength={24}
             className="min-w-0 flex-1 rounded-lg border border-white/10 bg-black/40 px-2.5 py-1.5 text-white outline-none focus:border-cyan-400"
-          />
-          <input
-            type="text"
-            value={tag}
-            onChange={(e) => setTag(e.target.value.toUpperCase())}
-            placeholder="TAG (3-6)"
-            maxLength={8}
-            className="w-24 rounded-lg border border-white/10 bg-black/40 px-2.5 py-1.5 font-mono uppercase text-white outline-none focus:border-cyan-400"
           />
         </div>
 
@@ -145,7 +136,7 @@ export function FriendCodeBox({
       {decodedPayload && (
         <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/10 p-2 text-[11px] text-emerald-200">
           <div>
-            <strong>{decodedPayload.handle}</strong>#{decodedPayload.tag} (v{decodedPayload.v})
+            <strong>{decodedPayload.handle}</strong> (v{decodedPayload.v})
           </div>
           {decodedPayload.user_id && (
             <div className="font-mono text-[10px] text-emerald-300/80">
