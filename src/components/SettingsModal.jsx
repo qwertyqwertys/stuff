@@ -718,6 +718,7 @@ function SettingsModalContent({
 }) {
   const [friendInput, setFriendInput] = useState('');
   const [friendInputError, setFriendInputError] = useState('');
+  const [decodedFriend, setDecodedFriend] = useState(null);
   const [copied, setCopied] = useState(false);
   const [hasBackground, setHasBackground] = useState(Boolean(bgEnabled));
   const [searchQuery, setSearchQuery] = useState('');
@@ -1410,15 +1411,55 @@ function SettingsModalContent({
     }
   };
 
+  const handleAddDecodedFriend = useCallback((candidate = decodedFriend) => {
+    const code = String(candidate?.code || friendInput || '').trim();
+    const name = String(candidate?.name || '').trim();
+    const tag = String(candidate?.tag || '').trim();
+
+    if (!code || !code.startsWith('CAPY1-') || !name) {
+      setFriendInputError('Decode a valid CAPY1- code below before adding.');
+      return;
+    }
+
+    if (friendCode && code === String(friendCode).trim()) {
+      setFriendInputError("You can't add your own friend code.");
+      return;
+    }
+
+    const alreadyExists = Array.isArray(friends) && friends.some((f) => {
+      if (!f) return false;
+      if (f.code && f.code === code) return true;
+      if (tag && f.tag && String(f.tag).toLowerCase() === tag.toLowerCase()) return true;
+      return false;
+    });
+
+    if (alreadyExists) {
+      setFriendInputError(`${name} is already in your friends list.`);
+      return;
+    }
+
+    setFriendInputError('');
+    if (typeof onAddFriend === 'function') {
+      onAddFriend({ code, name, tag });
+    }
+    setFriendInput('');
+    setDecodedFriend(null);
+  }, [decodedFriend, friendInput, friendCode, friends, onAddFriend]);
+
   const handleAddFriendClick = () => {
-    if (!friendInput.trim()) {
-      setFriendInputError('Please enter a valid friend code first.');
+    const trimmed = friendInput.trim();
+    if (!trimmed) {
+      setFriendInputError('Paste a CAPY1- code and decode it below first.');
       document.getElementById('friend-code-input')?.focus();
       return;
     }
-    setFriendInputError('');
-    if (typeof onAddFriend === 'function') onAddFriend(friendInput.trim());
-    setFriendInput(''); 
+
+    if (decodedFriend && decodedFriend.code === trimmed) {
+      handleAddDecodedFriend(decodedFriend);
+      return;
+    }
+
+    setFriendInputError('Use Decode in the CAPY1 section below to verify this code first.');
   };
 
   const handlePanicKeyDown = (e) => {
@@ -2083,10 +2124,14 @@ function SettingsModalContent({
                       <input 
                         id="friend-code-input"
                         type="text" 
-                        placeholder="Enter friend code..."
+                        placeholder="Paste CAPY1- code and decode below..."
                         value={friendInput}
                         onChange={(e) => {
-                          setFriendInput(e.target.value.slice(0, 100));
+                          const next = e.target.value.slice(0, 100);
+                          setFriendInput(next);
+                          if (decodedFriend && decodedFriend.code !== next.trim()) {
+                            setDecodedFriend(null);
+                          }
                           if (friendInputError) setFriendInputError('');
                         }}
                         className={`flex-1 ${inputBg} border rounded-xl p-2.5 text-xs outline-none transition-all focus:border-[var(--theme)] focus:ring-1 focus:ring-[var(--theme)]`}
@@ -2095,6 +2140,7 @@ function SettingsModalContent({
                         type="button"
                         onClick={handleAddFriendClick}
                         className="p-2.5 bg-[var(--theme)] text-black rounded-xl hover:opacity-80 transition-opacity focus:ring-2 focus:ring-offset-1 focus:ring-[var(--theme)] outline-none"
+                        title="Add verified CAPY1- friend"
                       >
                         <UserPlus className="w-4 h-4" />
                       </button>
@@ -2104,28 +2150,58 @@ function SettingsModalContent({
                     )}
                   </div>
 
-                  <div className="space-y-2 max-h-32 overflow-y-auto custom-scrollbar pr-1">
-                    {Array.isArray(friends) && friends.length > 0 ? friends.map(friend => (
-                      <div key={friend.code} className={`flex items-center justify-between ${isLightMode ? 'bg-white border-zinc-200' : 'bg-white/5 border-white/5'} p-2 rounded-xl border`}>
-                        <span title={friend.name} className={`text-[10px] font-bold truncate max-w-[120px] ${isLightMode ? 'text-zinc-900' : 'text-zinc-100'}`}>{friend.name}</span>
-                        <div className="flex gap-1 items-center">
-                          <button 
-                            type="button"
-                            onClick={() => typeof onViewFriend === 'function' && onViewFriend(friend)}
-                            className={`p-1.5 rounded-lg transition-colors outline-none focus:ring-1 focus:ring-[var(--theme)] ${isLightMode ? 'bg-zinc-100 text-zinc-800 hover:bg-[var(--theme)] hover:text-black' : 'bg-white/5 text-zinc-200 hover:bg-[var(--theme)] hover:text-black'}`}
-                          >
-                            <Eye className="w-3 h-3" />
-                          </button>
-                          <button 
-                            type="button"
-                            onClick={() => typeof onRemoveFriend === 'function' && onRemoveFriend(friend.code)}
-                            className={`px-2 py-1 rounded-lg text-[9px] font-black uppercase flex items-center gap-1 transition-colors outline-none focus:ring-1 focus:ring-red-400 ${isLightMode ? 'bg-red-50 text-red-600 hover:bg-red-500 hover:text-white border border-red-200' : 'bg-red-500/20 text-red-400 hover:bg-red-500 hover:text-white border border-red-500/30'}`}
-                          >
-                            <Trash2 className="w-3 h-3" /> Remove
-                          </button>
+                  {decodedFriend && (
+                    <div className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 ${isLightMode ? 'bg-white border-zinc-200' : 'bg-white/5 border-white/10'}`}>
+                      <div className="min-w-0">
+                        <div className={`text-[10px] font-bold truncate ${isLightMode ? 'text-zinc-900' : 'text-zinc-100'}`}>
+                          {decodedFriend.name}
                         </div>
+                        {decodedFriend.tag && (
+                          <div className="text-[8px] font-mono text-[var(--theme)] truncate">
+                            #{decodedFriend.tag}
+                          </div>
+                        )}
                       </div>
-                    )) : (
+                      <button
+                        type="button"
+                        onClick={() => handleAddDecodedFriend(decodedFriend)}
+                        className="px-3 py-1.5 rounded-lg bg-[var(--theme)] text-black text-[9px] font-black uppercase shrink-0 hover:opacity-90 transition-opacity"
+                      >
+                        Add Friend
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="space-y-2 max-h-32 overflow-y-auto custom-scrollbar pr-1">
+                    {Array.isArray(friends) && friends.length > 0 ? friends.map((friend, idx) => {
+                      const friendKey = friend?.code || friend?.tag || `${friend?.name || 'friend'}-${idx}`;
+                      return (
+                        <div key={friendKey} className={`flex items-center justify-between ${isLightMode ? 'bg-white border-zinc-200' : 'bg-white/5 border-white/5'} p-2 rounded-xl border`}>
+                          <div className="min-w-0">
+                            <span title={friend.name} className={`text-[10px] font-bold truncate max-w-[120px] block ${isLightMode ? 'text-zinc-900' : 'text-zinc-100'}`}>{friend.name}</span>
+                            {friend.tag && (
+                              <span className="text-[8px] font-mono text-[var(--theme)] block truncate">#{friend.tag}</span>
+                            )}
+                          </div>
+                          <div className="flex gap-1 items-center">
+                            <button 
+                              type="button"
+                              onClick={() => typeof onViewFriend === 'function' && onViewFriend(friend)}
+                              className={`p-1.5 rounded-lg transition-colors outline-none focus:ring-1 focus:ring-[var(--theme)] ${isLightMode ? 'bg-zinc-100 text-zinc-800 hover:bg-[var(--theme)] hover:text-black' : 'bg-white/5 text-zinc-200 hover:bg-[var(--theme)] hover:text-black'}`}
+                            >
+                              <Eye className="w-3 h-3" />
+                            </button>
+                            <button 
+                              type="button"
+                              onClick={() => typeof onRemoveFriend === 'function' && onRemoveFriend(friend.code)}
+                              className={`px-2 py-1 rounded-lg text-[9px] font-black uppercase flex items-center gap-1 transition-colors outline-none focus:ring-1 focus:ring-red-400 ${isLightMode ? 'bg-red-50 text-red-600 hover:bg-red-500 hover:text-white border border-red-200' : 'bg-red-500/20 text-red-400 hover:bg-red-500 hover:text-white border border-red-500/30'}`}
+                            >
+                              <Trash2 className="w-3 h-3" /> Remove
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    }) : (
                       <p className={`text-[9px] text-center py-2 italic font-medium uppercase tracking-tighter ${isLightMode ? 'text-zinc-600' : 'text-zinc-300'}`}>No friends added yet</p>
                     )}
                   </div>
@@ -2142,9 +2218,18 @@ function SettingsModalContent({
                         try { return localStorage.getItem('capy-uid') || ''; } catch { return ''; }
                       })()}
                       onDecodedFriend={(payload) => {
-                        if (payload?.code) {
-                          setFriendInput(String(payload.code).slice(0, 100));
+                        const nextCode = String(payload?.code || friendInput || '').trim().slice(0, 100);
+                        const nextName = String(payload?.handle || payload?.username || payload?.name || '').trim();
+                        const nextTag = String(payload?.tag || '').trim();
+
+                        if (nextCode) {
+                          setFriendInput(nextCode);
                         }
+                        setDecodedFriend(
+                          nextName
+                            ? { code: nextCode, name: nextName, tag: nextTag }
+                            : null
+                        );
                         setFriendInputError('');
                         document.getElementById('friend-code-input')?.focus();
                       }}
