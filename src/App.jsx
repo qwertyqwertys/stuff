@@ -454,6 +454,15 @@ function MainDashboard({
   const [selectedFriendId, setSelectedFriendId] = useState(null);
   const [isSyncing, setIsSyncing] = useState(false);
 
+  const playtimesRef = useRef(playtimes);
+  const achievementsRef = useRef(achievements);
+  useEffect(() => {
+    playtimesRef.current = playtimes;
+  }, [playtimes]);
+  useEffect(() => {
+    achievementsRef.current = achievements;
+  }, [achievements]);
+
   const safeDecode = useCallback((str) => {
     try {
       let base64 = String(str || '').trim().replace(/-/g, '+').replace(/_/g, '/');
@@ -506,6 +515,7 @@ function MainDashboard({
     effectUrl,
     favoritesList,
     friendsList,
+    achievementsList,
   } = {}) => {
     const userId = localStorage.getItem('capy-uid') || uniqueId || '';
     const finalUsername = String(
@@ -540,6 +550,10 @@ function MainDashboard({
           }
         })();
 
+    const achievementsToSend = Array.isArray(achievementsList)
+      ? achievementsList
+      : achievementsRef.current;
+
     try {
       await fetch(PROFILE_API_URL, {
         method: 'PUT',
@@ -552,8 +566,8 @@ function MainDashboard({
           frame_url: frameUrl ?? null,
           effect_url: effectUrl ?? null,
           favorites: favsToSend,
-          playtimes,
-          achievements,
+          playtimes: playtimesRef.current,
+          achievements: achievementsToSend,
           friends: friendsToSend.map((f) => ({
             code: f.code,
             name: f.name,
@@ -564,7 +578,7 @@ function MainDashboard({
     } catch (err) {
       console.error('[App] Profile sync failed:', err);
     }
-  }, [uniqueId, friendCode, playtimes, achievements]);
+  }, [uniqueId, friendCode]);
 
   const fetchFriendProfile = useCallback(async (friend) => {
     if (!friend) return null;
@@ -603,41 +617,63 @@ function MainDashboard({
       const res = await fetch(`${PROFILE_API_URL}?${params.toString()}`);
       if (!res.ok) return;
       const data = await res.json();
-      const serverFriends = Array.isArray(data?.profile?.friends) ? data.profile.friends : [];
-      if (serverFriends.length === 0) return;
+      const profile = data?.profile;
+      if (!profile) return;
 
-      setFriends((prev) => {
-        const map = new Map();
-        for (const f of prev) {
-          const key = String(f.id || f.code || '');
-          if (key) map.set(key, f);
-        }
-        for (const sf of serverFriends) {
-          const idKey = String(sf.id || '');
-          const codeKey = String(sf.code || '');
-          const existing = (idKey && map.get(idKey)) || (codeKey && map.get(codeKey));
-          const mergedItem = {
-            id: sf.id || existing?.id || codeKey,
-            code: existing?.code || sf.code || idKey,
-            name: sf.name || existing?.name || 'Capy Friend',
-            avatar: sf.avatar || existing?.avatar || '',
-          };
-          if (mergedItem.id) map.set(mergedItem.id, mergedItem);
-          if (mergedItem.code) map.set(mergedItem.code, mergedItem);
-        }
+      const serverFriends = Array.isArray(profile.friends) ? profile.friends : [];
+      if (serverFriends.length > 0) {
+        setFriends((prev) => {
+          const map = new Map();
+          for (const f of prev) {
+            const key = String(f.id || f.code || '');
+            if (key) map.set(key, f);
+          }
+          for (const sf of serverFriends) {
+            const idKey = String(sf.id || '');
+            const codeKey = String(sf.code || '');
+            const existing = (idKey && map.get(idKey)) || (codeKey && map.get(codeKey));
+            const mergedItem = {
+              id: sf.id || existing?.id || codeKey,
+              code: existing?.code || sf.code || idKey,
+              name: sf.name || existing?.name || 'Capy Friend',
+              avatar: sf.avatar || existing?.avatar || '',
+            };
+            if (mergedItem.id) map.set(mergedItem.id, mergedItem);
+            if (mergedItem.code) map.set(mergedItem.code, mergedItem);
+          }
 
-        const deduped = [];
-        const seen = new Set();
-        for (const item of map.values()) {
-          const sig = `${item.id || ''}::${item.code || ''}`;
-          if (seen.has(sig)) continue;
-          seen.add(sig);
-          deduped.push(item);
-        }
+          const deduped = [];
+          const seen = new Set();
+          for (const item of map.values()) {
+            const sig = `${item.id || ''}::${item.code || ''}`;
+            if (seen.has(sig)) continue;
+            seen.add(sig);
+            deduped.push(item);
+          }
 
-        localStorage.setItem('capy-friends', JSON.stringify(deduped));
-        return deduped;
-      });
+          localStorage.setItem('capy-friends', JSON.stringify(deduped));
+          return deduped;
+        });
+      }
+
+      if (Array.isArray(profile.favorites) && profile.favorites.length > 0) {
+        setFavorites((prev) => {
+          if (prev.length > 0) return prev;
+          const next = profile.favorites.map(String);
+          localStorage.setItem('capy-favs', JSON.stringify(next));
+          return next;
+        });
+      }
+
+      const serverAchievements = Array.isArray(profile.achievements)
+        ? profile.achievements
+        : Array.isArray(profile.trophies)
+          ? profile.trophies
+          : [];
+      if (serverAchievements.length > 0) {
+        serverAchievements.forEach((id) => localStorage.setItem(`achievement_${id}`, 'true'));
+        setAchievements((prev) => Array.from(new Set([...prev, ...serverAchievements])));
+      }
     } catch {}
   }, [uniqueId]);
 
@@ -1382,6 +1418,7 @@ function MainDashboard({
       effectUrl: selectedEffect || null,
       favoritesList: favorites,
       friendsList: friends,
+      achievementsList: earnedAchievementIds,
     });
   }, [earnedAchievementIds, displayName, profilePic, selectedFrame, selectedEffect, favorites, friends, syncProfileToBackend]);
 
@@ -2090,7 +2127,7 @@ function MainDashboard({
         setCustomIcon={(val) => { setCustomIcon(val); localStorage.setItem('capy-custom-icon', val); }}
         isLightMode={isLightMode}
         setIsLightMode={setIsLightMode}
-        onAddFriend={(input) => {
+        onAddFriend={async (input) => {
           const isObj = input && typeof input === 'object';
           const code = String(isObj ? input.code : input || '').trim();
 
@@ -2132,26 +2169,32 @@ function MainDashboard({
           localStorage.setItem('capy-friends', JSON.stringify(updatedFriends));
           setNotification(`Added ${name}!`);
 
-          void syncProfileToBackend({
-            username: displayName,
-            avatarUrl: profilePic || null,
-            frameUrl: selectedFrame || null,
-            effectUrl: selectedEffect || null,
-            favoritesList: favorites,
-            friendsList: updatedFriends,
-          });
+          const actorUid = localStorage.getItem('capy-uid') || uniqueId;
 
-          fetch(FRIENDS_ADD_API_URL, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              actor_code: friendCode,
-              actor_user_id: localStorage.getItem('capy-uid') || uniqueId,
-              actor_name: displayName,
-              target_code: code,
-              target_user_id: friendId,
-            }),
-          }).catch(() => {});
+          try {
+            const res = await fetch(FRIENDS_ADD_API_URL, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                actor_code: friendCode,
+                actor_user_id: actorUid,
+                actor_name: displayName,
+                target_code: code,
+                target_user_id: friendId,
+                target_name: name,
+              }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || data?.error) {
+              console.error('[App] friends/add failed:', res.status, data);
+              setNotification(`Friend sync failed (${res.status})`);
+              return;
+            }
+            await pullMyServerFriends();
+          } catch (err) {
+            console.error('[App] friends/add network error:', err);
+            setNotification('Friend sync failed (network error)');
+          }
         }}
         onRemoveFriend={(code) => {
           const newFriends = friends.filter(f => f.code !== code);
