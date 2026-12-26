@@ -737,14 +737,21 @@ function MainDashboard({
           if (key) map.set(key, mergedItem);
         }
 
-        const deduped = [];
-        const seen = new Set();
+        const byCanon = new Map();
+        const norm = (v) => String(v || '').trim().toLowerCase();
         for (const item of map.values()) {
-          const sig = `${item.id || ''}::${item.code || ''}`;
-          if (seen.has(sig)) continue;
-          seen.add(sig);
-          deduped.push(item);
+          const decoded = item.code && !String(item.code).startsWith('CAPY1-') ? safeDecode(item.code) : null;
+          const canonKey = norm(decoded?.id || item.id || item.code);
+          if (!canonKey) continue;
+          const prevItem = byCanon.get(canonKey);
+          byCanon.set(canonKey, {
+            id: item.id || prevItem?.id || item.code,
+            code: item.code || prevItem?.code || item.id,
+            name: item.name || prevItem?.name || 'Capy Friend',
+            avatar: item.avatar || prevItem?.avatar || '',
+          });
         }
+        const deduped = Array.from(byCanon.values());
 
         mergedCount = deduped.length;
         localStorage.setItem('capy-friends', JSON.stringify(deduped));
@@ -2113,6 +2120,8 @@ function MainDashboard({
 
       <FriendViewModal
         friend={selectedFriendId === 'me' ? {
+          id: localStorage.getItem('capy-uid') || uniqueId,
+          code: friendCode,
           name: displayName,
           favs: favorites,
           times: playtimes,
@@ -2293,17 +2302,36 @@ function MainDashboard({
           if (friendId) removedSet.delete(String(friendId));
           writeRemovedFriendsSet(removedSet);
 
-          const otherFriends = friends.filter((f) => {
-            if (f.code === code) return false;
-            if (f.id && f.id === friendId) return false;
-            const existingData = safeDecode(f.code);
-            return existingData?.id !== friendId;
+          const norm = (v) => String(v || '').trim().toLowerCase();
+          const targetKeys = new Set([norm(code), norm(friendId)].filter(Boolean));
+          const existingMatch = friends.find((f) => {
+            const existingData = !String(f.code || '').startsWith('CAPY1-') ? safeDecode(f.code) : null;
+            return (
+              targetKeys.has(norm(f.code)) ||
+              targetKeys.has(norm(f.id)) ||
+              (existingData?.id && targetKeys.has(norm(existingData.id)))
+            );
           });
 
-          const updatedFriends = [...otherFriends, { name, code, id: friendId }];
+          const otherFriends = friends.filter((f) => {
+            const existingData = !String(f.code || '').startsWith('CAPY1-') ? safeDecode(f.code) : null;
+            return !(
+              targetKeys.has(norm(f.code)) ||
+              targetKeys.has(norm(f.id)) ||
+              (existingData?.id && targetKeys.has(norm(existingData.id)))
+            );
+          });
+
+          const mergedFriend = {
+            name: name || existingMatch?.name || 'Capy Friend',
+            code: code || existingMatch?.code || friendId,
+            id: friendId || existingMatch?.id || code,
+            avatar: existingMatch?.avatar || '',
+          };
+          const updatedFriends = [...otherFriends, mergedFriend];
           setFriends(updatedFriends);
           localStorage.setItem('capy-friends', JSON.stringify(updatedFriends));
-          setNotification(`Added ${name}!`);
+          setNotification(`Added ${mergedFriend.name}!`);
 
           const actorUid = localStorage.getItem('capy-uid') || uniqueId;
 
@@ -2314,6 +2342,7 @@ function MainDashboard({
               body: JSON.stringify({
                 actor_code: friendCode,
                 actor_user_id: actorUid,
+                actor_unique_id: uniqueId,
                 actor_name: displayName,
                 target_code: code,
                 target_user_id: friendId,
@@ -2369,6 +2398,7 @@ function MainDashboard({
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
                 actor_user_id: myUserId,
+                actor_code: friendCode,
                 target_code: code,
                 target_user_id: target?.id || code,
               }),
