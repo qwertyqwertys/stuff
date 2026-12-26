@@ -599,27 +599,66 @@ function MainDashboard({
 
   const fetchFriendProfile = useCallback(async (friend) => {
     if (!friend) return null;
-    const lookupCode = encodeURIComponent(friend.code || '');
-    const lookupId = encodeURIComponent(friend.id || friend.code || '');
-    const url = `${PROFILE_API_URL}?code=${lookupCode}&user_id=${lookupId}`;
-
-    try {
-      const res = await fetch(url);
-      if (!res.ok) return null;
-      const data = await res.json();
-      const profile = data?.profile || data;
-      if (!profile || typeof profile !== 'object') return null;
-
-      setRemoteFriendProfiles((prev) => ({
-        ...prev,
-        [friend.code]: profile,
-        ...(friend.id ? { [friend.id]: profile } : {}),
-      }));
-      return profile;
-    } catch {
-      return null;
+    const candidateIds = Array.from(
+      new Set(
+        [friend.id, !String(friend.code || '').startsWith('CAPY1-') ? safeDecode(friend.code)?.id : null]
+          .map((v) => String(v || '').trim())
+          .filter(Boolean)
+      )
+    );
+    const urls = [];
+    for (const id of candidateIds) {
+      urls.push(`${PROFILE_API_URL}?user_id=${encodeURIComponent(id)}`);
     }
-  }, []);
+    if (friend.code) {
+      urls.push(`${PROFILE_API_URL}?code=${encodeURIComponent(friend.code)}`);
+    }
+
+    for (const url of urls) {
+      try {
+        const res = await fetch(url);
+        if (!res.ok) continue;
+        const data = await res.json();
+        const profile = data?.profile || data;
+        if (!profile || typeof profile !== 'object') continue;
+
+        const hasData =
+          (Array.isArray(profile.favorites) && profile.favorites.length > 0) ||
+          (Array.isArray(profile.achievements) && profile.achievements.length > 0) ||
+          (profile.playtimes && Object.keys(profile.playtimes).length > 0);
+
+        setRemoteFriendProfiles((prev) => {
+          const prevEntry = prev[friend.code] || (friend.id ? prev[friend.id] : null);
+          const merged = {
+            ...prevEntry,
+            ...profile,
+            favorites:
+              Array.isArray(profile.favorites) && profile.favorites.length > 0
+                ? profile.favorites
+                : prevEntry?.favorites || [],
+            achievements:
+              Array.isArray(profile.achievements) && profile.achievements.length > 0
+                ? profile.achievements
+                : prevEntry?.achievements || [],
+            playtimes:
+              profile.playtimes && Object.keys(profile.playtimes).length > 0
+                ? profile.playtimes
+                : prevEntry?.playtimes || {},
+          };
+          return {
+            ...prev,
+            ...(friend.code ? { [friend.code]: merged } : {}),
+            ...(friend.id ? { [friend.id]: merged } : {}),
+          };
+        });
+
+        if (hasData) return profile;
+      } catch {
+        // try next lookup
+      }
+    }
+    return null;
+  }, [safeDecode]);
 
   const pullMyServerFriends = useCallback(async ({ notify = false } = {}) => {
     const myUid = localStorage.getItem('capy-uid') || '';
@@ -1478,16 +1517,18 @@ function MainDashboard({
   }, [achievements]);
 
   useEffect(() => {
-    if (earnedAchievementIds.length === 0) return;
-    void syncProfileToBackend({
-      username: displayName,
-      avatarUrl: profilePic || null,
-      frameUrl: selectedFrame || null,
-      effectUrl: selectedEffect || null,
-      favoritesList: favorites,
-      friendsList: friends,
-      achievementsList: earnedAchievementIds,
-    });
+    const timer = setTimeout(() => {
+      void syncProfileToBackend({
+        username: displayName,
+        avatarUrl: profilePic || null,
+        frameUrl: selectedFrame || null,
+        effectUrl: selectedEffect || null,
+        favoritesList: favorites,
+        friendsList: friends,
+        achievementsList: earnedAchievementIds,
+      });
+    }, 300);
+    return () => clearTimeout(timer);
   }, [earnedAchievementIds, displayName, profilePic, selectedFrame, selectedEffect, favorites, friends, syncProfileToBackend]);
 
   const handleBackgroundUpload = (e) => {
@@ -1772,7 +1813,24 @@ function MainDashboard({
     const friend = friends.find(f => f.code === selectedFriendId || f.id === selectedFriendId);
     if (!friend) return null;
 
-    const remote = remoteFriendProfiles[friend.code] || (friend.id ? remoteFriendProfiles[friend.id] : null);
+    const remoteByCode = friend.code ? remoteFriendProfiles[friend.code] : null;
+    const remoteById = friend.id ? remoteFriendProfiles[friend.id] : null;
+    const remote = {
+      ...(remoteById || {}),
+      ...(remoteByCode || {}),
+      favorites:
+        (Array.isArray(remoteByCode?.favorites) && remoteByCode.favorites.length > 0)
+          ? remoteByCode.favorites
+          : (remoteById?.favorites || []),
+      achievements:
+        (Array.isArray(remoteByCode?.achievements) && remoteByCode.achievements.length > 0)
+          ? remoteByCode.achievements
+          : (remoteById?.achievements || []),
+      playtimes:
+        (remoteByCode?.playtimes && Object.keys(remoteByCode.playtimes).length > 0)
+          ? remoteByCode.playtimes
+          : (remoteById?.playtimes || {}),
+    };
     const decoded = String(friend.code || '').startsWith('CAPY1-')
       ? null
       : safeDecode(friend.code);
