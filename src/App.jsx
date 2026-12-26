@@ -621,24 +621,58 @@ function MainDashboard({
     }
   }, []);
 
-  const pullMyServerFriends = useCallback(async () => {
-    const myUserId = localStorage.getItem('capy-uid') || uniqueId || '';
-    const myCapCode = localStorage.getItem('capy-friend-code') || localStorage.getItem('capy-code') || '';
-    if (!myUserId && !myCapCode) return;
+  const pullMyServerFriends = useCallback(async ({ notify = false } = {}) => {
+    const myUid = localStorage.getItem('capy-uid') || '';
+    const myUnique = uniqueId || '';
+    const storedCode = localStorage.getItem('capy-friend-code') || localStorage.getItem('capy-code') || '';
+    const decodedStored = storedCode && !storedCode.startsWith('CAPY1-') ? safeDecode(storedCode) : null;
+    const decodedCurrent = friendCode && !friendCode.startsWith('CAPY1-') ? safeDecode(friendCode) : null;
+
+    const candidateIds = Array.from(
+      new Set(
+        [myUid, myUnique, decodedStored?.id, decodedCurrent?.id]
+          .map((v) => String(v || '').trim())
+          .filter(Boolean)
+      )
+    );
+    const candidateCodes = Array.from(
+      new Set([storedCode, friendCode].map((v) => String(v || '').trim()).filter(Boolean))
+    );
+
+    if (candidateIds.length === 0 && candidateCodes.length === 0) return [];
 
     try {
-      const params = new URLSearchParams();
-      if (myUserId) params.set('user_id', myUserId);
-      if (myCapCode) params.set('code', myCapCode);
+      let profile = null;
+      let serverFriends = [];
 
-      const res = await fetch(`${PROFILE_API_URL}?${params.toString()}`);
-      if (!res.ok) return;
-      const data = await res.json();
-      const profile = data?.profile;
-      if (!profile) return;
+      const requests = [];
+      for (const id of candidateIds) {
+        requests.push(`${PROFILE_API_URL}?user_id=${encodeURIComponent(id)}`);
+      }
+      if (requests.length === 0) {
+        for (const c of candidateCodes) {
+          requests.push(`${PROFILE_API_URL}?code=${encodeURIComponent(c)}`);
+        }
+      }
+
+      for (const reqUrl of requests) {
+        const res = await fetch(reqUrl);
+        if (!res.ok) continue;
+        const data = await res.json();
+        const candidateProfile = data?.profile;
+        if (!candidateProfile) continue;
+        if (!profile) profile = candidateProfile;
+        const list = Array.isArray(candidateProfile.friends) ? candidateProfile.friends : [];
+        if (list.length > serverFriends.length) {
+          serverFriends = list;
+          profile = candidateProfile;
+        }
+      }
+
+      if (!profile) return [];
 
       const removedSet = readRemovedFriendsSet();
-      const serverFriends = Array.isArray(profile.friends) ? profile.friends : [];
+      let mergedCount = 0;
 
       setFriends((prev) => {
         const map = new Map();
@@ -673,6 +707,7 @@ function MainDashboard({
           deduped.push(item);
         }
 
+        mergedCount = deduped.length;
         localStorage.setItem('capy-friends', JSON.stringify(deduped));
         return deduped;
       });
@@ -695,8 +730,20 @@ function MainDashboard({
         serverAchievements.forEach((id) => localStorage.setItem(`achievement_${id}`, 'true'));
         setAchievements((prev) => Array.from(new Set([...prev, ...serverAchievements])));
       }
-    } catch {}
-  }, [uniqueId]);
+
+      if (notify) {
+        setNotification(
+          mergedCount > 0
+            ? `Synced ${mergedCount} friend${mergedCount === 1 ? '' : 's'} from server`
+            : '0 friends from server'
+        );
+      }
+      return serverFriends;
+    } catch {
+      if (notify) setNotification('Friend sync failed (network error)');
+      return [];
+    }
+  }, [uniqueId, friendCode, safeDecode]);
 
   useEffect(() => {
     void pullMyServerFriends();
@@ -2140,6 +2187,11 @@ function MainDashboard({
         }}
         friends={friends}
         isSyncing={isSyncing}
+        onSyncFriends={async () => {
+          setIsSyncing(true);
+          await pullMyServerFriends({ notify: true });
+          setIsSyncing(false);
+        }}
         disguise={disguise}
         setDisguise={(val) => { setDisguise(val); localStorage.setItem('capy-stealth-type', val); }}
         customTitle={customTitle}
