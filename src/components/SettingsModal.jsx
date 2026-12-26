@@ -678,7 +678,7 @@ function AvatarCropperModal({ show, imageSrc, onClose, onSave, isLightMode }) {
 
 function SettingsModalContent({
   show, onClose, friendCode = '', displayName = '', setDisplayName,
-  friends = [], onAddFriend, onViewFriend, onRemoveFriend,
+  friends = [], onAddFriend, onViewFriend, onRemoveFriend, onSyncFriends, isSyncing = false,
   handlePfpUpload, handleResetPfp,
   performanceMode = false, setPerformanceMode,
   handleBackgroundUpload,
@@ -1330,6 +1330,7 @@ function SettingsModalContent({
   const handleAddDecodedFriend = useCallback((candidate = decodedFriend) => {
     const code = String(candidate?.code || '').trim().slice(0, 100);
     const name = String(candidate?.name || '').trim();
+    const id = String(candidate?.id || '').trim();
 
     if (!code || !code.startsWith('CAPY1-') || !name) {
       setFriendInputError('Click Decode on a CAPY1- code first so we can read their name.');
@@ -1344,7 +1345,10 @@ function SettingsModalContent({
 
     const alreadyExists = Array.isArray(friends) && friends.some((f) => {
       if (!f) return false;
-      return String(f.code || '').trim().toLowerCase() === code.toLowerCase();
+      return (
+        String(f.code || '').trim().toLowerCase() === code.toLowerCase() ||
+        (id && String(f.id || '').trim() === id)
+      );
     });
 
     if (alreadyExists) {
@@ -1354,7 +1358,7 @@ function SettingsModalContent({
 
     setFriendInputError('');
     if (typeof onAddFriend === 'function') {
-      onAddFriend({ code, name });
+      onAddFriend({ code, name, id: id || code });
     }
     setFriendInput('');
     setDecodedFriend(null);
@@ -2051,9 +2055,21 @@ function SettingsModalContent({
               {/* FRIENDS LIST */}
               {matchesSearch(['friends', 'list', 'social', 'add friend']) && (
                 <section className={`space-y-4 ${sectionBg} p-4 rounded-2xl border transition-all`}>
-                  <label className={`text-[10px] uppercase font-black tracking-widest flex items-center gap-2 ${isLightMode ? 'text-zinc-700' : 'text-zinc-300'}`}>
-                    <Users className="w-3 h-3 text-[var(--theme)]" /> Friends List
-                  </label>
+                  <div className="flex items-center justify-between">
+                    <label className={`text-[10px] uppercase font-black tracking-widest flex items-center gap-2 ${isLightMode ? 'text-zinc-700' : 'text-zinc-300'}`}>
+                      <Users className="w-3 h-3 text-[var(--theme)]" /> Friends List
+                    </label>
+                    {typeof onSyncFriends === 'function' && (
+                      <button
+                        type="button"
+                        onClick={onSyncFriends}
+                        disabled={isSyncing}
+                        className="px-2.5 py-1 rounded-lg bg-[var(--theme)] text-black text-[9px] font-black uppercase hover:opacity-90 disabled:opacity-50 transition-opacity"
+                      >
+                        {isSyncing ? 'Syncing...' : 'Sync Friends'}
+                      </button>
+                    )}
+                  </div>
 
                   <p className={`text-[9px] leading-relaxed ${isLightMode ? 'text-zinc-600' : 'text-zinc-400'}`}>
                     How to add a friend: 1) Paste their CAPY1- code below, 2) Click Decode in the box below, 3) Click Add Friend.
@@ -2147,7 +2163,11 @@ function SettingsModalContent({
                     <FriendCodeBox
                       defaultHandle={localDisplayName || displayName || 'capybara_user'}
                       userId={(() => {
-                        try { return localStorage.getItem('capy-uid') || ''; } catch { return ''; }
+                        try {
+                          return localStorage.getItem('capy-uid') || localStorage.getItem('capy-unique-id') || '';
+                        } catch {
+                          return '';
+                        }
                       })()}
                       onDecodedFriend={(payload) => {
                         const payloadCode = String(payload?.code || '').trim().slice(0, 100);
@@ -2158,13 +2178,14 @@ function SettingsModalContent({
                             ? inputTrimmed
                             : '';
                         const nextName = String(payload?.handle || payload?.username || payload?.name || '').trim();
+                        const nextId = String(payload?.userId || payload?.user_id || payload?.id || '').trim();
 
                         if (nextCode) {
                           setFriendInput(nextCode);
                         }
                         setDecodedFriend(
                           nextCode && nextName
-                            ? { code: nextCode, name: nextName }
+                            ? { code: nextCode, name: nextName, id: nextId }
                             : null
                         );
                         setFriendInputError(
