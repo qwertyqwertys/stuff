@@ -22,6 +22,22 @@ function safeParseJson(raw, fallback) {
 
 async function ensureSchema(db) {
   await db.prepare(
+    `CREATE TABLE IF NOT EXISTS profiles (
+      user_id TEXT PRIMARY KEY,
+      friend_code TEXT,
+      username TEXT DEFAULT 'Anonymous',
+      avatar_url TEXT,
+      frame_url TEXT,
+      effect_url TEXT,
+      favorites_json TEXT DEFAULT '[]',
+      playtimes_json TEXT DEFAULT '{}',
+      achievements_json TEXT DEFAULT '[]',
+      is_typing INTEGER DEFAULT 0,
+      updated_at TEXT DEFAULT (datetime('now'))
+    )`
+  ).run();
+
+  await db.prepare(
     `CREATE TABLE IF NOT EXISTS friends (
       owner_user_id TEXT NOT NULL,
       friend_user_id TEXT NOT NULL,
@@ -40,13 +56,19 @@ async function ensureSchema(db) {
     ["favorites_json", "ALTER TABLE profiles ADD COLUMN favorites_json TEXT DEFAULT '[]'"],
     ["playtimes_json", "ALTER TABLE profiles ADD COLUMN playtimes_json TEXT DEFAULT '{}'"],
     ["achievements_json", "ALTER TABLE profiles ADD COLUMN achievements_json TEXT DEFAULT '[]'"],
+    ["is_typing", "ALTER TABLE profiles ADD COLUMN is_typing INTEGER DEFAULT 0"],
+    ["updated_at", "ALTER TABLE profiles ADD COLUMN updated_at TEXT"],
   ];
 
   for (const [col, sql] of alters) {
     if (!names.has(col)) {
       try {
         await db.prepare(sql).run();
-      } catch {}
+      } catch (err) {
+        if (!String(err?.message || "").toLowerCase().includes("duplicate column")) {
+          console.warn(`[worker] Failed adding column ${col}:`, err);
+        }
+      }
     }
   }
 }
@@ -79,7 +101,7 @@ async function getFriendsForUser(db, userId) {
   const { results } = await db.prepare(
     `SELECT f.friend_user_id AS id,
             COALESCE(p.friend_code, f.friend_code, f.friend_user_id) AS code,
-            COALESCE(p.username, f.friend_name, 'Capy Friend') AS name,
+            COALESCE(NULLIF(p.username, ''), NULLIF(f.friend_name, ''), 'Capy Friend') AS name,
             p.avatar_url AS avatar
      FROM friends f
      LEFT JOIN profiles p ON p.user_id = f.friend_user_id
@@ -97,6 +119,7 @@ async function buildProfilePayload(db, { userId, code }) {
     : null;
 
   const friendsList = await getFriendsForUser(db, resolvedId);
+  const achievements = safeParseJson(row?.achievements_json, []);
 
   return {
     user_id: row?.user_id || resolvedId || "",
@@ -107,20 +130,27 @@ async function buildProfilePayload(db, { userId, code }) {
     effect_url: row?.effect_url || null,
     favorites: safeParseJson(row?.favorites_json, []),
     playtimes: safeParseJson(row?.playtimes_json, {}),
-    achievements: safeParseJson(row?.achievements_json, []),
+    achievements,
+    trophies: achievements,
     friends: friendsList,
   };
 }
 
 async function upsertFriendEdge(db, ownerUserId, friendUserId, friendCode, friendName) {
   if (!ownerUserId || !friendUserId || ownerUserId === friendUserId) return;
+  const cleanName = String(friendName || "").trim();
   await db.prepare(
     `INSERT INTO friends (owner_user_id, friend_user_id, friend_code, friend_name)
      VALUES (?, ?, ?, ?)
      ON CONFLICT(owner_user_id, friend_user_id) DO UPDATE SET
-       friend_code = COALESCE(excluded.friend_code, friends.friend_code),
-       friend_name = COALESCE(excluded.friend_name, friends.friend_name)`
-  ).bind(ownerUserId, friendUserId, friendCode || friendUserId, friendName || "Capy Friend").run();
+       friend_code = COALESCE(NULLIF(excluded.friend_code, ''), friends.friend_code),
+       friend_name = COALESCE(NULLIF(excluded.friend_name, ''), friends.friend_name)`
+  ).bind(
+    ownerUserId,
+    friendUserId,
+    String(friendCode || "").trim() || friendUserId,
+    cleanName || "Capy Friend"
+  ).run();
 }
 
 export default {
@@ -140,7 +170,7 @@ export default {
       // GET all messages with their latest profile overrides
       if (url.pathname === "/api/messages" && request.method === "GET") {
         const { results } = await env.DB.prepare(
-          `SELECT m.*, 
+          `SELECT m.*,
                   COALESCE(p.username, m.username) as username,
                   COALESCE(p.avatar_url, m.avatar_url) as avatar_url,
                   COALESCE(p.frame_url, m.frame_url) as frame_url,
@@ -169,7 +199,7 @@ export default {
         } = body;
 
         await env.DB.prepare(
-          `INSERT INTO messages (id, username, content, image_url, user_id, avatar_url, frame_url, effect_url, reply_to) 
+          `INSERT INTO messages (id, username, content, image_url, user_id, avatar_url, frame_url, effect_url, reply_to)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
         ).bind(
           id,
@@ -191,7 +221,7 @@ export default {
         return jsonResponse(results[0] || { success: true }, 201);
       }
 
-      // GET user profile (including favorites & friends)
+      // GET user profile (including favorites, trophies/achievements & friends)
       if (url.pathname === "/api/profile" && request.method === "GET") {
         const code = url.searchParams.get("code") || "";
         const userId = url.searchParams.get("user_id") || "";
@@ -203,7 +233,7 @@ export default {
         return jsonResponse({ profile });
       }
 
-      // UPDATE user profile (including favorites, playtimes, achievements, friends)
+      // UPDATE user profile (including favorites, playtimes, achievements/trophies, friends)
       if (url.pathname === "/api/profile" && request.method === "PUT") {
         const body = await request.json();
         const {
@@ -216,6 +246,7 @@ export default {
           favorites,
           playtimes,
           achievements,
+          trophies,
           friends: bodyFriends,
         } = body;
 
@@ -229,6 +260,12 @@ export default {
           .bind(targetUserId)
           .first();
 
+        const incomingAchievements = Array.isArray(achievements)
+          ? achievements
+          : Array.isArray(trophies)
+            ? trophies
+            : null;
+
         const nextFavoritesJson = Array.isArray(favorites)
           ? JSON.stringify(favorites.map(String))
           : (existing?.favorites_json || "[]");
@@ -237,12 +274,14 @@ export default {
           ? JSON.stringify(playtimes)
           : (existing?.playtimes_json || "{}");
 
-        const nextAchievementsJson = Array.isArray(achievements)
-          ? JSON.stringify(achievements)
+        const nextAchievementsJson = incomingAchievements
+          ? JSON.stringify(incomingAchievements)
           : (existing?.achievements_json || "[]");
 
-        const nextFriendCode = friend_code || existing?.friend_code || targetUserId;
-        const nextUsername = username !== undefined ? (username || "Anonymous") : (existing?.username || "Anonymous");
+        const nextFriendCode = String(friend_code || "").trim() || existing?.friend_code || targetUserId;
+        const nextUsername = username !== undefined
+          ? (String(username || "").trim() || "Anonymous")
+          : (existing?.username || "Anonymous");
         const nextAvatar = avatar_url !== undefined ? avatar_url : (existing?.avatar_url || null);
         const nextFrame = frame_url !== undefined ? frame_url : (existing?.frame_url || null);
         const nextEffect = effect_url !== undefined ? effect_url : (existing?.effect_url || null);
@@ -294,7 +333,7 @@ export default {
           for (const f of bodyFriends) {
             if (!f) continue;
             const fid = String(f.id || f.code || "").trim();
-            if (!fid) continue;
+            if (!fid || fid === targetUserId) continue;
             await upsertFriendEdge(env.DB, targetUserId, fid, f.code, f.name);
           }
         }
@@ -308,10 +347,11 @@ export default {
         const body = await request.json();
         const actorUserId = String(body.actor_user_id || body.actor_code || "").trim();
         const actorCode = String(body.actor_code || "").trim();
-        const actorName = String(body.actor_name || "Capy Friend").trim();
+        const actorName = String(body.actor_name || "").trim();
 
         const targetRawId = String(body.target_user_id || body.target_code || "").trim();
         const targetCode = String(body.target_code || "").trim();
+        const targetName = String(body.target_name || "").trim();
         const resolvedTargetId = await resolveProfileUserId(env.DB, {
           userId: targetRawId,
           code: targetCode,
@@ -321,34 +361,49 @@ export default {
           return jsonResponse({ error: "actor and target are required" }, 400);
         }
 
-        // Ensure both profile stubs exist so JOINs return names/avatars
         await env.DB.prepare(
           `INSERT OR IGNORE INTO profiles (user_id, friend_code, username, is_typing, updated_at)
            VALUES (?, ?, ?, 0, datetime('now'))`
-        ).bind(actorUserId, actorCode || actorUserId, actorName).run();
+        ).bind(actorUserId, actorCode || actorUserId, actorName || "Capy Friend").run();
 
         await env.DB.prepare(
           `INSERT OR IGNORE INTO profiles (user_id, friend_code, username, is_typing, updated_at)
            VALUES (?, ?, ?, 0, datetime('now'))`
-        ).bind(resolvedTargetId, targetCode || resolvedTargetId, "Capy Friend").run();
+        ).bind(resolvedTargetId, targetCode || resolvedTargetId, targetName || "Capy Friend").run();
 
-        // Add actor to target's friends list (fixes "they have no friends")
-        await upsertFriendEdge(env.DB, resolvedTargetId, actorUserId, actorCode, actorName);
-
-        // Also record target in actor's friends list
+        const actorProfile = await env.DB
+          .prepare(`SELECT username, friend_code FROM profiles WHERE user_id = ?`)
+          .bind(actorUserId)
+          .first();
         const targetProfile = await env.DB
           .prepare(`SELECT username, friend_code FROM profiles WHERE user_id = ?`)
           .bind(resolvedTargetId)
           .first();
+
+        const effectiveActorName = actorName || actorProfile?.username || "Capy Friend";
+        const effectiveTargetName = targetName || targetProfile?.username || "Capy Friend";
+
+        await upsertFriendEdge(
+          env.DB,
+          resolvedTargetId,
+          actorUserId,
+          actorCode || actorProfile?.friend_code || actorUserId,
+          effectiveActorName
+        );
+
         await upsertFriendEdge(
           env.DB,
           actorUserId,
           resolvedTargetId,
           targetCode || targetProfile?.friend_code || resolvedTargetId,
-          targetProfile?.username || "Capy Friend"
+          effectiveTargetName
         );
 
-        return jsonResponse({ success: true });
+        return jsonResponse({
+          success: true,
+          actor_user_id: actorUserId,
+          target_user_id: resolvedTargetId,
+        });
       }
 
       // POST typing status
