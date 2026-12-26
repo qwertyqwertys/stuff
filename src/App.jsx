@@ -690,12 +690,12 @@ function MainDashboard({
           const existing = (idKey && map.get(idKey)) || (codeKey && map.get(codeKey));
           const mergedItem = {
             id: sf.id || existing?.id || codeKey,
-            code: existing?.code || sf.code || idKey,
+            code: sf.code || existing?.code || idKey,
             name: sf.name || existing?.name || 'Capy Friend',
             avatar: sf.avatar || existing?.avatar || '',
           };
-          if (mergedItem.id) map.set(mergedItem.id, mergedItem);
-          if (mergedItem.code) map.set(mergedItem.code, mergedItem);
+          const key = mergedItem.id || mergedItem.code;
+          if (key) map.set(key, mergedItem);
         }
 
         const deduped = [];
@@ -2214,7 +2214,7 @@ function MainDashboard({
 
           if (code.startsWith('CAPY1-')) {
             name = String(isObj ? input.name : '').trim() || 'Capy Friend';
-            friendId = code;
+            friendId = String(isObj ? input.id : '').trim() || code;
           } else {
             const decodedData = safeDecode(code);
             if (!decodedData || !decodedData.id) {
@@ -2268,6 +2268,14 @@ function MainDashboard({
               setNotification(`Friend sync failed (${res.status})`);
               return;
             }
+            await syncProfileToBackend({
+              username: displayName,
+              avatarUrl: profilePic || null,
+              frameUrl: selectedFrame || null,
+              effectUrl: selectedEffect || null,
+              favoritesList: favorites,
+              friendsList: updatedFriends,
+            });
             await pullMyServerFriends();
           } catch (err) {
             console.error('[App] friends/add network error:', err);
