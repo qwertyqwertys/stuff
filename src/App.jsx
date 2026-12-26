@@ -75,6 +75,40 @@ const readSavedChristmasSnow = () => {
   }
 };
 
+const normalizeFriendKey = (f, safeDecode) => {
+  const norm = (v) => String(v || '').trim().toLowerCase();
+  const code = String(f?.code || '').trim();
+  const decoded = code && !code.startsWith('CAPY1-') && typeof safeDecode === 'function' ? safeDecode(code) : null;
+  const idKey = norm(decoded?.id || f?.id || '');
+  if (idKey) return `id:${idKey}`;
+  const nameKey = norm(f?.name || '');
+  if (nameKey && nameKey !== 'capy friend') return `name:${nameKey}`;
+  return code ? `code:${norm(code)}` : '';
+};
+
+const dedupeFriendsList = (list, safeDecode) => {
+  if (!Array.isArray(list)) return [];
+  const byKey = new Map();
+  for (const item of list) {
+    if (!item) continue;
+    const key = normalizeFriendKey(item, safeDecode);
+    if (!key) continue;
+    const prev = byKey.get(key);
+    const code = String(item.code || prev?.code || '').trim();
+    const preferredCode =
+      (String(item.code || '').startsWith('CAPY1-') ? item.code : '') ||
+      (String(prev?.code || '').startsWith('CAPY1-') ? prev.code : '') ||
+      code;
+    byKey.set(key, {
+      id: item.id || prev?.id || preferredCode,
+      code: preferredCode,
+      name: item.name || prev?.name || 'Capy Friend',
+      avatar: item.avatar || prev?.avatar || '',
+    });
+  }
+  return Array.from(byKey.values());
+};
+
 const readRemovedFriendsSet = () => {
   try {
     const raw = JSON.parse(localStorage.getItem(REMOVED_FRIENDS_STORAGE_KEY) || '[]');
@@ -467,7 +501,14 @@ function MainDashboard({
   const [selectedFont, setSelectedFont] = useState(() => getSavedFontId());
   const [displayName, setDisplayNameState] = useState(() => resolveDisplayName());
   const [profilePic, setProfilePic] = useState(() => localStorage.getItem('capy-pfp') || localStorage.getItem('capy-avatar') || '');
-  const [friends, setFriends] = useState(() => JSON.parse(localStorage.getItem('capy-friends') || '[]'));
+  const [friends, setFriends] = useState(() => {
+    try {
+      const parsed = JSON.parse(localStorage.getItem('capy-friends') || '[]');
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
   const [selectedFriendId, setSelectedFriendId] = useState(null);
   const [isSyncing, setIsSyncing] = useState(false);
 
@@ -737,27 +778,7 @@ function MainDashboard({
           if (key) map.set(key, mergedItem);
         }
 
-        const byCanon = new Map();
-        const norm = (v) => String(v || '').trim().toLowerCase();
-        for (const item of map.values()) {
-          const decoded = item.code && !String(item.code).startsWith('CAPY1-') ? safeDecode(item.code) : null;
-          const idKey = norm(decoded?.id || item.id || '');
-          const nameKey = norm(item.name || '');
-          const canonKey = idKey || (nameKey && nameKey !== 'capy friend' ? `name:${nameKey}` : norm(item.code));
-          if (!canonKey) continue;
-          const prevItem = byCanon.get(canonKey);
-          byCanon.set(canonKey, {
-            id: item.id || prevItem?.id || item.code,
-            code:
-              (item.code && String(item.code).startsWith('CAPY1-') ? item.code : null) ||
-              prevItem?.code ||
-              item.code ||
-              item.id,
-            name: item.name || prevItem?.name || 'Capy Friend',
-            avatar: item.avatar || prevItem?.avatar || '',
-          });
-        }
-        const deduped = Array.from(byCanon.values());
+        const deduped = dedupeFriendsList(Array.from(map.values()), safeDecode);
 
         mergedCount = deduped.length;
         localStorage.setItem('capy-friends', JSON.stringify(deduped));
@@ -1872,6 +1893,8 @@ function MainDashboard({
       ? 'grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-3'
       : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8';
 
+  const dedupedFriends = useMemo(() => dedupeFriendsList(friends, safeDecode), [friends, safeDecode]);
+
   return (
     <div
       data-disclaimer-sync={disclaimerTick}
@@ -2258,22 +2281,7 @@ function MainDashboard({
             alert("Invalid Sync Code!");
           }
         }}
-        friends={useMemo(() => {
-          const seen = new Map();
-          const norm = (v) => String(v || '').trim().toLowerCase();
-          for (const f of friends) {
-            const k = norm(f.id) || (norm(f.name) && norm(f.name) !== 'capy friend' ? `n:${norm(f.name)}` : norm(f.code));
-            if (!k) continue;
-            const existing = seen.get(k);
-            seen.set(k, {
-              ...existing,
-              ...f,
-              code: (String(f.code || '').startsWith('CAPY1-') ? f.code : existing?.code || f.code),
-              id: f.id || existing?.id || f.code,
-            });
-          }
-          return Array.from(seen.values());
-        }, [friends])}
+        friends={dedupedFriends}
         isSyncing={isSyncing}
         onSyncFriends={async () => {
           setIsSyncing(true);
