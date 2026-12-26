@@ -741,12 +741,18 @@ function MainDashboard({
         const norm = (v) => String(v || '').trim().toLowerCase();
         for (const item of map.values()) {
           const decoded = item.code && !String(item.code).startsWith('CAPY1-') ? safeDecode(item.code) : null;
-          const canonKey = norm(decoded?.id || item.id || item.code);
+          const idKey = norm(decoded?.id || item.id || '');
+          const nameKey = norm(item.name || '');
+          const canonKey = idKey || (nameKey && nameKey !== 'capy friend' ? `name:${nameKey}` : norm(item.code));
           if (!canonKey) continue;
           const prevItem = byCanon.get(canonKey);
           byCanon.set(canonKey, {
             id: item.id || prevItem?.id || item.code,
-            code: item.code || prevItem?.code || item.id,
+            code:
+              (item.code && String(item.code).startsWith('CAPY1-') ? item.code : null) ||
+              prevItem?.code ||
+              item.code ||
+              item.id,
             name: item.name || prevItem?.name || 'Capy Friend',
             avatar: item.avatar || prevItem?.avatar || '',
           });
@@ -2252,7 +2258,22 @@ function MainDashboard({
             alert("Invalid Sync Code!");
           }
         }}
-        friends={friends}
+        friends={useMemo(() => {
+          const seen = new Map();
+          const norm = (v) => String(v || '').trim().toLowerCase();
+          for (const f of friends) {
+            const k = norm(f.id) || (norm(f.name) && norm(f.name) !== 'capy friend' ? `n:${norm(f.name)}` : norm(f.code));
+            if (!k) continue;
+            const existing = seen.get(k);
+            seen.set(k, {
+              ...existing,
+              ...f,
+              code: (String(f.code || '').startsWith('CAPY1-') ? f.code : existing?.code || f.code),
+              id: f.id || existing?.id || f.code,
+            });
+          }
+          return Array.from(seen.values());
+        }, [friends])}
         isSyncing={isSyncing}
         onSyncFriends={async () => {
           setIsSyncing(true);
@@ -2377,9 +2398,9 @@ function MainDashboard({
           localStorage.setItem('capy-friends', JSON.stringify(newFriends));
 
           const removedSet = readRemovedFriendsSet();
+          // Only tombstone the specific clicked identifier, NOT both id & code of a friend,
+          // so removing one duplicate/entry doesn't wipe out re-adds or other entries.
           if (code) removedSet.add(String(code));
-          if (target?.id) removedSet.add(String(target.id));
-          if (target?.code) removedSet.add(String(target.code));
           writeRemovedFriendsSet(removedSet);
 
           await syncProfileToBackend({
