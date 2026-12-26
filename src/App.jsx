@@ -49,6 +49,8 @@ const DEFAULT_GLOW = 50;
 const CAPY_LOGO = "https://img.icons8.com/color/32/capybara.png";
 const PROFILE_API_URL = 'https://capybara-science-backend.ljkl.workers.dev/api/profile';
 const FRIENDS_ADD_API_URL = 'https://capybara-science-backend.ljkl.workers.dev/api/friends/add';
+const FRIENDS_REMOVE_API_URL = 'https://capybara-science-backend.ljkl.workers.dev/api/friends/remove';
+const REMOVED_FRIENDS_STORAGE_KEY = 'capy-removed-friends';
 const CUSTOM_CLOAK_STORAGE_KEY = 'capy_custom_tab_cloak_v1';
 const PERF_HUD_STORAGE_KEY = 'capy-show-perf-hud';
 const CARD_DENSITY_STORAGE_KEY = 'capy-card-density';
@@ -71,6 +73,21 @@ const readSavedChristmasSnow = () => {
   } catch {
     return true;
   }
+};
+
+const readRemovedFriendsSet = () => {
+  try {
+    const raw = JSON.parse(localStorage.getItem(REMOVED_FRIENDS_STORAGE_KEY) || '[]');
+    return new Set(Array.isArray(raw) ? raw.map(String) : []);
+  } catch {
+    return new Set();
+  }
+};
+
+const writeRemovedFriendsSet = (set) => {
+  try {
+    localStorage.setItem(REMOVED_FRIENDS_STORAGE_KEY, JSON.stringify([...set]));
+  } catch {}
 };
 
 // --- ACHIEVEMENT DEFINITIONS ---
@@ -620,41 +637,45 @@ function MainDashboard({
       const profile = data?.profile;
       if (!profile) return;
 
+      const removedSet = readRemovedFriendsSet();
       const serverFriends = Array.isArray(profile.friends) ? profile.friends : [];
-      if (serverFriends.length > 0) {
-        setFriends((prev) => {
-          const map = new Map();
-          for (const f of prev) {
-            const key = String(f.id || f.code || '');
-            if (key) map.set(key, f);
-          }
-          for (const sf of serverFriends) {
-            const idKey = String(sf.id || '');
-            const codeKey = String(sf.code || '');
-            const existing = (idKey && map.get(idKey)) || (codeKey && map.get(codeKey));
-            const mergedItem = {
-              id: sf.id || existing?.id || codeKey,
-              code: existing?.code || sf.code || idKey,
-              name: sf.name || existing?.name || 'Capy Friend',
-              avatar: sf.avatar || existing?.avatar || '',
-            };
-            if (mergedItem.id) map.set(mergedItem.id, mergedItem);
-            if (mergedItem.code) map.set(mergedItem.code, mergedItem);
-          }
 
-          const deduped = [];
-          const seen = new Set();
-          for (const item of map.values()) {
-            const sig = `${item.id || ''}::${item.code || ''}`;
-            if (seen.has(sig)) continue;
-            seen.add(sig);
-            deduped.push(item);
-          }
+      setFriends((prev) => {
+        const map = new Map();
+        for (const f of prev) {
+          const idKey = String(f.id || '');
+          const codeKey = String(f.code || '');
+          if ((idKey && removedSet.has(idKey)) || (codeKey && removedSet.has(codeKey))) continue;
+          const key = idKey || codeKey;
+          if (key) map.set(key, f);
+        }
+        for (const sf of serverFriends) {
+          const idKey = String(sf.id || '');
+          const codeKey = String(sf.code || '');
+          if ((idKey && removedSet.has(idKey)) || (codeKey && removedSet.has(codeKey))) continue;
+          const existing = (idKey && map.get(idKey)) || (codeKey && map.get(codeKey));
+          const mergedItem = {
+            id: sf.id || existing?.id || codeKey,
+            code: existing?.code || sf.code || idKey,
+            name: sf.name || existing?.name || 'Capy Friend',
+            avatar: sf.avatar || existing?.avatar || '',
+          };
+          if (mergedItem.id) map.set(mergedItem.id, mergedItem);
+          if (mergedItem.code) map.set(mergedItem.code, mergedItem);
+        }
 
-          localStorage.setItem('capy-friends', JSON.stringify(deduped));
-          return deduped;
-        });
-      }
+        const deduped = [];
+        const seen = new Set();
+        for (const item of map.values()) {
+          const sig = `${item.id || ''}::${item.code || ''}`;
+          if (seen.has(sig)) continue;
+          seen.add(sig);
+          deduped.push(item);
+        }
+
+        localStorage.setItem('capy-friends', JSON.stringify(deduped));
+        return deduped;
+      });
 
       if (Array.isArray(profile.favorites) && profile.favorites.length > 0) {
         setFavorites((prev) => {
@@ -2157,6 +2178,11 @@ function MainDashboard({
             return;
           }
 
+          const removedSet = readRemovedFriendsSet();
+          removedSet.delete(String(code));
+          if (friendId) removedSet.delete(String(friendId));
+          writeRemovedFriendsSet(removedSet);
+
           const otherFriends = friends.filter((f) => {
             if (f.code === code) return false;
             if (f.id && f.id === friendId) return false;
@@ -2196,11 +2222,20 @@ function MainDashboard({
             setNotification('Friend sync failed (network error)');
           }
         }}
-        onRemoveFriend={(code) => {
-          const newFriends = friends.filter(f => f.code !== code);
+        onRemoveFriend={async (code) => {
+          const target = friends.find((f) => f.code === code || f.id === code);
+          const newFriends = friends.filter((f) => f.code !== code && f.id !== code);
+
           setFriends(newFriends);
           localStorage.setItem('capy-friends', JSON.stringify(newFriends));
-          void syncProfileToBackend({
+
+          const removedSet = readRemovedFriendsSet();
+          if (code) removedSet.add(String(code));
+          if (target?.id) removedSet.add(String(target.id));
+          if (target?.code) removedSet.add(String(target.code));
+          writeRemovedFriendsSet(removedSet);
+
+          await syncProfileToBackend({
             username: displayName,
             avatarUrl: profilePic || null,
             frameUrl: selectedFrame || null,
@@ -2208,6 +2243,19 @@ function MainDashboard({
             favoritesList: favorites,
             friendsList: newFriends,
           });
+
+          const myUserId = localStorage.getItem('capy-uid') || uniqueId || '';
+          try {
+            await fetch(FRIENDS_REMOVE_API_URL, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                actor_user_id: myUserId,
+                target_code: code,
+                target_user_id: target?.id || code,
+              }),
+            });
+          } catch {}
         }}
         onViewFriend={(friend) => {
           void fetchFriendProfile(friend);
