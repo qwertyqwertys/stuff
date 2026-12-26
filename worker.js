@@ -167,7 +167,6 @@ export default {
       await ensureSchema(env.DB);
       const url = new URL(request.url);
 
-      // GET all messages with their latest profile overrides
       if (url.pathname === "/api/messages" && request.method === "GET") {
         const { results } = await env.DB.prepare(
           `SELECT m.*,
@@ -183,7 +182,6 @@ export default {
         return jsonResponse(results || []);
       }
 
-      // POST a new message
       if (url.pathname === "/api/messages" && request.method === "POST") {
         const body = await request.json();
         const id = Date.now().toString();
@@ -221,7 +219,6 @@ export default {
         return jsonResponse(results[0] || { success: true }, 201);
       }
 
-      // GET user profile (including favorites, trophies/achievements & friends)
       if (url.pathname === "/api/profile" && request.method === "GET") {
         const code = url.searchParams.get("code") || "";
         const userId = url.searchParams.get("user_id") || "";
@@ -233,7 +230,6 @@ export default {
         return jsonResponse({ profile });
       }
 
-      // UPDATE user profile (including favorites, playtimes, achievements/trophies, friends)
       if (url.pathname === "/api/profile" && request.method === "PUT") {
         const body = await request.json();
         const {
@@ -330,11 +326,35 @@ export default {
         }
 
         if (Array.isArray(bodyFriends)) {
+          const keepIds = new Set();
           for (const f of bodyFriends) {
             if (!f) continue;
-            const fid = String(f.id || f.code || "").trim();
-            if (!fid || fid === targetUserId) continue;
-            await upsertFriendEdge(env.DB, targetUserId, fid, f.code, f.name);
+            const rawFid = String(f.id || f.code || "").trim();
+            if (!rawFid) continue;
+            const resolvedFid = await resolveProfileUserId(env.DB, {
+              userId: f.id,
+              code: f.code,
+            }) || rawFid;
+            if (resolvedFid === targetUserId) continue;
+            keepIds.add(resolvedFid);
+            keepIds.add(rawFid);
+            await upsertFriendEdge(env.DB, targetUserId, resolvedFid, f.code, f.name);
+          }
+
+          const existingEdges = await env.DB
+            .prepare(`SELECT friend_user_id, friend_code FROM friends WHERE owner_user_id = ?`)
+            .bind(targetUserId)
+            .all();
+
+          for (const edge of existingEdges?.results || []) {
+            const edgeId = String(edge.friend_user_id || "");
+            const edgeCode = String(edge.friend_code || "");
+            if (!keepIds.has(edgeId) && (!edgeCode || !keepIds.has(edgeCode))) {
+              await env.DB
+                .prepare(`DELETE FROM friends WHERE owner_user_id = ? AND friend_user_id = ?`)
+                .bind(targetUserId, edgeId)
+                .run();
+            }
           }
         }
 
@@ -342,29 +362,34 @@ export default {
         return jsonResponse({ success: true, message: "Profile updated successfully", profile });
       }
 
-      // POST mutual friend add
       if (url.pathname === "/api/friends/add" && request.method === "POST") {
         const body = await request.json();
-        const actorUserId = String(body.actor_user_id || body.actor_code || "").trim();
+        const actorRawId = String(body.actor_user_id || body.actor_code || "").trim();
         const actorCode = String(body.actor_code || "").trim();
         const actorName = String(body.actor_name || "").trim();
 
         const targetRawId = String(body.target_user_id || body.target_code || "").trim();
         const targetCode = String(body.target_code || "").trim();
         const targetName = String(body.target_name || "").trim();
+
+        const resolvedActorId = await resolveProfileUserId(env.DB, {
+          userId: actorRawId,
+          code: actorCode,
+        }) || actorRawId;
+
         const resolvedTargetId = await resolveProfileUserId(env.DB, {
           userId: targetRawId,
           code: targetCode,
         }) || targetRawId;
 
-        if (!actorUserId || !resolvedTargetId) {
+        if (!resolvedActorId || !resolvedTargetId) {
           return jsonResponse({ error: "actor and target are required" }, 400);
         }
 
         await env.DB.prepare(
           `INSERT OR IGNORE INTO profiles (user_id, friend_code, username, is_typing, updated_at)
            VALUES (?, ?, ?, 0, datetime('now'))`
-        ).bind(actorUserId, actorCode || actorUserId, actorName || "Capy Friend").run();
+        ).bind(resolvedActorId, actorCode || resolvedActorId, actorName || "Capy Friend").run();
 
         await env.DB.prepare(
           `INSERT OR IGNORE INTO profiles (user_id, friend_code, username, is_typing, updated_at)
@@ -373,7 +398,7 @@ export default {
 
         const actorProfile = await env.DB
           .prepare(`SELECT username, friend_code FROM profiles WHERE user_id = ?`)
-          .bind(actorUserId)
+          .bind(resolvedActorId)
           .first();
         const targetProfile = await env.DB
           .prepare(`SELECT username, friend_code FROM profiles WHERE user_id = ?`)
@@ -386,14 +411,14 @@ export default {
         await upsertFriendEdge(
           env.DB,
           resolvedTargetId,
-          actorUserId,
-          actorCode || actorProfile?.friend_code || actorUserId,
+          resolvedActorId,
+          actorCode || actorProfile?.friend_code || resolvedActorId,
           effectiveActorName
         );
 
         await upsertFriendEdge(
           env.DB,
-          actorUserId,
+          resolvedActorId,
           resolvedTargetId,
           targetCode || targetProfile?.friend_code || resolvedTargetId,
           effectiveTargetName
@@ -401,12 +426,52 @@ export default {
 
         return jsonResponse({
           success: true,
-          actor_user_id: actorUserId,
+          actor_user_id: resolvedActorId,
           target_user_id: resolvedTargetId,
         });
       }
 
-      // POST typing status
+      if (url.pathname === "/api/friends/remove" && request.method === "POST") {
+        const body = await request.json();
+        const actorRawId = String(body.actor_user_id || "").trim();
+        const targetRawId = String(body.target_user_id || "").trim();
+        const targetCode = String(body.target_code || "").trim();
+
+        const resolvedActorId = await resolveProfileUserId(env.DB, {
+          userId: actorRawId,
+          code: "",
+        }) || actorRawId;
+
+        const resolvedTargetId = await resolveProfileUserId(env.DB, {
+          userId: targetRawId,
+          code: targetCode,
+        }) || targetRawId;
+
+        if (!resolvedActorId || (!resolvedTargetId && !targetCode)) {
+          return jsonResponse({ error: "actor_user_id and target are required" }, 400);
+        }
+
+        if (resolvedTargetId) {
+          await env.DB
+            .prepare(`DELETE FROM friends WHERE owner_user_id = ? AND friend_user_id = ?`)
+            .bind(resolvedActorId, resolvedTargetId)
+            .run();
+          await env.DB
+            .prepare(`DELETE FROM friends WHERE owner_user_id = ? AND friend_user_id = ?`)
+            .bind(resolvedTargetId, resolvedActorId)
+            .run();
+        }
+
+        if (targetCode) {
+          await env.DB
+            .prepare(`DELETE FROM friends WHERE owner_user_id = ? AND friend_code = ?`)
+            .bind(resolvedActorId, targetCode)
+            .run();
+        }
+
+        return jsonResponse({ success: true });
+      }
+
       if (url.pathname === "/api/typing" && request.method === "POST") {
         const body = await request.json();
         const { user_id, username, is_typing } = body;
@@ -427,7 +492,6 @@ export default {
         return jsonResponse({ success: true });
       }
 
-      // GET active typing users
       if (url.pathname === "/api/typing" && request.method === "GET") {
         const { results } = await env.DB.prepare(
           `SELECT user_id, username FROM profiles WHERE is_typing = 1`
@@ -436,7 +500,6 @@ export default {
         return jsonResponse(results || []);
       }
 
-      // DELETE a message
       if (url.pathname.startsWith("/api/messages/") && request.method === "DELETE") {
         const id = url.pathname.split("/").pop();
         await env.DB.prepare("DELETE FROM messages WHERE id = ?").bind(id).run();
