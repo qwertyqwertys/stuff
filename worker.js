@@ -20,6 +20,32 @@ function safeParseJson(raw, fallback) {
   }
 }
 
+function isCapyToken(value) {
+  return String(value || "").trim().startsWith("CAPY1-");
+}
+
+function decodeFriendCodeId(code) {
+  const clean = String(code || "").trim();
+  if (!clean || isCapyToken(clean)) return "";
+  try {
+    let base64 = clean.replace(/-/g, "+").replace(/_/g, "/");
+    while (base64.length % 4 !== 0) base64 += "=";
+    const jsonStr = decodeURIComponent(escape(atob(base64)));
+    const parsed = JSON.parse(jsonStr);
+    return String(parsed?.id || "").trim();
+  } catch {
+    return "";
+  }
+}
+
+function canonicalUserId(rawId, code) {
+  const cleanId = String(rawId || "").trim();
+  const decodedId = decodeFriendCodeId(code);
+  if (decodedId) return decodedId;
+  if (cleanId && !isCapyToken(cleanId)) return cleanId;
+  return cleanId || String(code || "").trim();
+}
+
 async function ensureSchema(db) {
   await db.prepare(
     `CREATE TABLE IF NOT EXISTS profiles (
@@ -76,11 +102,13 @@ async function ensureSchema(db) {
 async function resolveProfileUserId(db, { userId, code }) {
   const cleanId = String(userId || "").trim();
   const cleanCode = String(code || "").trim();
+  const decodedId = decodeFriendCodeId(cleanCode);
+  const candidateIds = [decodedId, cleanId].filter((v) => v && !isCapyToken(v));
 
-  if (cleanId) {
+  for (const id of candidateIds) {
     const byId = await db
       .prepare(`SELECT user_id FROM profiles WHERE user_id = ?`)
-      .bind(cleanId)
+      .bind(id)
       .first();
     if (byId?.user_id) return byId.user_id;
   }
@@ -93,7 +121,7 @@ async function resolveProfileUserId(db, { userId, code }) {
     if (byCode?.user_id) return byCode.user_id;
   }
 
-  return cleanId || cleanCode || "";
+  return candidateIds[0] || cleanId || cleanCode || "";
 }
 
 async function getFriendsForUser(db, userId) {
@@ -109,7 +137,36 @@ async function getFriendsForUser(db, userId) {
      ORDER BY f.created_at DESC`
   ).bind(userId).all();
 
-  return results || [];
+  const byKey = new Map();
+  for (const row of results || []) {
+    const canonId = canonicalUserId(row.id, row.code);
+    const nameKey = String(row.name || "").trim().toLowerCase();
+    const key = canonId && !isCapyToken(canonId)
+      ? `id:${canonId.toLowerCase()}`
+      : (nameKey && nameKey !== "capy friend" ? `name:${nameKey}` : `code:${String(row.code || row.id).toLowerCase()}`);
+
+    const prev = byKey.get(key);
+    const bestId =
+      (row.id && !isCapyToken(row.id) ? row.id : "") ||
+      (prev?.id && !isCapyToken(prev.id) ? prev.id : "") ||
+      row.id ||
+      prev?.id;
+
+    const bestCode =
+      (isCapyToken(row.code) ? row.code : "") ||
+      (isCapyToken(prev?.code) ? prev.code : "") ||
+      row.code ||
+      prev?.code;
+
+    byKey.set(key, {
+      id: bestId,
+      code: bestCode,
+      name: (row.name && row.name !== "Capy Friend" ? row.name : prev?.name) || "Capy Friend",
+      avatar: row.avatar || prev?.avatar || "",
+    });
+  }
+
+  return Array.from(byKey.values());
 }
 
 async function buildProfilePayload(db, { userId, code }) {
@@ -137,7 +194,10 @@ async function buildProfilePayload(db, { userId, code }) {
 }
 
 async function upsertFriendEdge(db, ownerUserId, friendUserId, friendCode, friendName) {
-  if (!ownerUserId || !friendUserId || ownerUserId === friendUserId) return;
+  const ownerId = canonicalUserId(ownerUserId, "");
+  const friendId = canonicalUserId(friendUserId, friendCode);
+  if (!ownerId || !friendId || ownerId === friendId) return;
+
   const cleanName = String(friendName || "").trim();
   await db.prepare(
     `INSERT INTO friends (owner_user_id, friend_user_id, friend_code, friend_name)
@@ -146,9 +206,9 @@ async function upsertFriendEdge(db, ownerUserId, friendUserId, friendCode, frien
        friend_code = COALESCE(NULLIF(excluded.friend_code, ''), friends.friend_code),
        friend_name = COALESCE(NULLIF(excluded.friend_name, ''), friends.friend_name)`
   ).bind(
-    ownerUserId,
-    friendUserId,
-    String(friendCode || "").trim() || friendUserId,
+    ownerId,
+    friendId,
+    String(friendCode || "").trim() || friendId,
     cleanName || "Capy Friend"
   ).run();
 }
@@ -246,7 +306,7 @@ export default {
           friends: bodyFriends,
         } = body;
 
-        const targetUserId = String(user_id || "").trim();
+        const targetUserId = canonicalUserId(user_id, friend_code);
         if (!targetUserId) {
           return jsonResponse({ error: "user_id is required" }, 400);
         }
@@ -326,35 +386,11 @@ export default {
         }
 
         if (Array.isArray(bodyFriends)) {
-          const keepIds = new Set();
           for (const f of bodyFriends) {
             if (!f) continue;
-            const rawFid = String(f.id || f.code || "").trim();
-            if (!rawFid) continue;
-            const resolvedFid = await resolveProfileUserId(env.DB, {
-              userId: f.id,
-              code: f.code,
-            }) || rawFid;
-            if (resolvedFid === targetUserId) continue;
-            keepIds.add(resolvedFid);
-            keepIds.add(rawFid);
-            await upsertFriendEdge(env.DB, targetUserId, resolvedFid, f.code, f.name);
-          }
-
-          const existingEdges = await env.DB
-            .prepare(`SELECT friend_user_id, friend_code FROM friends WHERE owner_user_id = ?`)
-            .bind(targetUserId)
-            .all();
-
-          for (const edge of existingEdges?.results || []) {
-            const edgeId = String(edge.friend_user_id || "");
-            const edgeCode = String(edge.friend_code || "");
-            if (!keepIds.has(edgeId) && (!edgeCode || !keepIds.has(edgeCode))) {
-              await env.DB
-                .prepare(`DELETE FROM friends WHERE owner_user_id = ? AND friend_user_id = ?`)
-                .bind(targetUserId, edgeId)
-                .run();
-            }
+            const fid = canonicalUserId(f.id, f.code);
+            if (!fid || fid === targetUserId) continue;
+            await upsertFriendEdge(env.DB, targetUserId, fid, f.code, f.name);
           }
         }
 
@@ -364,32 +400,26 @@ export default {
 
       if (url.pathname === "/api/friends/add" && request.method === "POST") {
         const body = await request.json();
-        const actorRawId = String(body.actor_user_id || body.actor_code || "").trim();
         const actorCode = String(body.actor_code || "").trim();
+        const actorUserId = canonicalUserId(body.actor_user_id || body.actor_unique_id, actorCode);
         const actorName = String(body.actor_name || "").trim();
 
-        const targetRawId = String(body.target_user_id || body.target_code || "").trim();
+        const targetRawId = String(body.target_user_id || "").trim();
         const targetCode = String(body.target_code || "").trim();
         const targetName = String(body.target_name || "").trim();
-
-        const resolvedActorId = await resolveProfileUserId(env.DB, {
-          userId: actorRawId,
-          code: actorCode,
-        }) || actorRawId;
-
         const resolvedTargetId = await resolveProfileUserId(env.DB, {
-          userId: targetRawId,
+          userId: canonicalUserId(targetRawId, targetCode),
           code: targetCode,
-        }) || targetRawId;
+        }) || canonicalUserId(targetRawId, targetCode);
 
-        if (!resolvedActorId || !resolvedTargetId) {
+        if (!actorUserId || !resolvedTargetId) {
           return jsonResponse({ error: "actor and target are required" }, 400);
         }
 
         await env.DB.prepare(
           `INSERT OR IGNORE INTO profiles (user_id, friend_code, username, is_typing, updated_at)
            VALUES (?, ?, ?, 0, datetime('now'))`
-        ).bind(resolvedActorId, actorCode || resolvedActorId, actorName || "Capy Friend").run();
+        ).bind(actorUserId, actorCode || actorUserId, actorName || "Capy Friend").run();
 
         await env.DB.prepare(
           `INSERT OR IGNORE INTO profiles (user_id, friend_code, username, is_typing, updated_at)
@@ -398,7 +428,7 @@ export default {
 
         const actorProfile = await env.DB
           .prepare(`SELECT username, friend_code FROM profiles WHERE user_id = ?`)
-          .bind(resolvedActorId)
+          .bind(actorUserId)
           .first();
         const targetProfile = await env.DB
           .prepare(`SELECT username, friend_code FROM profiles WHERE user_id = ?`)
@@ -411,14 +441,14 @@ export default {
         await upsertFriendEdge(
           env.DB,
           resolvedTargetId,
-          resolvedActorId,
-          actorCode || actorProfile?.friend_code || resolvedActorId,
+          actorUserId,
+          actorCode || actorProfile?.friend_code || actorUserId,
           effectiveActorName
         );
 
         await upsertFriendEdge(
           env.DB,
-          resolvedActorId,
+          actorUserId,
           resolvedTargetId,
           targetCode || targetProfile?.friend_code || resolvedTargetId,
           effectiveTargetName
@@ -426,47 +456,25 @@ export default {
 
         return jsonResponse({
           success: true,
-          actor_user_id: resolvedActorId,
+          actor_user_id: actorUserId,
           target_user_id: resolvedTargetId,
         });
       }
 
       if (url.pathname === "/api/friends/remove" && request.method === "POST") {
         const body = await request.json();
-        const actorRawId = String(body.actor_user_id || "").trim();
-        const targetRawId = String(body.target_user_id || "").trim();
+        const actorCode = String(body.actor_code || "").trim();
+        const actorUserId = canonicalUserId(body.actor_user_id, actorCode);
         const targetCode = String(body.target_code || "").trim();
-
-        const resolvedActorId = await resolveProfileUserId(env.DB, {
-          userId: actorRawId,
-          code: "",
-        }) || actorRawId;
-
-        const resolvedTargetId = await resolveProfileUserId(env.DB, {
-          userId: targetRawId,
+        const targetUserId = await resolveProfileUserId(env.DB, {
+          userId: canonicalUserId(body.target_user_id, targetCode),
           code: targetCode,
-        }) || targetRawId;
+        });
 
-        if (!resolvedActorId || (!resolvedTargetId && !targetCode)) {
-          return jsonResponse({ error: "actor_user_id and target are required" }, 400);
-        }
-
-        if (resolvedTargetId) {
-          await env.DB
-            .prepare(`DELETE FROM friends WHERE owner_user_id = ? AND friend_user_id = ?`)
-            .bind(resolvedActorId, resolvedTargetId)
-            .run();
-          await env.DB
-            .prepare(`DELETE FROM friends WHERE owner_user_id = ? AND friend_user_id = ?`)
-            .bind(resolvedTargetId, resolvedActorId)
-            .run();
-        }
-
-        if (targetCode) {
-          await env.DB
-            .prepare(`DELETE FROM friends WHERE owner_user_id = ? AND friend_code = ?`)
-            .bind(resolvedActorId, targetCode)
-            .run();
+        if (actorUserId && targetUserId) {
+          await env.DB.prepare(
+            `DELETE FROM friends WHERE owner_user_id = ? AND friend_user_id = ?`
+          ).bind(actorUserId, targetUserId).run();
         }
 
         return jsonResponse({ success: true });
