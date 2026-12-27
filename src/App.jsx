@@ -762,7 +762,18 @@ function MainDashboard({
         }
       }
 
-      if (!profile) return [];
+      if (!profile) {
+        setFriends((prev) => {
+          const cleaned = dedupeFriendsList(prev, safeDecode);
+          if (cleaned.length !== prev.length) {
+            try {
+              localStorage.setItem('capy-friends', JSON.stringify(cleaned));
+            } catch {}
+          }
+          return cleaned;
+        });
+        return [];
+      }
 
       const removedSet = readRemovedFriendsSet();
       let mergedCount = 0;
@@ -2379,7 +2390,7 @@ function MainDashboard({
             id: friendId || existingMatch?.id || code,
             avatar: existingMatch?.avatar || '',
           };
-          const updatedFriends = [...otherFriends, mergedFriend];
+          const updatedFriends = dedupeFriendsList([...otherFriends, mergedFriend], safeDecode);
           setFriends(updatedFriends);
           localStorage.setItem('capy-friends', JSON.stringify(updatedFriends));
           setNotification(`Added ${mergedFriend.name}!`);
