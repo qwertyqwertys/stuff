@@ -762,6 +762,12 @@ function MainDashboard({
         }
       }
 
+      if (profile?.user_id && !localStorage.getItem('capy-uid')) {
+        try {
+          localStorage.setItem('capy-uid', String(profile.user_id));
+        } catch {}
+      }
+
       if (!profile) {
         setFriends((prev) => {
           const cleaned = dedupeFriendsList(prev, safeDecode);
@@ -855,7 +861,7 @@ function MainDashboard({
     void pullMyServerFriends();
     const interval = setInterval(() => {
       if (!document.hidden) void pullMyServerFriends();
-    }, 15000);
+    }, 8000);
     const onFocus = () => void pullMyServerFriends();
     window.addEventListener('focus', onFocus);
     document.addEventListener('visibilitychange', onFocus);
@@ -2417,13 +2423,30 @@ function MainDashboard({
               setNotification(`Friend sync failed (${res.status})`);
               return;
             }
+            const resolvedActorId = String(data?.actor_user_id || '').trim();
+            const resolvedTargetId = String(data?.target_user_id || '').trim();
+            if (resolvedActorId && !localStorage.getItem('capy-uid')) {
+              localStorage.setItem('capy-uid', resolvedActorId);
+            }
+            const friendsWithResolvedTarget = resolvedTargetId
+              ? dedupeFriendsList(
+                  updatedFriends.map((f) =>
+                    f.code === mergedFriend.code || f.id === mergedFriend.id
+                      ? { ...f, id: resolvedTargetId }
+                      : f
+                  ),
+                  safeDecode
+                )
+              : updatedFriends;
+            setFriends(friendsWithResolvedTarget);
+            localStorage.setItem('capy-friends', JSON.stringify(friendsWithResolvedTarget));
             await syncProfileToBackend({
               username: displayName,
               avatarUrl: profilePic || null,
               frameUrl: selectedFrame || null,
               effectUrl: selectedEffect || null,
               favoritesList: favorites,
-              friendsList: updatedFriends,
+              friendsList: friendsWithResolvedTarget,
             });
             await pullMyServerFriends();
           } catch (err) {
