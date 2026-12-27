@@ -742,10 +742,8 @@ function MainDashboard({
       for (const id of candidateIds) {
         requests.push(`${PROFILE_API_URL}?user_id=${encodeURIComponent(id)}`);
       }
-      if (requests.length === 0) {
-        for (const c of candidateCodes) {
-          requests.push(`${PROFILE_API_URL}?code=${encodeURIComponent(c)}`);
-        }
+      for (const c of candidateCodes) {
+        requests.push(`${PROFILE_API_URL}?code=${encodeURIComponent(c)}`);
       }
 
       for (const reqUrl of requests) {
@@ -765,6 +763,11 @@ function MainDashboard({
       if (profile?.user_id && !localStorage.getItem('capy-uid')) {
         try {
           localStorage.setItem('capy-uid', String(profile.user_id));
+        } catch {}
+      }
+      if (profile?.friend_code && !localStorage.getItem('capy-friend-code')) {
+        try {
+          localStorage.setItem('capy-friend-code', String(profile.friend_code));
         } catch {}
       }
 
@@ -2414,6 +2417,7 @@ function MainDashboard({
                 actor_name: displayName,
                 target_code: code,
                 target_user_id: friendId,
+                target_unique_id: friendId,
                 target_name: name,
               }),
             });
