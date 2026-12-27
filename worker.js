@@ -404,13 +404,14 @@ export default {
         const actorUserId = canonicalUserId(body.actor_user_id || body.actor_unique_id, actorCode);
         const actorName = String(body.actor_name || "").trim();
 
-        const targetRawId = String(body.target_user_id || "").trim();
+        const targetRawId = String(body.target_user_id || body.target_unique_id || "").trim();
         const targetCode = String(body.target_code || "").trim();
         const targetName = String(body.target_name || "").trim();
-        const resolvedTargetId = await resolveProfileUserId(env.DB, {
-          userId: canonicalUserId(targetRawId, targetCode),
-          code: targetCode,
-        }) || canonicalUserId(targetRawId, targetCode);
+        const resolvedTargetId =
+          (await resolveProfileUserId(env.DB, {
+            userId: canonicalUserId(targetRawId, targetCode),
+            code: targetCode,
+          })) || canonicalUserId(targetRawId, targetCode);
 
         if (!actorUserId || !resolvedTargetId) {
           return jsonResponse({ error: "actor and target are required" }, 400);
@@ -454,10 +455,13 @@ export default {
           effectiveTargetName
         );
 
+        const targetFriends = await getFriendsForUser(env.DB, resolvedTargetId);
+
         return jsonResponse({
           success: true,
           actor_user_id: actorUserId,
           target_user_id: resolvedTargetId,
+          target_friends_count: targetFriends.length,
         });
       }
 
