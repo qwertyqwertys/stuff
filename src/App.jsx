@@ -78,8 +78,12 @@ const readSavedChristmasSnow = () => {
 const normalizeFriendKey = (f, safeDecode) => {
   const norm = (v) => String(v || '').trim().toLowerCase();
   const code = String(f?.code || '').trim();
+  const rawId = String(f?.id || '').trim();
+  // If `id` is actually a CAPY1- token (happens when server/client stores the code as id),
+  // ignore it for idKey so it collapses with the real short ID (e.g. `8f2dc553`).
+  const idIsCode = rawId.startsWith('CAPY1-');
   const decoded = code && !code.startsWith('CAPY1-') && typeof safeDecode === 'function' ? safeDecode(code) : null;
-  const idKey = norm(decoded?.id || f?.id || '');
+  const idKey = norm(decoded?.id || (!idIsCode ? rawId : '') || '');
   if (idKey) return `id:${idKey}`;
   const nameKey = norm(f?.name || '');
   if (nameKey && nameKey !== 'capy friend') return `name:${nameKey}`;
@@ -99,8 +103,17 @@ const dedupeFriendsList = (list, safeDecode) => {
       (String(item.code || '').startsWith('CAPY1-') ? item.code : '') ||
       (String(prev?.code || '').startsWith('CAPY1-') ? prev.code : '') ||
       code;
+    const itemId = String(item.id || '').trim();
+    const prevId = String(prev?.id || '').trim();
+    const bestId =
+      (!itemId.startsWith('CAPY1-') && itemId) ||
+      (!prevId.startsWith('CAPY1-') && prevId) ||
+      itemId ||
+      prevId ||
+      preferredCode;
+
     byKey.set(key, {
-      id: item.id || prev?.id || preferredCode,
+      id: bestId,
       code: preferredCode,
       name: item.name || prev?.name || 'Capy Friend',
       avatar: item.avatar || prev?.avatar || '',
@@ -819,6 +832,15 @@ function MainDashboard({
   }, [uniqueId, friendCode, safeDecode]);
 
   useEffect(() => {
+    setFriends((prev) => {
+      const cleaned = dedupeFriendsList(prev, safeDecode);
+      if (cleaned.length !== prev.length) {
+        try {
+          localStorage.setItem('capy-friends', JSON.stringify(cleaned));
+        } catch {}
+      }
+      return cleaned;
+    });
     void pullMyServerFriends();
     const interval = setInterval(() => {
       if (!document.hidden) void pullMyServerFriends();
