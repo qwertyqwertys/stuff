@@ -1912,11 +1912,13 @@ function MainDashboard({
       : safeDecode(friend.code);
 
     const remoteFavs = Array.isArray(remote?.favorites) ? remote.favorites.map(String) : null;
-    const remoteFriends = Array.isArray(remote?.friends) ? remote.friends : null;
+    const remoteFriends = Array.isArray(remote?.friends)
+      ? dedupeFriendsList(remote.friends, safeDecode)
+      : null;
 
     return {
       ...friend,
-      friends: remoteFriends ?? friend.friends ?? [],
+      friends: dedupeFriendsList(remoteFriends ?? friend.friends ?? [], safeDecode),
       decoded: {
         n: remote?.username || friend.name || decoded?.n || 'Capy Friend',
         id: remote?.user_id || friend.id || decoded?.id || friend.code,
