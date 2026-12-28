@@ -2014,20 +2014,6 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
           isLightMode ? 'bg-white border-zinc-200' : 'bg-[#181818] border-white/10'
         }`}>
           <div className="flex items-center gap-2 min-w-0">
-            <button
-              type="button"
-              onClick={() => setMobileLibraryOpen(v => !v)}
-              className={`sm:hidden px-2.5 py-1.5 rounded-xl text-[11px] font-bold border flex items-center gap-1.5 shrink-0 ${
-                mobileLibraryOpen
-                  ? 'text-white border-white/20'
-                  : isLightMode ? 'bg-zinc-100 border-zinc-300 text-zinc-900' : 'bg-[#242424] border-white/10 text-zinc-100'
-              }`}
-              style={mobileLibraryOpen ? { backgroundColor: ACCENT_HEX } : undefined}
-              aria-label="Toggle library sidebar"
-            >
-              <ListMusic className="w-3.5 h-3.5" />
-              <span>Library</span>
-            </button>
             <div
               className="w-8 h-8 rounded-full text-white border border-white/15 flex items-center justify-center shrink-0"
               style={{ backgroundColor: ACCENT_HEX }}
@@ -2063,11 +2049,25 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
           </button>
         </div>
 
-        {/* Mobile-only Search Bar */}
-        <div className={`sm:hidden px-3 py-2 border-b shrink-0 ${
+        {/* Mobile-only Search + Library Row */}
+        <div className={`sm:hidden px-3 py-2 border-b shrink-0 flex items-center gap-2 ${
           isLightMode ? 'bg-white border-zinc-200' : 'bg-[#141414] border-white/10'
         }`}>
-          <div className="relative">
+          <button
+            type="button"
+            onClick={() => setMobileLibraryOpen(v => !v)}
+            className={`p-2 rounded-full border shrink-0 transition-colors ${
+              mobileLibraryOpen
+                ? 'text-white border-white/20'
+                : isLightMode ? 'bg-zinc-100 border-zinc-300 text-zinc-900' : 'bg-[#242424] border-white/10 text-zinc-100'
+            }`}
+            style={mobileLibraryOpen ? { backgroundColor: ACCENT_HEX } : undefined}
+            aria-label="Toggle library sidebar"
+          >
+            <ListMusic className="w-4 h-4" />
+          </button>
+
+          <div className="relative flex-1">
             <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 opacity-50" />
             <input
               type="text"
