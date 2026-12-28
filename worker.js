@@ -26,13 +26,17 @@ function isCapyToken(value) {
 
 function decodeFriendCodeId(code) {
   const clean = String(code || "").trim();
-  if (!clean || isCapyToken(clean)) return "";
+  if (!clean) return "";
   try {
-    let base64 = clean.replace(/-/g, "+").replace(/_/g, "/");
+    let payload = clean;
+    if (isCapyToken(clean)) {
+      payload = clean.slice("CAPY1-".length).split(".")[0] || "";
+    }
+    let base64 = payload.replace(/-/g, "+").replace(/_/g, "/");
     while (base64.length % 4 !== 0) base64 += "=";
     const jsonStr = decodeURIComponent(escape(atob(base64)));
     const parsed = JSON.parse(jsonStr);
-    return String(parsed?.id || "").trim();
+    return String(parsed?.user_id || parsed?.id || "").trim();
   } catch {
     return "";
   }
@@ -139,7 +143,9 @@ async function getFriendsForUser(db, userId) {
 
   const byKey = new Map();
   for (const row of results || []) {
-    const canonId = canonicalUserId(row.id, row.code);
+    const decodedFromCode = decodeFriendCodeId(row.code);
+    const decodedFromId = decodeFriendCodeId(row.id);
+    const canonId = decodedFromCode || decodedFromId || canonicalUserId(row.id, row.code);
     const nameKey = String(row.name || "").trim().toLowerCase();
     const key = canonId && !isCapyToken(canonId)
       ? `id:${canonId.toLowerCase()}`
@@ -404,14 +410,13 @@ export default {
         const actorUserId = canonicalUserId(body.actor_user_id || body.actor_unique_id, actorCode);
         const actorName = String(body.actor_name || "").trim();
 
-        const targetRawId = String(body.target_user_id || body.target_unique_id || "").trim();
+        const targetRawId = String(body.target_user_id || "").trim();
         const targetCode = String(body.target_code || "").trim();
         const targetName = String(body.target_name || "").trim();
-        const resolvedTargetId =
-          (await resolveProfileUserId(env.DB, {
-            userId: canonicalUserId(targetRawId, targetCode),
-            code: targetCode,
-          })) || canonicalUserId(targetRawId, targetCode);
+        const resolvedTargetId = await resolveProfileUserId(env.DB, {
+          userId: canonicalUserId(targetRawId, targetCode),
+          code: targetCode,
+        }) || canonicalUserId(targetRawId, targetCode);
 
         if (!actorUserId || !resolvedTargetId) {
           return jsonResponse({ error: "actor and target are required" }, 400);
@@ -455,13 +460,10 @@ export default {
           effectiveTargetName
         );
 
-        const targetFriends = await getFriendsForUser(env.DB, resolvedTargetId);
-
         return jsonResponse({
           success: true,
           actor_user_id: actorUserId,
           target_user_id: resolvedTargetId,
-          target_friends_count: targetFriends.length,
         });
       }
 
