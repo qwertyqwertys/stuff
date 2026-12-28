@@ -56,13 +56,17 @@ export function Header({
   const seconds = String(dateObj.getSeconds()).padStart(2, '0');
 
   return (
-    <header className={`bg-transparent h-16 flex items-center px-2 sm:px-4 sticky top-0 z-50 transition-colors ${textColorClass}`} style={{ paddingTop: 'env(safe-area-inset-top)' }}>
-      <div className="max-w-7xl mx-auto w-full flex items-center justify-between gap-1.5 sm:grid sm:grid-cols-3 sm:gap-0">
+    <header
+      className={`bg-transparent h-16 flex items-center px-2 sm:px-4 sticky top-0 z-50 transition-colors overflow-x-clip ${textColorClass}`}
+      style={{ paddingTop: 'env(safe-area-inset-top)' }}
+    >
+      <div className="max-w-7xl mx-auto w-full flex items-center justify-between gap-1.5 sm:grid sm:grid-cols-3 sm:gap-0 min-w-0">
 
-        <div className="flex items-center gap-2 justify-self-start">
-          <img src={DEFAULT_ICON} alt="Capybara Science Logo" className="w-7 h-7 object-contain" />
+        {/* Left: Logo + Brand */}
+        <div className="flex items-center gap-2 shrink-0 justify-self-start">
+          <img src={DEFAULT_ICON} alt="Capybara Science Logo" className="w-7 h-7 object-contain shrink-0" />
           <span
-            className="text-xl font-semibold hidden lg:block tracking-tighter"
+            className="text-xl font-semibold hidden lg:block tracking-tighter whitespace-nowrap"
             style={{
               fontFamily: "'Fredoka', sans-serif",
               fontWeight: 600,
@@ -73,9 +77,10 @@ export function Header({
           </span>
         </div>
 
+        {/* Center: Search + Action Icons */}
         <div className="flex items-center justify-center gap-1 sm:gap-3 flex-1 min-w-0 sm:w-full sm:justify-self-center">
-          <div className="relative flex-1 min-w-0 max-w-[115px] sm:max-w-[280px]">
-            <Search className={`absolute left-2 sm:left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 sm:w-4 sm:h-4 ${isLightMode || isHeaderLight ? 'text-zinc-600' : 'text-zinc-400'}`} />
+          <div className="relative flex-1 min-w-0 max-w-[110px] sm:max-w-[280px]">
+            <Search className={`absolute left-2 sm:left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 sm:w-4 sm:h-4 pointer-events-none ${isLightMode || isHeaderLight ? 'text-zinc-600' : 'text-zinc-400'}`} />
             <input
               type="text"
               placeholder="Search..."
@@ -88,17 +93,18 @@ export function Header({
               <button
                 onClick={() => setSearchQuery('')}
                 aria-label="Clear search text"
-                className="absolute right-3 top-1/2 -translate-y-1/2 p-0.5 hover:bg-white/10 rounded-full text-[var(--theme)]"
+                className="absolute right-2 sm:right-3 top-1/2 -translate-y-1/2 p-0.5 hover:bg-white/10 rounded-full text-[var(--theme)]"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
             )}
           </div>
 
+          {/* Random Game: hidden on narrow phones so all 3 tool icons + profile/settings fit */}
           <button
             onClick={onRandomGame}
             aria-label="Play a random game"
-            className={`hidden sm:inline-flex p-2 ${containerBgClass} border rounded-full text-[var(--theme)] hover:bg-[var(--theme)] hover:text-black transition-all shadow-[0_0_15px_rgba(var(--theme-rgb),0.1)]`}
+            className={`hidden md:inline-flex p-2 ${containerBgClass} border rounded-full text-[var(--theme)] hover:bg-[var(--theme)] hover:text-black transition-all shadow-[0_0_15px_rgba(var(--theme-rgb),0.1)] shrink-0`}
           >
             <Dices className="w-5 h-5" />
           </button>
@@ -107,7 +113,7 @@ export function Header({
             {/* CHAT BUTTON WITH UNREAD NOTIFICATION BADGE */}
             <button
               onClick={handleToggleChat}
-              className={`relative p-1.5 sm:p-2 border rounded-lg transition-all hover:scale-105 active:scale-95 touch-manipulation ${
+              className={`relative w-8 h-8 sm:w-auto sm:h-auto sm:p-2 border rounded-lg flex items-center justify-center transition-all hover:scale-105 active:scale-95 touch-manipulation shrink-0 ${
                 isChatOpen
                   ? 'bg-[var(--theme)] border-[var(--theme)] text-black shadow-[0_0_10px_var(--theme)]'
                   : `${containerBgClass} text-[var(--theme)]`
@@ -127,7 +133,7 @@ export function Header({
             {/* SOUNDBOARD BUTTON */}
             <button
               onClick={() => setShowSoundboard ? setShowSoundboard(prev => !prev) : null}
-              className={`p-1.5 sm:p-2 border rounded-lg transition-all hover:scale-105 active:scale-95 touch-manipulation ${
+              className={`w-8 h-8 sm:w-auto sm:h-auto sm:p-2 border rounded-lg flex items-center justify-center transition-all hover:scale-105 active:scale-95 touch-manipulation shrink-0 ${
                 isSoundboardOpen
                   ? 'bg-[var(--theme)] border-[var(--theme)] text-black shadow-[0_0_10px_var(--theme)]'
                   : `${containerBgClass} text-[var(--theme)]`
@@ -138,10 +144,10 @@ export function Header({
               <Volume2 className="w-4 h-4" />
             </button>
 
-            {/* MUSIC BUTTON (RIGHT OF SOUNDBOARD) */}
+            {/* MUSIC BUTTON */}
             <button
               onClick={() => setShowMusic ? setShowMusic(prev => !prev) : null}
-              className={`p-1.5 sm:p-2 border rounded-lg transition-all hover:scale-105 active:scale-95 touch-manipulation ${
+              className={`w-8 h-8 sm:w-auto sm:h-auto sm:p-2 border rounded-lg flex items-center justify-center transition-all hover:scale-105 active:scale-95 touch-manipulation shrink-0 ${
                 isMusicOpen
                   ? 'bg-[var(--theme)] border-[var(--theme)] text-black shadow-[0_0_10px_var(--theme)]'
                   : `${containerBgClass} text-[var(--theme)]`
@@ -154,9 +160,10 @@ export function Header({
           </div>
         </div>
 
-        <div className="flex items-center justify-end gap-2 sm:gap-4 shrink-0 sm:justify-self-end">
+        {/* Right: Date/Time/Battery (desktop) + Profile & Settings */}
+        <div className="flex items-center justify-end gap-1.5 sm:gap-4 shrink-0 sm:justify-self-end">
           <div
-            className={`hidden sm:flex items-center gap-5 text-sm uppercase ${textColorClass} ${containerBgClass} px-5 py-2 rounded-full border`}
+            className={`hidden sm:flex items-center gap-5 text-sm uppercase ${textColorClass} ${containerBgClass} px-5 py-2 rounded-full border whitespace-nowrap`}
           >
             <span className="flex items-center gap-2">
               <Calendar className="w-4 h-4 text-[var(--theme)]" />
@@ -184,26 +191,26 @@ export function Header({
             )}
           </div>
 
-          <div className={`flex items-center gap-1.5 ${containerBgClass} rounded-full p-1 border`}>
+          <div className={`flex items-center gap-1 sm:gap-1.5 ${containerBgClass} rounded-full p-0.5 sm:p-1 border shrink-0`}>
             <button
               onClick={() => onViewProfile?.()}
               aria-label="View user profile"
-              className="w-8 h-8 rounded-full border border-transparent hover:border-[var(--theme)] overflow-hidden transition-all active:scale-90"
+              className="w-7 h-7 sm:w-8 sm:h-8 rounded-full border border-transparent hover:border-[var(--theme)] overflow-hidden transition-all active:scale-90 flex items-center justify-center shrink-0"
             >
               {profilePic ? (
                 <img src={profilePic} className="w-full h-full object-cover" alt="User avatar" />
               ) : (
-                <UserCircle className="w-full h-full p-1 text-[var(--theme)]" />
+                <UserCircle className="w-full h-full p-0.5 sm:p-1 text-[var(--theme)]" />
               )}
             </button>
 
             <button
               onClick={() => setShowSettings(true)}
               aria-label="Open global dashboard settings"
-              className="p-1.5 transition-all hover:scale-110 active:rotate-90 group flex items-center justify-center"
+              className="w-7 h-7 sm:w-auto sm:h-auto sm:p-1.5 transition-all hover:scale-110 active:rotate-90 group flex items-center justify-center shrink-0"
             >
               <Settings
-                className="w-5 h-5"
+                className="w-4 h-4 sm:w-5 sm:h-5"
                 style={{
                   color: 'var(--theme)',
                   filter: 'drop-shadow(0 0 8px var(--theme))'
