@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import {
   X, Play, Pause, SkipBack, SkipForward, Shuffle, Repeat,
-  Volume2, VolumeX, Search, Disc3, ListMusic, Heart, Plus, Music, Upload, Pencil, Trash2
+  Volume2, VolumeX, Search, Disc3, ListMusic, Heart, Plus, Music, Upload, Pencil, Trash2, MessageSquarePlus, ExternalLink
 } from 'lucide-react';
 
 const D1_API_BASE = 'https://mathisreallythebestiwillusematheverydayfortherestofmylife.pages.dev';
@@ -13,7 +13,7 @@ const LIKED_TRACKS_STORAGE_KEY = 'capy-spotify-liked-tracks';
 const SINGLE_ALBUM_ID = 'single-not-in-album';
 const CREATE_ALBUM_ID = '__create-new-album__';
 const ACCENT_HEX = '#38BDF8';
-
+const GOOGLE_FORM_EMBED_URL = 'https://docs.google.com/forms/d/e/1FAIpQLSdEShHU4pr9ZaXwzKVmS2FRkLoQM0IdOdxtuNTN1rsddeVXug/viewform';
 // Allow up to 15 MB for D1 request payloads
 const MAX_D1_REQUEST_MB = 15;
 const MAX_D1_DATA_URL_CHARS = MAX_D1_REQUEST_MB * 1024 * 1024; // 15 MB
@@ -491,7 +491,7 @@ const ArtworkBox = React.memo(function ArtworkBox({
   );
 });
 
-export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
+export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '', requestFormUrl = '' }) {
   const [ownerId] = useState(() => getOrCreateOwnerId());
   const [customAlbums, setCustomAlbums] = useState([]);
   const [customTracks, setCustomTracks] = useState([]);
@@ -696,6 +696,25 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
   };
 
   const hasAdminAccess = Boolean(getAuthToken());
+
+  const { formEmbedUrl, formExternalUrl } = useMemo(() => {
+    const raw = (requestFormUrl || GOOGLE_FORM_EMBED_URL || '').trim();
+    if (!raw) return { formEmbedUrl: '', formExternalUrl: '' };
+    try {
+      const parsed = new URL(raw);
+      const externalUrl = parsed.toString();
+      const params = new URLSearchParams(parsed.search);
+      params.set('embedded', 'true');
+      parsed.search = params.toString();
+      return { formEmbedUrl: parsed.toString(), formExternalUrl: externalUrl };
+    } catch {
+      const hasQuery = raw.includes('?');
+      const embedUrl = /embedded=true/i.test(raw)
+        ? raw
+        : `${raw}${hasQuery ? '&' : '?'}embedded=true`;
+      return { formEmbedUrl: embedUrl, formExternalUrl: raw };
+    }
+  }, [requestFormUrl]);
 
   const canManageItem = (item, kind = 'auto') => {
     if (!item) return false;
@@ -2129,18 +2148,34 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
               <span className="text-[10px] opacity-75">{likedTracks.length}</span>
             </button>
 
+            {hasAdminAccess && (
+              <button
+                type="button"
+                onClick={() => { openAddTrackView(); setMobileLibraryOpen(false); }}
+                style={viewMode === 'add' ? { backgroundColor: ACCENT_HEX } : undefined}
+                className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold transition-colors ${
+                  viewMode === 'add'
+                    ? 'text-white border border-white/15'
+                    : 'hover:bg-white/10 opacity-80 hover:opacity-100'
+                }`}
+              >
+                <Plus className="w-4 h-4" />
+                Add Track URL
+              </button>
+            )}
+
             <button
               type="button"
-              onClick={() => { openAddTrackView(); setMobileLibraryOpen(false); }}
-              style={viewMode === 'add' ? { backgroundColor: ACCENT_HEX } : undefined}
+              onClick={() => { setViewMode('request'); setMobileLibraryOpen(false); }}
+              style={viewMode === 'request' ? { backgroundColor: ACCENT_HEX } : undefined}
               className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold transition-colors ${
-                viewMode === 'add'
+                viewMode === 'request'
                   ? 'text-white border border-white/15'
                   : 'hover:bg-white/10 opacity-80 hover:opacity-100'
               }`}
             >
-              <Plus className="w-4 h-4" />
-              Add Track URL
+              <MessageSquarePlus className="w-4 h-4" />
+              Request Music
             </button>
 
             <div className="pt-3 mt-2 border-t border-white/10">
@@ -2221,7 +2256,62 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
 
           {/* Main Scrollable Content */}
           <main className="flex-1 overflow-y-auto p-3.5 sm:p-6 space-y-6">
-            {viewMode === 'edit-album' ? (
+            {viewMode === 'request' ? (
+              <div className="max-w-3xl space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-lg font-black">Request a Song, Album, or EP</h3>
+                    <p className="text-xs opacity-60">
+                      Only admins can upload directly. Submit requests here and they&apos;ll be reviewed for Capyify.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {formExternalUrl && (
+                      <a
+                        href={formExternalUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-3 py-1.5 rounded-lg text-xs font-bold border border-white/15 hover:bg-white/10 flex items-center gap-1.5"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        Open Form
+                      </a>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setViewMode('home')}
+                      className="px-3 py-1.5 rounded-lg text-xs font-bold border border-white/15 hover:bg-white/10"
+                    >
+                      Back
+                    </button>
+                  </div>
+                </div>
+
+                {formEmbedUrl ? (
+                  <div className={`rounded-2xl border overflow-hidden ${
+                    isLightMode ? 'bg-white border-zinc-200' : 'bg-[#181818] border-white/10'
+                  }`}>
+                    <iframe
+                      src={formEmbedUrl}
+                      title="Capyify Music Request Form"
+                      loading="lazy"
+                      className="w-full h-[62vh] min-h-[420px] border-0 bg-white"
+                    />
+                  </div>
+                ) : (
+                  <div className={`p-5 rounded-2xl border space-y-2 text-xs ${
+                    isLightMode ? 'bg-white border-zinc-200' : 'bg-[#181818] border-white/10'
+                  }`}>
+                    <div className="font-bold text-sm">Google Form URL not configured yet</div>
+                    <p className="opacity-75">
+                      Paste your Google Form link into <code className="px-1.5 py-0.5 rounded bg-black/20">GOOGLE_FORM_EMBED_URL</code> in{' '}
+                      <code className="px-1.5 py-0.5 rounded bg-black/20">MusicModal.jsx</code> (or pass{' '}
+                      <code className="px-1.5 py-0.5 rounded bg-black/20">requestFormUrl</code>) to embed it here.
+                    </p>
+                  </div>
+                )}
+              </div>
+            ) : viewMode === 'edit-album' ? (
               <form onSubmit={handleSaveAlbumEdit} className="max-w-lg space-y-4">
                 <div className="flex items-center justify-between gap-2">
                   <div>
@@ -2357,7 +2447,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
                       {editingTrackId ? 'Update Custom Song' : 'Add a Song to Your Library'}
                     </h3>
                     <p className="text-xs opacity-60">
-                      Upload an audio file or paste a direct audio URL (You can't use Spotify links, and the upload limit is {MAX_D1_REQUEST_MB} MB).
+                      Upload an audio file or paste a direct audio URL / repo path like /music/song.mp3 (no Spotify links; D1 upload limit is {MAX_D1_REQUEST_MB} MB).
                     </p>
                   </div>
                   {editingTrackId && (
@@ -2513,7 +2603,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
                       required={!newAudioBlob && !editingTrackId}
                       value={newUrl}
                       onChange={(e) => handleAudioUrlInputChange(e.target.value)}
-                      placeholder={editingTrackId ? 'Keep existing audio or enter a new URL' : 'https://example.com/song.mp3 or click Upload Audio'}
+                      placeholder={editingTrackId ? 'Keep existing audio or enter /music/song.mp3' : '/music/song.mp3, https://.../song.mp3, or Upload Audio'}
                       className={`flex-1 px-3 py-2 rounded-xl border text-xs outline-none ${
                         isSpotifyAudioUrl
                           ? 'bg-amber-500/10 border-amber-400/60'
