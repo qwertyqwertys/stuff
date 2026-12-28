@@ -454,6 +454,60 @@ function readAudioDurationLabel(source, fallbackLabel = '0:00', timeoutMs = 6000
   });
 }
 
+function escapeHtmlAttr(value) {
+  return String(value || '')
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function openAboutBlankCloakTab(url) {
+  const targetUrl = String(url || '').trim();
+  if (!targetUrl) return false;
+
+  const cloakWindow = window.open('about:blank', '_blank');
+  if (!cloakWindow) return false;
+
+  try {
+    cloakWindow.opener = null;
+    cloakWindow.document.open();
+    cloakWindow.document.write(`<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>DO NOT REFRESH</title>
+    <style>
+      html, body, iframe {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        border: 0;
+        background: #121212;
+      }
+    </style>
+  </head>
+  <body>
+    <iframe
+      src="${escapeHtmlAttr(targetUrl)}"
+      title="DO NOT REFRESH"
+      allow="clipboard-write"
+      referrerpolicy="no-referrer"
+    ></iframe>
+  </body>
+</html>`);
+    cloakWindow.document.close();
+    cloakWindow.document.title = 'DO NOT REFRESH';
+  } catch {
+    cloakWindow.location.href = targetUrl;
+  }
+
+  return true;
+}
+
 const ArtworkBox = React.memo(function ArtworkBox({
   imageUrl,
   alt = 'Artwork',
@@ -715,6 +769,17 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '', requ
       return { formEmbedUrl: embedUrl, formExternalUrl: raw };
     }
   }, [requestFormUrl]);
+
+  const handleOpenRequestFormCloak = useCallback(() => {
+    const targetUrl = formEmbedUrl || formExternalUrl || GOOGLE_FORM_EMBED_URL;
+    const opened = openAboutBlankCloakTab(targetUrl);
+    if (!opened) {
+      setUploadNotice('Pop-up blocked — allow pop-ups in your browser to open the request form in a DO NOT REFRESH tab.');
+    } else {
+      setUploadNotice('');
+    }
+    setMobileLibraryOpen(false);
+  }, [formEmbedUrl, formExternalUrl]);
 
   const canManageItem = (item, kind = 'auto') => {
     if (!item) return false;
@@ -2166,13 +2231,8 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '', requ
 
             <button
               type="button"
-              onClick={() => { setViewMode('request'); setMobileLibraryOpen(false); }}
-              style={viewMode === 'request' ? { backgroundColor: ACCENT_HEX } : undefined}
-              className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold transition-colors ${
-                viewMode === 'request'
-                  ? 'text-white border border-white/15'
-                  : 'hover:bg-white/10 opacity-80 hover:opacity-100'
-              }`}
+              onClick={handleOpenRequestFormCloak}
+              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold transition-colors hover:bg-white/10 opacity-80 hover:opacity-100"
             >
               <MessageSquarePlus className="w-4 h-4" />
               Request Music
@@ -2267,15 +2327,14 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '', requ
                   </div>
                   <div className="flex items-center gap-2">
                     {formExternalUrl && (
-                      <a
-                        href={formExternalUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
+                      <button
+                        type="button"
+                        onClick={handleOpenRequestFormCloak}
                         className="px-3 py-1.5 rounded-lg text-xs font-bold border border-white/15 hover:bg-white/10 flex items-center gap-1.5"
                       >
                         <ExternalLink className="w-3.5 h-3.5" />
                         Open Form
-                      </a>
+                      </button>
                     )}
                     <button
                       type="button"
