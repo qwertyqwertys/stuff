@@ -2262,7 +2262,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '', requ
                   <div>
                     <h3 className="text-lg font-black">Request a Song, Album, or EP</h3>
                     <p className="text-xs opacity-60">
-                      Only admins can upload directly. Submit requests here and they&apos;ll be reviewed for Capyify.
+                      Submit requests here and they&apos;ll be reviewed for Capyify.
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
