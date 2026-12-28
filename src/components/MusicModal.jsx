@@ -615,6 +615,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
   }, [customAlbums, customTracks, sharedAlbums, sharedTracks, deletedTrackIds, hydrateAlbum, hydrateTrack]);
 
   const [viewMode, setViewMode] = useState('home'); // 'home' | 'album' | 'liked' | 'add' | 'edit-track' | 'edit-album'
+  const [mobileLibraryOpen, setMobileLibraryOpen] = useState(false);
   const [selectedAlbumId, setSelectedAlbumId] = useState(DEFAULT_ALBUMS[0].id);
   const [filterQuery, setFilterQuery] = useState('');
 
@@ -2003,25 +2004,39 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
       onClick={onClose}
     >
       <div
-        className={`w-full max-w-5xl h-[86vh] rounded-3xl border shadow-xl overflow-hidden flex flex-col ${
+        className={`w-full max-w-5xl h-[92dvh] sm:h-[86vh] rounded-3xl border shadow-xl overflow-hidden flex flex-col ${
           isLightMode ? 'bg-zinc-100 border-zinc-300 text-zinc-900' : 'bg-[#121212] border-white/10 text-zinc-100'
         }`}
         onClick={e => e.stopPropagation()}
       >
         {/* Top Spotify-Style Header Bar */}
-        <div className={`px-5 py-3.5 border-b flex items-center justify-between gap-3 ${
+        <div className={`px-4 sm:px-5 py-3.5 border-b flex items-center justify-between gap-3 shrink-0 ${
           isLightMode ? 'bg-white border-zinc-200' : 'bg-[#181818] border-white/10'
         }`}>
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileLibraryOpen(v => !v)}
+              className={`sm:hidden px-2.5 py-1.5 rounded-xl text-[11px] font-bold border flex items-center gap-1.5 shrink-0 ${
+                mobileLibraryOpen
+                  ? 'text-white border-white/20'
+                  : isLightMode ? 'bg-zinc-100 border-zinc-300 text-zinc-900' : 'bg-[#242424] border-white/10 text-zinc-100'
+              }`}
+              style={mobileLibraryOpen ? { backgroundColor: ACCENT_HEX } : undefined}
+              aria-label="Toggle library sidebar"
+            >
+              <ListMusic className="w-3.5 h-3.5" />
+              <span>Library</span>
+            </button>
             <div
-              className="w-8 h-8 rounded-full text-white border border-white/15 flex items-center justify-center"
+              className="w-8 h-8 rounded-full text-white border border-white/15 flex items-center justify-center shrink-0"
               style={{ backgroundColor: ACCENT_HEX }}
             >
               <Music className="w-4 h-4 fill-white" />
             </div>
-            <div>
-              <h2 className="text-sm font-black tracking-tight">Capyify</h2>
-              <p className="text-[10px] opacity-60">Albums, Songs & Ad-free</p>
+            <div className="min-w-0">
+              <h2 className="text-sm font-black tracking-tight truncate">Capyify</h2>
+              <p className="text-[10px] opacity-60 truncate">Albums, Songs & Ad-free</p>
             </div>
           </div>
 
@@ -2042,21 +2057,50 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
             type="button"
             onClick={onClose}
             aria-label="Close music player"
-            className="p-2 rounded-full hover:bg-white/10 transition-colors"
+            className="p-2 rounded-full hover:bg-white/10 transition-colors shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
+        {/* Mobile-only Search Bar */}
+        <div className={`sm:hidden px-3 py-2 border-b shrink-0 ${
+          isLightMode ? 'bg-white border-zinc-200' : 'bg-[#141414] border-white/10'
+        }`}>
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 opacity-50" />
+            <input
+              type="text"
+              value={filterQuery}
+              onChange={(e) => setFilterQuery(e.target.value)}
+              placeholder="What do you want to play?"
+              className={`w-full pl-8 pr-3 py-1.5 rounded-full text-xs border outline-none ${
+                isLightMode ? 'bg-zinc-100 border-zinc-300 text-zinc-900' : 'bg-[#242424] border-white/10 text-white'
+              }`}
+            />
+          </div>
+        </div>
+
         {/* Middle Workspace: Sidebar + Main Spotify Content */}
-        <div className="flex-1 flex min-h-0 overflow-hidden">
-          {/* Left Library Sidebar */}
-          <aside className={`w-48 sm:w-56 border-r p-3 flex flex-col gap-2 overflow-y-auto shrink-0 ${
+        <div className="flex-1 flex min-h-0 overflow-hidden relative">
+          {mobileLibraryOpen && (
+            <div
+              className="sm:hidden fixed inset-0 z-20 bg-black/60"
+              onClick={() => setMobileLibraryOpen(false)}
+            />
+          )}
+
+          {/* Left Library Sidebar (drawer on mobile, fixed column on sm+) */}
+          <aside className={`${
+            mobileLibraryOpen
+              ? 'fixed inset-y-0 left-0 z-30 w-64 shadow-2xl'
+              : 'hidden sm:flex sm:w-56'
+          } border-r p-3 flex-col gap-2 overflow-y-auto shrink-0 ${
             isLightMode ? 'bg-white border-zinc-200' : 'bg-[#0a0a0a] border-white/10'
           }`}>
             <button
               type="button"
-              onClick={() => setViewMode('home')}
+              onClick={() => { setViewMode('home'); setMobileLibraryOpen(false); }}
               style={viewMode === 'home' ? { backgroundColor: ACCENT_HEX } : undefined}
               className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold transition-colors ${
                 viewMode === 'home'
@@ -2070,7 +2114,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
 
             <button
               type="button"
-              onClick={() => setViewMode('liked')}
+              onClick={() => { setViewMode('liked'); setMobileLibraryOpen(false); }}
               style={viewMode === 'liked' ? { backgroundColor: ACCENT_HEX } : undefined}
               className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold transition-colors ${
                 viewMode === 'liked'
@@ -2087,7 +2131,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
 
             <button
               type="button"
-              onClick={openAddTrackView}
+              onClick={() => { openAddTrackView(); setMobileLibraryOpen(false); }}
               style={viewMode === 'add' ? { backgroundColor: ACCENT_HEX } : undefined}
               className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold transition-colors ${
                 viewMode === 'add'
@@ -2112,6 +2156,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
                     onClick={() => {
                       setSelectedAlbumId(album.id);
                       setViewMode('album');
+                      setMobileLibraryOpen(false);
                     }}
                     style={viewMode === 'album' && selectedAlbum.id === album.id ? { color: ACCENT_HEX } : undefined}
                     className={`w-full flex items-center gap-2 text-left px-2.5 py-1.5 rounded-lg text-xs transition-colors ${
@@ -2147,7 +2192,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
                         <button
                           key={song.id}
                           type="button"
-                          onClick={() => playTrack(song)}
+                          onClick={() => { playTrack(song); setMobileLibraryOpen(false); }}
                           style={isCurrent ? { color: ACCENT_HEX } : undefined}
                           className={`w-full flex items-center gap-2 text-left px-2.5 py-1.5 rounded-lg text-xs transition-colors ${
                             isCurrent
@@ -2175,7 +2220,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
           </aside>
 
           {/* Main Scrollable Content */}
-          <main className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6">
+          <main className="flex-1 overflow-y-auto p-3.5 sm:p-6 space-y-6">
             {viewMode === 'edit-album' ? (
               <form onSubmit={handleSaveAlbumEdit} className="max-w-lg space-y-4">
                 <div className="flex items-center justify-between gap-2">
@@ -2533,7 +2578,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
                 {viewMode === 'home' && (
                   <section>
                     <h3 className="text-base font-black mb-3">Featured Albums & Songs</h3>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4">
                       {featuredEntries.map(entry => {
                         if (entry.kind === 'album') {
                           const { album } = entry;
@@ -2545,7 +2590,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
                                 setSelectedAlbumId(album.id);
                                 setViewMode('album');
                               }}
-                              className={`group text-left p-3.5 rounded-2xl border transition-colors cursor-pointer ${
+                              className={`group text-left p-3 sm:p-3.5 rounded-2xl border transition-colors cursor-pointer ${
                                 isLightMode ? 'bg-white border-zinc-200 hover:bg-zinc-50' : 'bg-[#181818] border-white/10 hover:bg-[#222222]'
                               }`}
                             >
@@ -2553,15 +2598,15 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
                                 imageUrl={album.coverUrl}
                                 alt={`${album.title} cover`}
                                 badgeText={album.year}
-                                className="w-full aspect-square rounded-xl mb-3"
+                                className="w-full aspect-square rounded-xl mb-2.5 sm:mb-3"
                                 isBroken={Boolean(brokenImages[`album-${album.id}`])}
                                 onMarkBroken={markImageBroken}
                                 fallbackKey={`album-${album.id}`}
                               />
                               <div className="flex items-start justify-between gap-2">
                                 <div className="min-w-0">
-                                  <div className="font-bold text-sm truncate">{album.title}</div>
-                                  <div className="text-xs opacity-60 truncate">{album.artist}</div>
+                                  <div className="font-bold text-xs sm:text-sm truncate">{album.title}</div>
+                                  <div className="text-[11px] sm:text-xs opacity-60 truncate">{album.artist}</div>
                                 </div>
                                 {allowManageAlbum && (
                                   <div className="flex items-center gap-1 shrink-0" onClick={e => e.stopPropagation()}>
@@ -2599,7 +2644,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
                             key={entry.id}
                             onClick={() => playTrack(song)}
                             style={isCurrent ? { borderColor: ACCENT_HEX } : undefined}
-                            className={`group text-left p-3.5 rounded-2xl border transition-colors cursor-pointer ${
+                            className={`group text-left p-3 sm:p-3.5 rounded-2xl border transition-colors cursor-pointer ${
                               isLightMode ? 'bg-white border-zinc-200 hover:bg-zinc-50' : 'bg-[#181818] border-white/10 hover:bg-[#222222]'
                             }`}
                           >
@@ -2607,15 +2652,15 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
                               imageUrl={songArt.imageUrl}
                               alt={`${song.title} cover`}
                               badgeText={isCurrent && isPlaying ? 'Playing' : 'Song'}
-                              className="w-full aspect-square rounded-xl mb-3"
+                              className="w-full aspect-square rounded-xl mb-2.5 sm:mb-3"
                               isBroken={Boolean(brokenImages[songArt.artKey])}
                               onMarkBroken={markImageBroken}
                               fallbackKey={songArt.artKey}
                             />
                             <div className="flex items-start justify-between gap-2">
                               <div className="min-w-0">
-                                <div className="font-bold text-sm truncate">{song.title}</div>
-                                <div className="text-xs opacity-60 truncate">{song.artist}</div>
+                                <div className="font-bold text-xs sm:text-sm truncate">{song.title}</div>
+                                <div className="text-[11px] sm:text-xs opacity-60 truncate">{song.artist}</div>
                               </div>
                               {allowManageSong && (
                                 <div className="flex items-center gap-1 shrink-0" onClick={e => e.stopPropagation()}>
@@ -2734,18 +2779,18 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
                             key={track.id}
                             onClick={() => playTrack(track)}
                             style={isCurrent ? { backgroundColor: 'rgba(13, 17, 23, 0.35)', color: ACCENT_HEX } : undefined}
-                            className={`px-4 py-2.5 flex items-center justify-between gap-3 cursor-pointer transition-colors ${
+                            className={`px-3 sm:px-4 py-2.5 flex items-center justify-between gap-2.5 sm:gap-3 cursor-pointer transition-colors ${
                               isCurrent ? 'font-bold' : 'hover:bg-white/5'
                             }`}
                           >
-                            <div className="flex items-center gap-3 min-w-0">
+                            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
                               <span className="w-5 text-right text-xs opacity-50">
                                 {isCurrent && isPlaying ? '▶' : idx + 1}
                               </span>
                               <ArtworkBox
                                 imageUrl={trackArt.imageUrl}
                                 alt={`${track.title} artwork`}
-                                className="w-10 h-10 rounded-lg"
+                                className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg"
                                 isBroken={Boolean(brokenImages[trackArt.artKey])}
                                 onMarkBroken={markImageBroken}
                                 fallbackKey={trackArt.artKey}
@@ -2758,7 +2803,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
                               </div>
                             </div>
 
-                            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0" onClick={e => e.stopPropagation()}>
+                            <div className="flex items-center gap-1 sm:gap-2 shrink-0" onClick={e => e.stopPropagation()}>
                               {allowManageTrack && (
                                 <>
                                   <button
@@ -2806,9 +2851,12 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '' }) {
         </div>
 
         {/* Bottom Spotify-Style Now Playing Bar */}
-        <footer className={`px-4 py-3 border-t flex flex-col sm:flex-row items-center justify-between gap-3 ${
-          isLightMode ? 'bg-white border-zinc-200' : 'bg-[#181818] border-white/10'
-        }`}>
+        <footer
+          style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}
+          className={`px-4 py-3 border-t flex flex-col sm:flex-row items-center justify-between gap-2.5 shrink-0 ${
+            isLightMode ? 'bg-white border-zinc-200' : 'bg-[#181818] border-white/10'
+          }`}
+        >
           <div className="flex items-center gap-3 w-full sm:w-1/3 min-w-0">
             <ArtworkBox
               imageUrl={currentArtwork.imageUrl}
