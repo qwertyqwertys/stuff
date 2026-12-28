@@ -481,73 +481,24 @@ function openAboutBlankCloakTab(url) {
   const targetUrl = toCleanGoogleFormUrl(url);
   if (!targetUrl) return false;
 
-  const cloakWindow = window.open('about:blank', '_blank');
-  if (!cloakWindow) return false;
+  const win = window.open('about:blank', '_blank');
+  if (!win) return false;
 
-  try {
-    cloakWindow.opener = null;
-    cloakWindow.document.open();
-    cloakWindow.document.write(`<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>DO NOT REFRESH</title>
-    <style>
-      * { box-sizing: border-box; }
-      html, body {
-        margin: 0;
-        padding: 0;
-        width: 100%;
-        height: 100%;
-        background: #0b0b0b;
-        color: #e4e4e7;
-        font-family: system-ui, -apple-system, sans-serif;
-        overflow: hidden;
-      }
-      iframe {
-        width: 100%;
-        height: 100%;
-        border: 0;
-        display: block;
-        background: #0b0b0b;
-      }
-      .fallback {
-        position: fixed;
-        right: 12px;
-        bottom: 12px;
-        z-index: 10;
-        font-size: 12px;
-        opacity: 0.8;
-      }
-      .fallback a {
-        color: #38bdf8;
-        background: rgba(18, 18, 18, 0.92);
-        border: 1px solid rgba(255, 255, 255, 0.16);
-        padding: 6px 10px;
-        border-radius: 999px;
-        text-decoration: none;
-      }
-    </style>
-  </head>
-  <body>
-    <iframe
-      src="${escapeHtmlAttr(targetUrl)}"
-      title="DO NOT REFRESH"
-      allow="clipboard-write; forms"
-    ></iframe>
-    <div class="fallback">
-      <a href="${escapeHtmlAttr(targetUrl)}" target="_top" rel="noopener noreferrer">
-        Sign-in blank? Open full tab
-      </a>
-    </div>
-  </body>
-</html>`);
-    cloakWindow.document.close();
-    cloakWindow.document.title = 'DO NOT REFRESH';
-  } catch {
-    cloakWindow.location.href = targetUrl;
-  }
+  win.document.write(`
+    <html>
+      <head>
+        <title>DO NOT REFRESH</title>
+      </head>
+      <body style="margin:0;padding:0;overflow:hidden;background:#000;">
+        <iframe
+          src="${escapeHtmlAttr(targetUrl)}"
+          style="width:100vw;height:100vh;border:none;display:block;"
+          allow="fullscreen">
+        </iframe>
+      </body>
+    </html>
+  `);
+  win.document.close();
 
   return true;
 }
@@ -712,7 +663,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '', requ
     };
   }, [customAlbums, customTracks, sharedAlbums, sharedTracks, deletedTrackIds, hydrateAlbum, hydrateTrack]);
 
-  const [viewMode, setViewMode] = useState('home'); // 'home' | 'album' | 'liked' | 'add' | 'edit-track' | 'edit-album'
+  const [viewMode, setViewMode] = useState('home'); // 'home' | 'album' | 'liked' | 'request' | 'add' | 'edit-track' | 'edit-album'
   const [mobileLibraryOpen, setMobileLibraryOpen] = useState(false);
   const [selectedAlbumId, setSelectedAlbumId] = useState(DEFAULT_ALBUMS[0].id);
   const [filterQuery, setFilterQuery] = useState('');
@@ -813,6 +764,12 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '', requ
       return { formEmbedUrl: embedUrl, formExternalUrl: raw };
     }
   }, [requestFormUrl]);
+
+  const handleOpenRequestFormInline = useCallback(() => {
+    setUploadNotice('');
+    setViewMode('request');
+    setMobileLibraryOpen(false);
+  }, []);
 
   const handleOpenRequestFormCloak = useCallback(() => {
     const targetUrl = toCleanGoogleFormUrl(formExternalUrl || formEmbedUrl || GOOGLE_FORM_EMBED_URL);
@@ -2275,8 +2232,13 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '', requ
 
             <button
               type="button"
-              onClick={handleOpenRequestFormCloak}
-              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold transition-colors hover:bg-white/10 opacity-80 hover:opacity-100"
+              onClick={handleOpenRequestFormInline}
+              style={viewMode === 'request' ? { backgroundColor: ACCENT_HEX } : undefined}
+              className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold transition-colors ${
+                viewMode === 'request'
+                  ? 'text-white border border-white/15'
+                  : 'hover:bg-white/10 opacity-80 hover:opacity-100'
+              }`}
             >
               <MessageSquarePlus className="w-4 h-4" />
               Request Music
