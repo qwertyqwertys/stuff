@@ -1935,7 +1935,7 @@ function MainDashboard({
   const gamesGridClass =
     cardDensity === 'compact'
       ? 'grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-3'
-      : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8';
+      : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 lg:gap-8';
 
   const dedupedFriends = useMemo(() => dedupeFriendsList(friends, safeDecode), [friends, safeDecode]);
 
@@ -1960,7 +1960,7 @@ function MainDashboard({
       )}
 
       {notification && (
-        <div className="fixed bottom-40 left-1/2 -translate-x-1/2 z-[300] animate-in fade-in slide-in-from-bottom-4 duration-300">
+        <div className="fixed bottom-24 md:bottom-40 left-1/2 -translate-x-1/2 z-[300] w-[calc(100vw-2rem)] max-w-md md:w-auto md:max-w-none animate-in fade-in slide-in-from-bottom-4 duration-300">
           <div className="bg-zinc-900 border border-[var(--theme)]/50 px-6 py-3 rounded-2xl shadow-[0_0_30px_rgba(0,0,0,0.5)] flex items-center gap-3">
             <CheckCircle2 className="w-5 h-5 text-[var(--theme)]" />
             <span className="text-xs font-black uppercase tracking-tight text-white">{notification}</span>
@@ -2015,15 +2015,15 @@ function MainDashboard({
       )}
 
       {isChatOpen ? (
-        <div className="fixed inset-0 z-[9999] bg-[#0a0a0a] flex flex-col p-4 animate-in fade-in duration-300">
+        <div className="fixed inset-0 z-[9999] bg-[#0a0a0a] flex flex-col p-2 md:p-4 animate-in fade-in duration-300" style={{ paddingTop: 'max(0.5rem, env(safe-area-inset-top))', paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))' }}>
           <button 
             onClick={() => setIsChatOpen(false)}
-            className="absolute top-6 right-6 p-2 bg-white/15 hover:bg-white/25 rounded-full z-[10000] transition-transform active:scale-95 text-white"
+            className="absolute top-3 right-3 md:top-6 md:right-6 p-2 bg-white/15 hover:bg-white/25 rounded-full z-[10000] transition-transform active:scale-95 text-white touch-manipulation"
           >
-            <X className="w-8 h-8" />
+            <X className="w-6 h-6 md:w-8 md:h-8" />
           </button>
-          <div className="flex-1 w-full max-w-5xl mx-auto flex items-center justify-center">
-            <div className="w-full h-[85vh]">
+          <div className="flex-1 w-full max-w-5xl mx-auto flex items-center justify-center min-h-0">
+            <div className="w-full h-[calc(100dvh-4.5rem)] md:h-[85vh]">
                <ChatCard 
                  isLightMode={isLightMode} 
                  gamesData={gamesData}
@@ -2106,7 +2106,7 @@ function MainDashboard({
               </div>
 
               {canScrollRight && (
-                <div className="absolute -right-9 z-50 flex items-center pl-12 h-full bg-transparent pointer-events-none">
+                <div className="absolute right-0 md:-right-9 z-50 flex items-center pl-8 md:pl-12 h-full bg-transparent pointer-events-none">
                   <button 
                     onClick={() => scrollCategories('right')}
                     aria-label="Scroll categories right"
@@ -2527,7 +2527,7 @@ function MainDashboard({
         setSelectedFont={setSelectedFont}
       />
 
-      <footer className={`mt-10 py-6 text-center text-xs border-t border-white/5 drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)] ${isHeaderLight && !isLightMode ? 'text-zinc-700' : 'text-zinc-300'}`}>
+      <footer className={`mt-10 py-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] md:pb-6 text-center text-xs border-t border-white/5 drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)] ${isHeaderLight && !isLightMode ? 'text-zinc-700' : 'text-zinc-300'}`}>
         <p>&copy; 2026 Capybara Science. All rights reserved.</p>
       </footer>
     </div>
