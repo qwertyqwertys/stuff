@@ -2085,7 +2085,7 @@ function MainDashboard({
               <div
                 ref={categoryScrollRef}
                 onScroll={checkScroll}
-                className="flex gap-2 overflow-x-auto pb-2 no-scrollbar scroll-smooth px-2 w-full"
+                className="flex gap-2 overflow-x-auto pb-2 pr-10 md:pr-2 no-scrollbar scroll-smooth px-2 w-full"
               >
                 {categoriesWithCounts.map(cat => (
                   <button
