@@ -56,8 +56,8 @@ export function Header({
   const seconds = String(dateObj.getSeconds()).padStart(2, '0');
 
   return (
-    <header className={`bg-transparent h-16 flex items-center px-4 sticky top-0 z-50 transition-colors ${textColorClass}`}>
-      <div className="max-w-7xl mx-auto w-full grid grid-cols-3 items-center">
+    <header className={`bg-transparent h-16 flex items-center px-2 sm:px-4 sticky top-0 z-50 transition-colors ${textColorClass}`} style={{ paddingTop: 'env(safe-area-inset-top)' }}>
+      <div className="max-w-7xl mx-auto w-full flex items-center justify-between gap-1.5 sm:grid sm:grid-cols-3 sm:gap-0">
 
         <div className="flex items-center gap-2 justify-self-start">
           <img src={DEFAULT_ICON} alt="Capybara Science Logo" className="w-7 h-7 object-contain" />
@@ -73,16 +73,16 @@ export function Header({
           </span>
         </div>
 
-        <div className="flex items-center justify-center gap-3 w-full justify-self-center">
-          <div className="relative w-full max-w-[280px]">
-            <Search className={`absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 ${isLightMode || isHeaderLight ? 'text-zinc-600' : 'text-zinc-400'}`} />
+        <div className="flex items-center justify-center gap-1 sm:gap-3 flex-1 min-w-0 sm:w-full sm:justify-self-center">
+          <div className="relative flex-1 min-w-0 max-w-[115px] sm:max-w-[280px]">
+            <Search className={`absolute left-2 sm:left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 sm:w-4 sm:h-4 ${isLightMode || isHeaderLight ? 'text-zinc-600' : 'text-zinc-400'}`} />
             <input
               type="text"
               placeholder="Search..."
               aria-label="Search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className={`w-full ${containerBgClass} ${textColorClass} ${placeholderClass} border rounded-full py-2 pl-10 pr-10 text-xs outline-none focus:border-[var(--theme)]/50 transition-colors`}
+              className={`w-full ${containerBgClass} ${textColorClass} ${placeholderClass} border rounded-full py-1.5 sm:py-2 pl-7 sm:pl-10 pr-6 sm:pr-10 text-[11px] sm:text-xs outline-none focus:border-[var(--theme)]/50 transition-colors`}
             />
             {searchQuery && (
               <button
@@ -98,16 +98,16 @@ export function Header({
           <button
             onClick={onRandomGame}
             aria-label="Play a random game"
-            className={`p-2 ${containerBgClass} border rounded-full text-[var(--theme)] hover:bg-[var(--theme)] hover:text-black transition-all shadow-[0_0_15px_rgba(var(--theme-rgb),0.1)]`}
+            className={`hidden sm:inline-flex p-2 ${containerBgClass} border rounded-full text-[var(--theme)] hover:bg-[var(--theme)] hover:text-black transition-all shadow-[0_0_15px_rgba(var(--theme-rgb),0.1)]`}
           >
             <Dices className="w-5 h-5" />
           </button>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
             {/* CHAT BUTTON WITH UNREAD NOTIFICATION BADGE */}
             <button
               onClick={handleToggleChat}
-              className={`relative p-2 border rounded-lg transition-all hover:scale-105 active:scale-95 ${
+              className={`relative p-1.5 sm:p-2 border rounded-lg transition-all hover:scale-105 active:scale-95 touch-manipulation ${
                 isChatOpen
                   ? 'bg-[var(--theme)] border-[var(--theme)] text-black shadow-[0_0_10px_var(--theme)]'
                   : `${containerBgClass} text-[var(--theme)]`
@@ -127,7 +127,7 @@ export function Header({
             {/* SOUNDBOARD BUTTON */}
             <button
               onClick={() => setShowSoundboard ? setShowSoundboard(prev => !prev) : null}
-              className={`p-2 border rounded-lg transition-all hover:scale-105 active:scale-95 ${
+              className={`p-1.5 sm:p-2 border rounded-lg transition-all hover:scale-105 active:scale-95 touch-manipulation ${
                 isSoundboardOpen
                   ? 'bg-[var(--theme)] border-[var(--theme)] text-black shadow-[0_0_10px_var(--theme)]'
                   : `${containerBgClass} text-[var(--theme)]`
@@ -141,7 +141,7 @@ export function Header({
             {/* MUSIC BUTTON (RIGHT OF SOUNDBOARD) */}
             <button
               onClick={() => setShowMusic ? setShowMusic(prev => !prev) : null}
-              className={`p-2 border rounded-lg transition-all hover:scale-105 active:scale-95 ${
+              className={`p-1.5 sm:p-2 border rounded-lg transition-all hover:scale-105 active:scale-95 touch-manipulation ${
                 isMusicOpen
                   ? 'bg-[var(--theme)] border-[var(--theme)] text-black shadow-[0_0_10px_var(--theme)]'
                   : `${containerBgClass} text-[var(--theme)]`
@@ -154,7 +154,7 @@ export function Header({
           </div>
         </div>
 
-        <div className="flex items-center justify-end gap-4 justify-self-end">
+        <div className="flex items-center justify-end gap-2 sm:gap-4 shrink-0 sm:justify-self-end">
           <div
             className={`hidden sm:flex items-center gap-5 text-sm uppercase ${textColorClass} ${containerBgClass} px-5 py-2 rounded-full border`}
           >
