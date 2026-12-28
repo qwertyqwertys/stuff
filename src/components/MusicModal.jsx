@@ -463,8 +463,22 @@ function escapeHtmlAttr(value) {
     .replace(/>/g, '&gt;');
 }
 
+function toCleanGoogleFormUrl(rawUrl) {
+  const trimmed = String(rawUrl || GOOGLE_FORM_EMBED_URL || '').trim();
+  if (!trimmed) return '';
+  try {
+    const parsed = new URL(trimmed);
+    parsed.searchParams.delete('embedded');
+    return parsed.toString();
+  } catch {
+    return trimmed.replace(/([?&])embedded=true(&|$)/i, (_, sep, tail) =>
+      tail ? sep : ''
+    );
+  }
+}
+
 function openAboutBlankCloakTab(url) {
-  const targetUrl = String(url || '').trim();
+  const targetUrl = toCleanGoogleFormUrl(url);
   if (!targetUrl) return false;
 
   const cloakWindow = window.open('about:blank', '_blank');
@@ -480,13 +494,39 @@ function openAboutBlankCloakTab(url) {
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>DO NOT REFRESH</title>
     <style>
-      html, body, iframe {
+      * { box-sizing: border-box; }
+      html, body {
         margin: 0;
         padding: 0;
         width: 100%;
         height: 100%;
+        background: #0b0b0b;
+        color: #e4e4e7;
+        font-family: system-ui, -apple-system, sans-serif;
+        overflow: hidden;
+      }
+      iframe {
+        width: 100%;
+        height: 100%;
         border: 0;
-        background: #121212;
+        display: block;
+        background: #0b0b0b;
+      }
+      .fallback {
+        position: fixed;
+        right: 12px;
+        bottom: 12px;
+        z-index: 10;
+        font-size: 12px;
+        opacity: 0.8;
+      }
+      .fallback a {
+        color: #38bdf8;
+        background: rgba(18, 18, 18, 0.92);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        padding: 6px 10px;
+        border-radius: 999px;
+        text-decoration: none;
       }
     </style>
   </head>
@@ -494,9 +534,13 @@ function openAboutBlankCloakTab(url) {
     <iframe
       src="${escapeHtmlAttr(targetUrl)}"
       title="DO NOT REFRESH"
-      allow="clipboard-write"
-      referrerpolicy="no-referrer"
+      allow="clipboard-write; forms"
     ></iframe>
+    <div class="fallback">
+      <a href="${escapeHtmlAttr(targetUrl)}" target="_top" rel="noopener noreferrer">
+        Sign-in blank? Open full tab
+      </a>
+    </div>
   </body>
 </html>`);
     cloakWindow.document.close();
@@ -771,7 +815,7 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '', requ
   }, [requestFormUrl]);
 
   const handleOpenRequestFormCloak = useCallback(() => {
-    const targetUrl = formEmbedUrl || formExternalUrl || GOOGLE_FORM_EMBED_URL;
+    const targetUrl = toCleanGoogleFormUrl(formExternalUrl || formEmbedUrl || GOOGLE_FORM_EMBED_URL);
     const opened = openAboutBlankCloakTab(targetUrl);
     if (!opened) {
       setUploadNotice('Pop-up blocked — allow pop-ups in your browser to open the request form in a DO NOT REFRESH tab.');
