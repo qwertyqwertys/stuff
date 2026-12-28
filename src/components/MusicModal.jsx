@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import {
   X, Play, Pause, SkipBack, SkipForward, Shuffle, Repeat,
-  Volume2, VolumeX, Search, Disc3, ListMusic, Heart, Plus, Music, Upload, Pencil, Trash2, MessageSquarePlus, ExternalLink
+  Volume2, VolumeX, Search, Disc3, ListMusic, Heart, Plus, Music, Upload, Pencil, Trash2, MessageSquarePlus
 } from 'lucide-react';
 
 const D1_API_BASE = 'https://mathisreallythebestiwillusematheverydayfortherestofmylife.pages.dev';
@@ -454,55 +454,6 @@ function readAudioDurationLabel(source, fallbackLabel = '0:00', timeoutMs = 6000
   });
 }
 
-function escapeHtmlAttr(value) {
-  return String(value || '')
-    .replace(/&/g, '&amp;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
-}
-
-function toCleanGoogleFormUrl(rawUrl) {
-  const trimmed = String(rawUrl || GOOGLE_FORM_EMBED_URL || '').trim();
-  if (!trimmed) return '';
-  try {
-    const parsed = new URL(trimmed);
-    parsed.searchParams.delete('embedded');
-    return parsed.toString();
-  } catch {
-    return trimmed.replace(/([?&])embedded=true(&|$)/i, (_, sep, tail) =>
-      tail ? sep : ''
-    );
-  }
-}
-
-function openAboutBlankCloakTab(url) {
-  const targetUrl = toCleanGoogleFormUrl(url);
-  if (!targetUrl) return false;
-
-  const win = window.open('about:blank', '_blank');
-  if (!win) return false;
-
-  win.document.write(`
-    <html>
-      <head>
-        <title>DO NOT REFRESH</title>
-      </head>
-      <body style="margin:0;padding:0;overflow:hidden;background:#000;">
-        <iframe
-          src="${escapeHtmlAttr(targetUrl)}"
-          style="width:100vw;height:100vh;border:none;display:block;"
-          allow="fullscreen">
-        </iframe>
-      </body>
-    </html>
-  `);
-  win.document.close();
-
-  return true;
-}
-
 const ArtworkBox = React.memo(function ArtworkBox({
   imageUrl,
   alt = 'Artwork',
@@ -746,22 +697,20 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '', requ
 
   const hasAdminAccess = Boolean(getAuthToken());
 
-  const { formEmbedUrl, formExternalUrl } = useMemo(() => {
+  const formEmbedUrl = useMemo(() => {
     const raw = (requestFormUrl || GOOGLE_FORM_EMBED_URL || '').trim();
-    if (!raw) return { formEmbedUrl: '', formExternalUrl: '' };
+    if (!raw) return '';
     try {
       const parsed = new URL(raw);
-      const externalUrl = parsed.toString();
       const params = new URLSearchParams(parsed.search);
       params.set('embedded', 'true');
       parsed.search = params.toString();
-      return { formEmbedUrl: parsed.toString(), formExternalUrl: externalUrl };
+      return parsed.toString();
     } catch {
       const hasQuery = raw.includes('?');
-      const embedUrl = /embedded=true/i.test(raw)
+      return /embedded=true/i.test(raw)
         ? raw
         : `${raw}${hasQuery ? '&' : '?'}embedded=true`;
-      return { formEmbedUrl: embedUrl, formExternalUrl: raw };
     }
   }, [requestFormUrl]);
 
@@ -770,17 +719,6 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '', requ
     setViewMode('request');
     setMobileLibraryOpen(false);
   }, []);
-
-  const handleOpenRequestFormCloak = useCallback(() => {
-    const targetUrl = toCleanGoogleFormUrl(formExternalUrl || formEmbedUrl || GOOGLE_FORM_EMBED_URL);
-    const opened = openAboutBlankCloakTab(targetUrl);
-    if (!opened) {
-      setUploadNotice('Pop-up blocked — allow pop-ups in your browser to open the request form in a DO NOT REFRESH tab.');
-    } else {
-      setUploadNotice('');
-    }
-    setMobileLibraryOpen(false);
-  }, [formEmbedUrl, formExternalUrl]);
 
   const canManageItem = (item, kind = 'auto') => {
     if (!item) return false;
@@ -2331,25 +2269,13 @@ export function MusicModal({ isOpen, onClose, isLightMode, adminToken = '', requ
                       Submit requests here and they&apos;ll be reviewed for Capyify.
                     </p>
                   </div>
-                  <div className="flex items-center gap-2">
-                    {formExternalUrl && (
-                      <button
-                        type="button"
-                        onClick={handleOpenRequestFormCloak}
-                        className="px-3 py-1.5 rounded-lg text-xs font-bold border border-white/15 hover:bg-white/10 flex items-center gap-1.5"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5" />
-                        Open Form
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => setViewMode('home')}
-                      className="px-3 py-1.5 rounded-lg text-xs font-bold border border-white/15 hover:bg-white/10"
-                    >
-                      Back
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('home')}
+                    className="px-3 py-1.5 rounded-lg text-xs font-bold border border-white/15 hover:bg-white/10"
+                  >
+                    Back
+                  </button>
                 </div>
 
                 {formEmbedUrl ? (
